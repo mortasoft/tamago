@@ -5,6 +5,8 @@ import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
 import type { Stage } from "@/lib/game/types";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
+import { EvolutionFx } from "./evolution-fx";
+import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
 import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
 
 export interface WorldState {
@@ -25,12 +27,15 @@ export interface WorldState {
 
 export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm";
 
+export type EvolvePhase = "start" | "reveal" | "end";
+
 export interface WorldHandlers {
   onPet?: () => void;
   onPoop?: () => void;
   onBubble?: (x: number, y: number) => void;
   /** Se apaga o se enciende la luz: avisa justo cuando la mascota ya está acostada. */
   onDark?: (dark: boolean) => void;
+  onEvolve?: (phase: EvolvePhase) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -127,6 +132,10 @@ export class World {
   private adapted = 0;
   private wasDark = false;
   private bedtime = 0;
+  private evo: { old: Creature; next: Creature; fx: EvolutionFx } | null = null;
+  private evoDark = 0;
+  /** Primer plano de la cámara sobre un punto. */
+  private readonly focus = { at: new THREE.Vector3(), goal: 0, k: 0 };
   private readonly lamp = new THREE.PointLight("#ffb765", 0, 7, 1.6);
   private readonly lampShade = new THREE.MeshStandardMaterial({ color: "#ffe3b0", emissive: "#ffb04a", emissiveIntensity: 0, roughness: 0.6 });
   private golden = 0;
@@ -223,7 +232,7 @@ export class World {
     if (this.egg) {
       this.egg.progress = s.eggProgress;
     }
-    if (this.pet) {
+    if (this.pet && !this.evo) {
       const wasAsleep = this.pet.asleep;
       this.pet.mood = s.mood;
       this.pet.resting = s.paused;
@@ -284,32 +293,82 @@ export class World {
     });
   }
 
+  /** Evolución: se hace el silencio, la silueta alterna cada vez más rápido y un destello la revela. */
   private evolve(s: WorldState) {
     const old = this.pet;
-    if (!old || this.calm) return this.spawn(s, false);
+    if (!old || this.calm || this.evo) {
+      this.spawn(s, false);
+      this.handlers.onEvolve?.("reveal");
+      this.later(1800, () => this.handlers.onEvolve?.("end"));
+      return;
+    }
     this.busy = true;
-    const { x, z } = old.position;
-    this.tween(1.5, (t) => {
-      old.glow = t * t * 3.2;
-      old.spin = t * t * t * Math.PI * 8;
-      old.position.y = Math.sin(t * Math.PI * 0.5) * 0.7;
-      if (Math.random() < 0.4) this.sparkle(new THREE.Vector3(x, 0.8, z), 1, ["star"]);
+    const at = old.position.clone().setY(0);
+    const next = this.makePet(s.speciesId!, s.stage);
+    next.position.copy(at);
+    next.root.visible = false;
+    old.asleep = false;
+    old.frozen = next.frozen = true;
+    const fx = new EvolutionFx(at, Math.max(old.height, next.height));
+    this.stage.add(fx.root);
+    this.evo = { old, next, fx };
+    this.focus.at.set(at.x, Math.max(old.height, next.height) * 0.55, at.z);
+    this.focus.goal = 1;
+    this.poops.forEach((p) => (p.visible = false));
+    this.handlers.onEvolve?.("start");
+
+    let revealed = false;
+    this.tween(CHARGE + MORPH + REVEAL, (t) => {
+      const now = t * (CHARGE + MORPH + REVEAL);
+      const charge = clamp01(now / CHARGE);
+      const after = now - CHARGE - MORPH;
+      if (after < 0) {
+        const { isNew, size } = morphAt(now - CHARGE);
+        const morph = clamp01((now - CHARGE) / MORPH);
+        old.glow = next.glow = charge * charge * 3.4;
+        old.root.visible = !isNew;
+        next.root.visible = isNew;
+        old.resize(size);
+        next.resize(size);
+        this.shakeAmount = Math.max(this.shakeAmount, morph * morph * 0.025);
+        this.evoDark = easeOut(charge);
+        fx.update(this.time, charge * 0.45 + morph * 0.9, charge, 0, clamp01((after + 0.22) / 0.22), this.camera);
+        return;
+      }
+      if (!revealed) {
+        revealed = true;
+        old.root.visible = false;
+        next.root.visible = true;
+        next.resize(1);
+        this.shakeAmount = 0.14;
+        this.sparkle(at.clone().setY(next.height * 0.6), 40, ["star", "heart"]);
+        this.handlers.onEvolve?.("reveal");
+      }
+      next.glow = 3.4 * (1 - clamp01((after - 0.15) / 1.1)) ** 2;
+      if (after > 1.1 && next.frozen) {
+        next.glow = 0;
+        next.frozen = false;
+        next.cheer(3);
+      }
+      this.evoDark = 1 - clamp01((after - 0.15) / 1.3);
+      fx.update(this.time, 1.35 * (1 - clamp01(after / 2.2)), 0, clamp01(after / 1.1), 1 - clamp01(after / 0.7), this.camera);
     }, () => {
-      const now = this.state ?? s;
-      old.dispose();
-      if (this.pet !== old) return;
-      this.shakeAmount = 0.16;
-      const pet = this.makePet(now.speciesId ?? s.speciesId!, now.stage);
-      this.pet = pet;
-      pet.position.set(x, 0.7, z);
-      this.pop(pet.root, pet.root.scale.x);
-      this.sparkle(new THREE.Vector3(x, 1.1, z), 34, ["star", "heart"]);
-      this.tween(0.9, (t) => (pet.glow = (1 - t) ** 2 * 3.2), () => {
-        pet.glow = 0;
-        pet.cheer(3);
-      });
-      this.applyMood();
+      disposeTree(fx.root);
+      this.poops.forEach((p) => (p.visible = true));
+      this.evo = null;
+      this.evoDark = 0;
+      this.focus.goal = 0;
       this.busy = false;
+      // Si entretanto cambió de vida o de especie, manda el estado actual.
+      const current = this.state;
+      if (this.pet === old && current?.speciesId === s.speciesId && current?.stage === s.stage) {
+        this.pet = next;
+        old.dispose();
+      } else {
+        next.dispose();
+      }
+      this.applyMood();
+      this.handlers.onEvolve?.("end");
     });
   }
 
@@ -774,6 +833,10 @@ export class World {
       this.pet.roam = state?.paused ? 0.6 : 1.25;
       this.pet.viewYaw = this.yaw;
       this.pet.update(dt, time);
+      if (this.evo) {
+        this.evo.next.viewYaw = this.yaw;
+        this.evo.next.update(dt, time);
+      }
       if (this.pet.asleep && (this.zzz -= dt) < 0) {
         this.zzz = 1.3;
         this.emit("zzz", this.pet.position.clone().add(new THREE.Vector3(0.35, this.pet.height * 0.85, 0.3)), { up: 0.55, spread: 0.15, gravity: 0.2, size: 0.16, life: 2.4 });
@@ -788,7 +851,7 @@ export class World {
     this.egg?.update(dt, time);
     if (!visible) return;
     this.light(dt);
-    this.islandHolder?.userData.update(time, dt, this.night, this.dark);
+    this.islandHolder?.userData.update(time, dt, this.night, Math.max(this.dark, this.evoDark));
     this.frameCamera(dt);
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt * (this.calm ? 0.3 : 1);
@@ -815,7 +878,7 @@ export class World {
     // El interruptor es brusco; el cielo cambia despacio.
     this.dark += (Number(off) - this.dark) * (this.time < 0.3 ? 1 : Math.min(1, dt * (this.calm ? 3 : 11)));
     this.adapted += (Number(off) - this.adapted) * Math.min(1, dt * (off ? 0.5 : 6));
-    const lit = 1 - this.dark * (0.94 - this.adapted * 0.12);
+    const lit = 1 - Math.max(this.dark * (0.94 - this.adapted * 0.08), this.evoDark * 0.97);
     const { sky } = this.island;
     const mixed = (key: keyof SkyColors, uniform: string) => {
       A.set(sky.day[key]).lerp(B.set(sky.golden[key]), this.golden).lerp(B.set(sky.night[key]), this.night);
@@ -829,8 +892,8 @@ export class World {
     this.sky.uniforms.disc.value += ((space ? 0 : 1) - this.sky.uniforms.disc.value) * k;
     this.sun.color.set("#fff1d6").lerp(A.set("#ffc592"), this.golden).lerp(A.set("#c3cbff"), this.night);
     this.sun.intensity = (3.3 - this.golden * 0.2 - this.night * 1.05) * lit;
-    this.sky.uniforms.dim.value = (1 - lit) * 0.88;
-    const glow = this.night * (1 - this.dark);
+    this.sky.uniforms.dim.value = (1 - lit) * (0.88 + this.evoDark * 0.06);
+    const glow = this.night * (1 - Math.max(this.dark, this.evoDark));
     this.lamp.intensity = glow * 9;
     this.lampShade.emissiveIntensity = glow * 1.5;
     this.sun.position.set(-3.6 - this.golden * 2, 7.5 - this.golden * 2.6, 5);
@@ -838,7 +901,7 @@ export class World {
     this.fill.color.copy(this.sky.uniforms.mid.value as THREE.Color).lerp(WHITE, 0.55);
     this.fill.groundColor.copy(low).multiplyScalar(0.6);
     this.fill.intensity = (0.95 - this.night * 0.45) * lit;
-    this.rim.intensity = (1 + this.night * 1.4) * (1 - this.dark * 0.55);
+    this.rim.intensity = (1 + this.night * 1.4) * (1 - Math.max(this.dark * 0.55, this.evoDark * 0.85));
     this.scene.environmentIntensity = (0.42 - this.night * 0.2) * lit;
     this.cloudMaterial.color.copy(low).lerp(WHITE, 0.72 - this.night * 0.45);
     this.cloudMaterial.emissive.copy(this.cloudMaterial.color);
@@ -853,18 +916,20 @@ export class World {
     const k = Math.min(1, dt * 6);
     this.yaw += (this.yawGoal + (this.calm ? 0 : this.pointer.x * 0.05) - this.yaw) * k;
     this.pitch += (this.pitchGoal - this.pitch) * k;
-    const p = 0.3 + this.pitch;
+    this.focus.k += (this.focus.goal - this.focus.k) * Math.min(1, dt * 2.4);
+    const close = this.focus.k;
+    const p = (0.3 + this.pitch) * (1 - close * 0.55);
     const follow = this.pet ? this.pet.position.x * 0.12 : 0;
     this.shakeAmount *= 1 - dt * 5;
     const wobble = this.shakeAmount * Math.sin(this.time * 60);
     // En vertical la isla queda algo por debajo del centro, bajo la ficha.
     const lift = this.camera.aspect < 1 ? 1.75 : 0.55;
-    const target = TMP.set(follow, lift, 0);
-    const d = this.distance;
+    const target = TMP.set(follow, lift, 0).lerp(this.focus.at, close);
+    const d = this.distance * (1 - close * 0.42);
     this.camera.position.set(
       target.x + Math.sin(this.yaw) * Math.cos(p) * d,
       target.y + Math.sin(p) * d + wobble,
-      Math.cos(this.yaw) * Math.cos(p) * d
+      target.z + Math.cos(this.yaw) * Math.cos(p) * d
     );
     this.camera.lookAt(target);
     this.camera.updateMatrixWorld();
@@ -884,6 +949,7 @@ export class World {
     this.cleanups.forEach((fn) => fn());
     this.observer.disconnect();
     this.pet?.dispose();
+    this.evo?.next.dispose();
     disposeTree(this.scene);
     this.props.forEach((p) => {
       p.geometry.dispose();

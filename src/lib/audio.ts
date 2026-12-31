@@ -1,3 +1,5 @@
+import { CHARGE, swapTimes } from "./world/evolution-timing";
+
 let audioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
@@ -26,6 +28,7 @@ export type SoundEffect =
   | "win"
   | "lose"
   | "hatch"
+  | "evolving"
   | "evolve"
   | "alert";
 
@@ -102,8 +105,20 @@ export function playSound(effect: SoundEffect, enabled: boolean): void {
         playTone(ctx, 330, 0.12, 0.12, "sawtooth", 0.05);
         playTone(ctx, 262, 0.24, 0.2, "sawtooth", 0.05);
         break;
-      case "hatch":
+      case "evolving":
+        // Un pulso por cada cambio de silueta, siempre un poco más agudo.
+        playTone(ctx, 196, 0, CHARGE, "sine", 0.07);
+        playTone(ctx, 294, CHARGE * 0.4, CHARGE * 0.6, "sine", 0.06);
+        swapTimes().forEach((t, i) => {
+          playTone(ctx, 262 * 2 ** (i / 9), CHARGE + t, 0.16, "triangle", 0.09);
+          playTone(ctx, 393 * 2 ** (i / 9), CHARGE + t + 0.05, 0.1, "sine", 0.05);
+        });
+        break;
       case "evolve":
+        [523, 659, 784, 1046].forEach((f, i) => playTone(ctx, f, i * 0.1, 0.14, "square", 0.06));
+        [784, 1046, 1318].forEach((f) => playTone(ctx, f, 0.46, 0.7, "triangle", 0.07));
+        break;
+      case "hatch":
         playTone(ctx, 440, 0, 0.07, "square", 0.06);
         playTone(ctx, 554, 0.07, 0.07, "square", 0.06);
         playTone(ctx, 659, 0.14, 0.07, "square", 0.06);

@@ -8,13 +8,36 @@ import {
   getActiveStageHours,
   simulatePet,
 } from "@/lib/game/simulation";
-import { getSimulatedActivePet, persistPetState } from "@/lib/pet-service";
+import { SPECIES_BY_ID } from "@/lib/game/species";
+import {
+  createNewEgg,
+  getSimulatedActivePet,
+  persistPetState,
+  unlockBestiarySpecies,
+} from "@/lib/pet-service";
 
 const devSimSchema = z.object({
-  mode: z.enum(["advance_hours", "add_xp", "add_poop", "make_sick", "force_evo", "kill"]),
+  mode: z.enum([
+    "advance_hours",
+    "add_xp",
+    "add_poop",
+    "make_sick",
+    "force_evo",
+    "kill",
+    "set_species",
+  ]),
   hours: z.number().min(0.1).max(168).optional(),
   xp: z.number().int().min(10).max(5000).optional(),
+  speciesId: z.string().min(1).max(40).optional(),
 });
+
+const MIN_LEVEL_BY_STAGE = {
+  egg: 1,
+  baby: 1,
+  child: 3,
+  teen: 6,
+  adult: 10,
+} as const;
 
 export async function POST(request: NextRequest) {
   if (process.env.NODE_ENV !== "development") {
@@ -37,6 +60,47 @@ export async function POST(request: NextRequest) {
 
   const now = new Date();
   let pet = await getSimulatedActivePet(user, now);
+
+  if (parsed.data.mode === "set_species") {
+    const speciesId = parsed.data.speciesId;
+    const target = speciesId ? SPECIES_BY_ID[speciesId] : undefined;
+    if (!target) {
+      return NextResponse.json({ error: "Especie no válida." }, { status: 400 });
+    }
+
+    if (!pet) {
+      pet = await createNewEgg(user.id, "QA Pet");
+    }
+
+    pet.speciesId = target.id;
+    pet.stage = target.stage;
+    pet.status = "alive";
+    pet.diedAt = null;
+    pet.deathCause = null;
+    pet.pendingEvolutionSpeciesId = null;
+    pet.stageUpdatedAt = now;
+    pet.lastSimulatedAt = now;
+
+    if (target.stage === "egg") {
+      pet.eggProgress = 50;
+      pet.hatchedAt = null;
+      pet.level = 1;
+      pet.xp = 0;
+    } else {
+      pet.eggProgress = 100;
+      pet.hatchedAt = pet.hatchedAt ?? now;
+      pet.level = Math.max(pet.level, MIN_LEVEL_BY_STAGE[target.stage]);
+      await unlockBestiarySpecies(user.id, target.id, now);
+    }
+
+    await persistPetState(pet);
+    return NextResponse.json({
+      ok: true,
+      pet: petStateToDTO(pet, now),
+      message: `QA: Mascota cambiada a ${target.name} (${target.stage})`,
+    });
+  }
+
   if (!pet) {
     return NextResponse.json({ error: "No hay mascota activa." }, { status: 404 });
   }

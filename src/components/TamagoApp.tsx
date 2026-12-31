@@ -8,7 +8,7 @@ import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
 import { HOME_ISLAND, isIsland, type IslandId } from "@/lib/world/island-list";
-import type { WorldAction, WorldState } from "@/lib/world/world";
+import type { EvolvePhase, WorldAction, WorldState } from "@/lib/world/world";
 import type {
   EggLineageChoice,
   MemorialEntryDTO,
@@ -18,7 +18,7 @@ import type {
   UserPublic,
 } from "@/lib/game/types";
 import { BestiaryModal } from "./BestiaryModal";
-import { DevToolsPanel } from "./DevToolsPanel";
+import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
 import { HelpModal } from "./HelpModal";
 import {
   Bubble,
@@ -211,7 +211,8 @@ export function TamagoApp({
         setOffline(false);
         setError(null);
         if (data.pet) setPet(data.pet);
-        if (data.message) showMessage(data.message);
+        // La evolución se cuenta sola, al ritmo de la escena.
+        if (data.message && !(data.ok && action === "evolve")) showMessage(data.message);
 
         if (data.ok) {
           if (action === "feed_meal") {
@@ -230,7 +231,6 @@ export function TamagoApp({
             playSound("hatch", user.soundEnabled);
             void refreshPet();
           } else if (action === "evolve") {
-            playSound("evolve", user.soundEnabled);
             void refreshPet();
           } else {
             playSound("confirm", user.soundEnabled);
@@ -332,16 +332,18 @@ export function TamagoApp({
   }, []);
 
   const handleDevSimulate = useCallback(
-    async (
-      mode: "advance_hours" | "add_xp" | "add_poop" | "make_sick" | "force_evo" | "kill"
-    ) => {
-      const { data } = await requestJson("/api/dev/simulate", "POST", { mode }).catch(() => ({
+    async (mode: DevSimMode, extra?: { speciesId?: string }) => {
+      const { data } = await requestJson("/api/dev/simulate", "POST", {
+        mode,
+        ...extra,
+      }).catch(() => ({
         data: { message: NETWORK_ERROR } as Record<string, never> & { message: string },
       }));
       if (data.pet) setPet(data.pet);
       if (data.message) showMessage(data.message);
+      if (mode === "set_species") void refreshPet();
     },
-    [showMessage]
+    [refreshPet, showMessage]
   );
 
   const handleCare = useCallback(
@@ -429,11 +431,20 @@ export function TamagoApp({
   );
 
   const [dark, setDark] = useState(false);
+  const [evolving, setEvolving] = useState<EvolvePhase | null>(null);
+  const handleEvolve = (phase: EvolvePhase) => {
+    setEvolving(phase === "end" ? null : phase);
+    if (phase === "start") playSound("evolving", user.soundEnabled);
+    if (phase === "reveal") {
+      playSound("evolve", user.soundEnabled);
+      vibrate(60);
+    }
+  };
   const tags = offline ? ["Sin conexión"] : [];
 
   // Atajos: del 1 al 6, en el orden de la barra.
   useEffect(() => {
-    if (!canCare) return;
+    if (!canCare || evolving) return;
     const keys: CareId[] = ["meal", "snack", "play", "clean", "lights", "heal"];
     function onKey(e: KeyboardEvent) {
       if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -444,13 +455,14 @@ export function TamagoApp({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, canCare, handleCare, pet?.isSleeping]);
+  }, [activeModal, canCare, evolving, handleCare, pet?.isSleeping]);
 
   const theme = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
 
   return (
     <main
       className="hud"
+      data-evolving={evolving ?? undefined}
       data-dark={dark && world.asleep ? "" : undefined}
       style={
         {
@@ -479,7 +491,8 @@ export function TamagoApp({
           playSound("beep", user.soundEnabled);
         }}
         onDark={setDark}
-        onPoop={() => canCare && void performAction("clean")}
+        onEvolve={handleEvolve}
+        onPoop={() => canCare && !evolving && void performAction("clean")}
       />
 
       <Bubble
@@ -488,6 +501,11 @@ export function TamagoApp({
         icon={statusMessage ? undefined : need?.icon}
         tags={tags}
       />
+
+      <p role="status" className={evolving ? "evolve-caption" : "sr-only"}>
+        {evolving === "start" && `¡Atención! ${alive?.name} está evolucionando…`}
+        {evolving === "reveal" && alive && `¡${alive.name} ha evolucionado a ${getSpecies(alive.speciesId).name}!`}
+      </p>
 
       <div className="hud-top">
         {alive && <PetCard pet={alive} />}
@@ -531,7 +549,12 @@ export function TamagoApp({
         )}
       </div>
 
-      {isDev && <DevToolsPanel onSimulate={(m) => void handleDevSimulate(m)} />}
+      {isDev && (
+        <DevToolsPanel
+          currentSpeciesId={pet?.speciesId}
+          onSimulate={(m, extra) => void handleDevSimulate(m, extra)}
+        />
+      )}
 
       {activeModal === "travel" && (
         <TravelModal current={island} onTravel={travel} onClose={() => setActiveModal("none")} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { World, WorldAction, WorldState } from "@/lib/world/world";
+import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import { CreatureSprite } from "./PixelSprite";
 
 export interface ActionPulse {
@@ -21,17 +21,18 @@ interface WorldViewProps {
   onPoop?: () => void;
   /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
   onDark?: (dark: boolean) => void;
+  onEvolve?: (phase: EvolvePhase) => void;
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
-export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPet, onPoop, onDark }: WorldViewProps) {
+export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPet, onPoop, onDark, onEvolve }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
-  const latest = useRef({ state, onPet, onPoop, onDark, paused });
+  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, onDark, paused };
+    latest.current = { state, onPet, onPoop, onDark, onEvolve, paused };
   });
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
           onPet: () => latest.current.onPet?.(),
           onPoop: () => latest.current.onPoop?.(),
           onDark: (dark) => latest.current.onDark?.(dark),
+          onEvolve: (phase) => latest.current.onEvolve?.(phase),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
             if (!el) return;
@@ -73,6 +75,15 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
   useEffect(() => {
     worldRef.current?.setRunning(!paused);
   }, [paused]);
+
+  const lastPet = useRef({ petId: state.petId, speciesId: state.speciesId, stage: state.stage });
+  useEffect(() => {
+    const prev = lastPet.current;
+    lastPet.current = { petId: state.petId, speciesId: state.speciesId, stage: state.stage };
+    if (status !== "flat" || prev.petId !== state.petId || prev.stage === "egg" || prev.speciesId === state.speciesId) return;
+    latest.current.onEvolve?.("reveal");
+    latest.current.onEvolve?.("end");
+  }, [status, state.petId, state.speciesId, state.stage]);
 
   // Sin 3D no hay paseo hasta la cama: la luz sigue al estado.
   useEffect(() => {

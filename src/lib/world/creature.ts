@@ -195,6 +195,8 @@ export class Creature {
   /** Ángulo de la cámara: en reposo mira a quien juega aunque se gire la isla. */
   viewYaw = 0;
   glow = 0;
+  /** Quieta y de frente, sin decidir nada: la usa la evolución. */
+  frozen = false;
   spin = 0;
 
   private act: Act = "idle";
@@ -308,7 +310,17 @@ export class Creature {
     else this.set("idle", rand(1.2, 2.8));
   }
 
+  /** Tamaño sobre el suyo propio (1 = normal). */
+  resize(k: number) {
+    this.root.scale.setScalar(this.scale * k);
+  }
+
   update(dt: number, time: number) {
+    if (this.frozen) {
+      this.set("idle", 1);
+      this.arrive = null;
+      this.cheers = 0;
+    }
     this.clock += dt;
     const p = this.root.position;
     const low = this.mood === "sick" || this.mood === "sad" || this.mood === "tired";
@@ -351,7 +363,7 @@ export class Creature {
     this.moving += (walking - this.moving) * Math.min(1, dt * 9);
 
     // Orientación: hacia donde va; en reposo, hacia quien mira.
-    let want = heading ?? this.viewYaw + this.gaze.x * 0.55;
+    let want = heading ?? this.viewYaw + (this.frozen ? 0 : this.gaze.x * 0.55);
     if (this.act === "look") want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -422,8 +434,10 @@ export class Creature {
     const targetTint = this.mood === "sick" ? "#c3dc94" : this.mood === "sad" ? "#c6d0f0" : "#ffffff";
     this.tint.lerp(new THREE.Color(targetTint), 0.05);
     this.material.color.copy(this.tint);
-    this.material.emissive.set("#fff4d0");
+    this.material.emissive.set(this.glow > 1.2 ? "#ffffff" : "#fff4d0");
     this.material.emissiveIntensity = this.glow;
+    // Con tanta luz solo queda la silueta.
+    this.face.group.visible = this.glow < 1.2;
   }
 
   private express(dt: number, time: number) {
