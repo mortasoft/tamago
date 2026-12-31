@@ -15,7 +15,7 @@ export interface Island {
   group: THREE.Group;
   sky: { day: SkyColors; golden: SkyColors; night: SkyColors };
   gravity: number;
-  update: (time: number, dt: number, night: number) => void;
+  update: (time: number, dt: number, night: number, dark: number) => void;
 }
 
 const R = 3;
@@ -181,7 +181,7 @@ function floaters(
   return { update, material };
 }
 
-type Builder = (group: THREE.Group, kit: Kit, rnd: () => number) => (time: number, dt: number, night: number) => void;
+type Builder = (group: THREE.Group, kit: Kit, rnd: () => number) => (time: number, dt: number, night: number, dark: number) => void;
 
 const pradera: Builder = (group, kit, rnd) => {
   ground(kit, 1, ["#3f9a4a", "#93d95f"], ["#6b3f2a", "#c07d4b"]);
@@ -400,10 +400,10 @@ const bosque: Builder = (group, kit, rnd) => {
     v.set(Math.cos(a + t * 0.12) * d, h + Math.sin(t * 0.7 + o) * 0.25, Math.sin(a + t * 0.12) * d);
     return 0.45 + 0.75 * Math.max(0, Math.sin(t * 1.7 + o));
   }, true);
-  return (time, _dt, night) => {
+  return (time, _dt, night, dark) => {
     sway.forEach((f) => f(time));
     fire.update(time);
-    lamps.forEach((m, i) => (m.emissiveIntensity = 0.25 + night * (1.1 + Math.sin(time * 1.6 + i) * 0.35)));
+    lamps.forEach((m, i) => (m.emissiveIntensity = (0.25 + night * (1.1 + Math.sin(time * 1.6 + i) * 0.35)) * (1 - dark * 0.8)));
   };
 };
 
@@ -503,14 +503,14 @@ const luna: Builder = (group, kit, rnd) => {
   planet.position.set(3.1, 4.4, -8);
   planet.rotation.set(0.35, 0, 0.35);
   group.add(planet);
-  return (time) => {
+  return (time, _dt, _night, dark) => {
     pm.rotation.y = time * 0.06;
     for (let i = 0; i < cloth.count; i += 1) {
       const x = cloth.getX(i) + 0.31;
       cloth.setZ(i, Math.sin(x * 8 - time * 2.4) * 0.07 * x * 2);
     }
     cloth.needsUpdate = true;
-    (crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35 + Math.sin(time * 1.4) * 0.15;
+    (crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = (0.35 + Math.sin(time * 1.4) * 0.15) * (1 - dark * 0.7);
   };
 };
 
@@ -583,7 +583,7 @@ export function buildIsland(id: IslandId): Island {
   const rnd = seeded(id.length * 977 + id.charCodeAt(0));
   const update = BUILDERS[id](group, kit, rnd);
   group.add(kit.build());
-  update(0.4, 0, 0);
+  update(0.4, 0, 0, 0);
   return { group, sky: SKIES[id], gravity: id === "luna" ? 3.4 : 11, update };
 }
 

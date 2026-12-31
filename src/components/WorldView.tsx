@@ -19,17 +19,19 @@ interface WorldViewProps {
   bubbleRef?: RefObject<HTMLElement | null>;
   onPet?: () => void;
   onPoop?: () => void;
+  /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
+  onDark?: (dark: boolean) => void;
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
-export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPet, onPoop }: WorldViewProps) {
+export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPet, onPoop, onDark }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
-  const latest = useRef({ state, onPet, onPoop, paused });
+  const latest = useRef({ state, onPet, onPoop, onDark, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, paused };
+    latest.current = { state, onPet, onPoop, onDark, paused };
   });
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
         const world = new Engine(canvasRef.current, calm, {
           onPet: () => latest.current.onPet?.(),
           onPoop: () => latest.current.onPoop?.(),
+          onDark: (dark) => latest.current.onDark?.(dark),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
             if (!el) return;
@@ -70,6 +73,11 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
   useEffect(() => {
     worldRef.current?.setRunning(!paused);
   }, [paused]);
+
+  // Sin 3D no hay paseo hasta la cama: la luz sigue al estado.
+  useEffect(() => {
+    if (status === "flat") latest.current.onDark?.(state.asleep);
+  }, [status, state.asleep]);
 
   useEffect(() => {
     if (pulse) worldRef.current?.act(pulse.action);

@@ -29,6 +29,8 @@ export interface WorldHandlers {
   onPet?: () => void;
   onPoop?: () => void;
   onBubble?: (x: number, y: number) => void;
+  /** Se apaga o se enciende la luz: avisa justo cuando la mascota ya está acostada. */
+  onDark?: (dark: boolean) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -49,12 +51,13 @@ const SKY_VERTEX = /* glsl */ `
 const SKY_FRAGMENT = /* glsl */ `
   varying vec3 vDir;
   uniform vec3 top, mid, low, sun;
-  uniform float stars, disc, time, span;
+  uniform float stars, disc, time, span, dim;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   void main() {
     float h = clamp(vDir.y / span * 0.5 + 0.5, 0.0, 1.0);
     vec3 c = mix(low, mid, smoothstep(0.1, 0.5, h));
     c = mix(c, top, smoothstep(0.48, 1.0, h));
+    c *= 1.0 - dim;
     vec2 g = vec2(atan(vDir.x, -vDir.z), vDir.y) * 46.0;
     vec2 cell = floor(g);
     vec2 off = vec2(hash(cell), hash(cell + 7.0)) * 0.7 + 0.15;
@@ -64,7 +67,7 @@ const SKY_FRAGMENT = /* glsl */ `
     c += star * stars * smoothstep(0.3, 0.7, h);
     float d = distance(vDir, normalize(sun));
     c = mix(c, vec3(1.0, 0.98, 0.9), smoothstep(0.062, 0.058, d) * disc);
-    c += vec3(1.0, 0.85, 0.6) * exp(-d * 9.0) * 0.28 * disc;
+    c += vec3(1.0, 0.85, 0.6) * exp(-d * 9.0) * 0.28 * disc * (1.0 - dim);
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -118,6 +121,14 @@ export class World {
   private busy = false;
 
   private night = 0;
+  /** 0 = luz encendida, 1 = recién apagada. */
+  private dark = 0;
+  /** La vista se acostumbra poco a poco a la oscuridad. */
+  private adapted = 0;
+  private wasDark = false;
+  private bedtime = 0;
+  private readonly lamp = new THREE.PointLight("#ffb765", 0, 7, 1.6);
+  private readonly lampShade = new THREE.MeshStandardMaterial({ color: "#ffe3b0", emissive: "#ffb04a", emissiveIntensity: 0, roughness: 0.6 });
   private golden = 0;
   private zzz = 1;
   private frame = 0;
@@ -162,6 +173,7 @@ export class World {
         disc: { value: 1 },
         time: { value: 0 },
         span: { value: 0.4 },
+        dim: { value: 0 },
       },
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 32), this.sky);
@@ -176,6 +188,7 @@ export class World {
     this.rim.position.set(3, 4, -6);
     this.scene.add(this.sun, this.sun.target, this.fill, this.rim, this.stage);
     this.addClouds();
+    this.addLamp();
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
@@ -553,6 +566,26 @@ export class World {
     pmrem.dispose();
   }
 
+  /** Farolillo junto a la cama: de noche alumbra hasta que la mascota se duerme. */
+  private addLamp() {
+    const group = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: "#8a5a3a", roughness: 0.7 });
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
+      const m = new THREE.Mesh(geometry, material);
+      m.position.y = y;
+      m.castShadow = material === wood;
+      group.add(m);
+    };
+    add(new THREE.CylinderGeometry(0.17, 0.21, 0.08, 24), wood, 0.04);
+    add(new THREE.CylinderGeometry(0.03, 0.04, 0.72, 12), wood, 0.42);
+    add(new THREE.SphereGeometry(0.23, 28, 20), this.lampShade, 0.92);
+    add(new THREE.CylinderGeometry(0.09, 0.13, 0.07, 20), wood, 1.14);
+    this.lamp.position.set(0.1, 1.05, 0.35);
+    group.add(this.lamp);
+    group.position.set(-1.6, 0, -0.55);
+    this.stage.add(group);
+  }
+
   private addClouds() {
     const puff = new THREE.SphereGeometry(1, 18, 14);
     let seed = 5;
@@ -729,6 +762,10 @@ export class World {
       }
     }
 
+    // Si algo interrumpe el paseo hasta la cama, se duerme igualmente.
+    this.bedtime = state?.asleep && this.pet && !this.pet.asleep && !this.busy ? this.bedtime + dt : 0;
+    if (this.bedtime > 4 && this.pet) this.pet.asleep = true;
+
     if (this.pet) {
       const px = this.pet.position;
       const head = TMP.copy(px).setY(px.y + this.pet.height * 0.6).project(this.camera);
@@ -750,8 +787,8 @@ export class World {
     }
     this.egg?.update(dt, time);
     if (!visible) return;
-    this.islandHolder?.userData.update(time, dt, this.night);
     this.light(dt);
+    this.islandHolder?.userData.update(time, dt, this.night, this.dark);
     this.frameCamera(dt);
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt * (this.calm ? 0.3 : 1);
@@ -770,6 +807,15 @@ export class World {
     const k = this.time < 0.3 ? 1 : Math.min(1, dt * 2.2);
     this.night += (isNight - this.night) * k;
     this.golden += (isGolden - this.golden) * k;
+    const off = Boolean(this.pet?.asleep);
+    if (off !== this.wasDark) {
+      this.wasDark = off;
+      this.handlers.onDark?.(off);
+    }
+    // El interruptor es brusco; el cielo cambia despacio.
+    this.dark += (Number(off) - this.dark) * (this.time < 0.3 ? 1 : Math.min(1, dt * (this.calm ? 3 : 11)));
+    this.adapted += (Number(off) - this.adapted) * Math.min(1, dt * (off ? 0.5 : 6));
+    const lit = 1 - this.dark * (0.94 - this.adapted * 0.12);
     const { sky } = this.island;
     const mixed = (key: keyof SkyColors, uniform: string) => {
       A.set(sky.day[key]).lerp(B.set(sky.golden[key]), this.golden).lerp(B.set(sky.night[key]), this.night);
@@ -782,17 +828,21 @@ export class World {
     this.sky.uniforms.stars.value = Math.max(this.night, space);
     this.sky.uniforms.disc.value += ((space ? 0 : 1) - this.sky.uniforms.disc.value) * k;
     this.sun.color.set("#fff1d6").lerp(A.set("#ffc592"), this.golden).lerp(A.set("#c3cbff"), this.night);
-    this.sun.intensity = 3.3 - this.golden * 0.2 - this.night * 1.05;
+    this.sun.intensity = (3.3 - this.golden * 0.2 - this.night * 1.05) * lit;
+    this.sky.uniforms.dim.value = (1 - lit) * 0.88;
+    const glow = this.night * (1 - this.dark);
+    this.lamp.intensity = glow * 9;
+    this.lampShade.emissiveIntensity = glow * 1.5;
     this.sun.position.set(-3.6 - this.golden * 2, 7.5 - this.golden * 2.6, 5);
     const low = this.sky.uniforms.low.value as THREE.Color;
     this.fill.color.copy(this.sky.uniforms.mid.value as THREE.Color).lerp(WHITE, 0.55);
     this.fill.groundColor.copy(low).multiplyScalar(0.6);
-    this.fill.intensity = 0.95 - this.night * 0.45;
-    this.rim.intensity = 1 + this.night * 1.4;
-    this.scene.environmentIntensity = 0.42 - this.night * 0.2;
+    this.fill.intensity = (0.95 - this.night * 0.45) * lit;
+    this.rim.intensity = (1 + this.night * 1.4) * (1 - this.dark * 0.55);
+    this.scene.environmentIntensity = (0.42 - this.night * 0.2) * lit;
     this.cloudMaterial.color.copy(low).lerp(WHITE, 0.72 - this.night * 0.45);
     this.cloudMaterial.emissive.copy(this.cloudMaterial.color);
-    this.cloudMaterial.emissiveIntensity = 0.42 - this.night * 0.2;
+    this.cloudMaterial.emissiveIntensity = (0.42 - this.night * 0.2) * lit;
   }
 
   private frameCamera(dt: number) {

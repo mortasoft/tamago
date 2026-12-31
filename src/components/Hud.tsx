@@ -62,7 +62,7 @@ export function PetCard({ pet }: { pet: PetDTO }) {
                   >
                     <span style={{ width: `${value}%`, background: low ? "#d41f4c" : v.color }} />
                   </div>
-                  <p className={`mt-1 text-[11px] leading-none font-extrabold ${low ? "text-[#b3123c]" : ""}`}>
+                  <p className={`mt-1 text-[11px] leading-none font-extrabold ${low ? "vital-low" : ""}`}>
                     {v.label}
                   </p>
                 </div>
@@ -177,6 +177,7 @@ export function CareDock({ pet, isBusy, onAct }: { pet: PetDTO; isBusy: boolean;
             disabled={it.off}
             aria-busy={isBusy || undefined}
             onClick={() => onAct(it.id)}
+            data-care={it.id}
             className="dock-button"
           >
             <IconSprite name={it.icon} size={56} className="dock-icon h-14 w-14 short:h-11 short:w-11" />

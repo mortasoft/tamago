@@ -15,6 +15,7 @@
   --bezel: #f3f8ff;
   --accent: linear-gradient(155deg, #ffb6d2, #ff85b3 45%, #e65c96);
   --on-accent: #36041b;
+  --alert: #a30f34;
   --cta: #ffd23f;
   --on-cta: #3d2b00;
   --lift: 0 10px 24px -8px rgba(20, 24, 60, 0.38), 0 2px 5px rgba(20, 24, 60, 0.14);
@@ -110,7 +111,7 @@ body {
 .meter {
   height: 0.5rem;
   border-radius: 99px;
-  background: #dfe3ee;
+  background: var(--track, #dfe3ee);
   overflow: hidden;
 }
 .meter > span {
@@ -361,7 +362,7 @@ body {
 }
 .bubble-tag {
   font-size: 0.75rem;
-  color: #a30f34;
+  color: var(--alert);
 }
 @keyframes bubble-in {
   from {
@@ -375,6 +376,43 @@ body {
   0%, 60%, 100% { transform: none; }
   70% { transform: rotate(-12deg) scale(1.12); }
   85% { transform: rotate(10deg) scale(1.12); }
+}
+
+/* ── Luz apagada: los mandos bajan de brillo con la habitación ── */
+
+.hud-card,
+.rail-button,
+.dock,
+.bubble {
+  transition: background-color 400ms, color 400ms, transform 260ms var(--out);
+}
+.vital-low {
+  color: var(--alert);
+}
+.hud[data-dark] :is(.hud-card, .rail-button, .bubble, .dock) {
+  --ink: #c3c9ea;
+  --plate: #171a33;
+  --track: #2c3156;
+  --alert: #ff9db3;
+  --lift: 0 0 0 1px #2c3156;
+  color: var(--ink);
+}
+.hud[data-dark] .dock {
+  background: var(--plate);
+  box-shadow: var(--lift);
+}
+.hud[data-dark] :is(.meter > span, .hud-card img, .hud-card svg, .dock-icon) {
+  filter: brightness(0.62) saturate(0.85);
+}
+.hud[data-dark] .dock-button:disabled .dock-icon {
+  filter: grayscale(0.9) brightness(0.5) opacity(0.6);
+}
+/* El interruptor es lo único que sigue brillando. */
+.hud[data-dark] .dock-button[data-care="lights"] {
+  color: #fff;
+}
+.hud[data-dark] .dock-button[data-care="lights"] .dock-icon {
+  filter: drop-shadow(0 0 10px rgba(255, 210, 63, 0.55));
 }
 
 /* ── Ventanas ── */

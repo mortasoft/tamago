@@ -428,6 +428,7 @@ export function TamagoApp({
     [alive, evoReady, hasFarewell, hour, island, isPaused, lineage]
   );
 
+  const [dark, setDark] = useState(false);
   const tags = offline ? ["Sin conexión"] : [];
 
   // Atajos: del 1 al 6, en el orden de la barra.
@@ -450,6 +451,7 @@ export function TamagoApp({
   return (
     <main
       className="hud"
+      data-dark={dark && world.asleep ? "" : undefined}
       style={
         {
           "--bezel": theme.bezelBg,
@@ -476,6 +478,7 @@ export function TamagoApp({
           vibrate(12);
           playSound("beep", user.soundEnabled);
         }}
+        onDark={setDark}
         onPoop={() => canCare && void performAction("clean")}
       />
 
