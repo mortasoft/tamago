@@ -7,6 +7,7 @@ import type { PaletteId } from "@/lib/game/personality";
 import { getSpecies } from "@/lib/game/species";
 import type { DecorDTO, ResidentDTO, Stage } from "@/lib/game/types";
 import { buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
+import { Flies } from "./flies";
 import { WeatherFx } from "./weather";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
@@ -163,6 +164,9 @@ export class World {
   private pet: Creature | null = null;
   private egg: EggModel | null = null;
   private poops: THREE.Mesh[] = [];
+  /** Un enjambre por caca, en el mismo orden. */
+  private flies: Flies[] = [];
+  private readonly fleeing = new Set<Flies>();
   private grave: THREE.Group | null = null;
   private bed: THREE.Group | null = null;
   private state: WorldState | null = null;
@@ -687,6 +691,9 @@ export class World {
     const total = Math.min(count, POOP_SPOTS.length);
     while (this.poops.length > total) {
       const p = this.poops.pop()!;
+      const swarm = this.flies.pop()!;
+      swarm.scare();
+      this.fleeing.add(swarm);
       this.tween(0.45, (t) => p.scale.setScalar(Math.max(0.001, 1 - t)), () => disposeTree(p));
     }
     while (this.poops.length < total) {
@@ -697,6 +704,10 @@ export class World {
       this.stage.add(p);
       this.pop(p, 1);
       this.poops.push(p);
+      const swarm = new Flies(3, this.poops.length, this.calm);
+      swarm.root.position.copy(p.position);
+      this.stage.add(swarm.root);
+      this.flies.push(swarm);
     }
   }
 
@@ -1339,6 +1350,15 @@ export class World {
     this.light(dt);
     this.fx?.update(time, this.night);
     this.party?.update(time, this.night);
+    this.flies.forEach((swarm, i) => {
+      swarm.root.visible = this.poops[i].visible;
+      swarm.update(dt, time);
+    });
+    for (const swarm of this.fleeing)
+      if (!swarm.update(dt, time)) {
+        disposeTree(swarm.root);
+        this.fleeing.delete(swarm);
+      }
     for (const d of this.decor.values()) d.live.update(time, this.night * (1 - this.dark));
     this.islandHolder?.userData.update(time, dt, this.night, Math.max(this.dark, this.evoDark));
     this.frameCamera(dt);
