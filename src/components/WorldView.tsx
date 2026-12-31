@@ -81,6 +81,7 @@ export function WorldView({
 
   useEffect(() => {
     let alive = true;
+    let lostTimer: number | null = null;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     void import("@/lib/world/world")
       .then(({ World: Engine }) => {
@@ -102,6 +103,17 @@ export function WorldView({
           onSound: playSound,
           onVoice: petVoice,
           onZoom: (next) => setZoom(next),
+          onContextLost: (lost) => {
+            if (lostTimer !== null) {
+              window.clearTimeout(lostTimer);
+              lostTimer = null;
+            }
+            if (lost) {
+              lostTimer = window.setTimeout(() => {
+                if (alive) setStatus("flat");
+              }, 2500);
+            }
+          },
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
             if (!el) return;
@@ -121,6 +133,7 @@ export function WorldView({
       .catch(() => alive && setStatus("flat"));
     return () => {
       alive = false;
+      if (lostTimer !== null) window.clearTimeout(lostTimer);
       worldRef.current?.dispose();
       worldRef.current = null;
       if (outerRef) outerRef.current = null;

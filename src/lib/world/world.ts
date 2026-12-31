@@ -93,6 +93,7 @@ export interface WorldHandlers {
   onBallCatch?: () => void;
   onDecorInteract?: (itemId: string, text: string) => void;
   onSing?: (speciesId: string, stage: Stage, trait: TraitId, skill: number, pan: number) => void;
+  onContextLost?: (lost: boolean) => void;
   /** La mascota activa y una graduada empiezan a jugar. */
   onPlaydate?: (friendId: string, activity: Activity) => void;
 }
@@ -257,6 +258,7 @@ export class World {
   private slow = 0;
   private lowQuality = false;
   private batterySaver = false;
+  private contextLost = false;
   private yaw = 0;
   private yawGoal = 0;
   private pitch = 0;
@@ -1405,10 +1407,9 @@ export class World {
   setBatterySaver(on: boolean) {
     if (this.batterySaver === on) return;
     this.batterySaver = on;
-    this.renderer.shadowMap.enabled = !on;
     this.sun.castShadow = !on;
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
+    this.renderer.shadowMap.autoUpdate = !on;
+    this.renderer.shadowMap.needsUpdate = true;
     this.resize();
   }
 
@@ -1684,8 +1685,22 @@ export class World {
     };
     this.canvas.addEventListener("wheel", onWheel, { passive: false });
     this.cleanups.push(() => this.canvas.removeEventListener("wheel", onWheel));
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this.setRunning(false);
+      this.handlers.onContextLost?.(true);
+    };
+    this.canvas.addEventListener("webglcontextlost", onLost);
+    this.cleanups.push(() => this.canvas.removeEventListener("webglcontextlost", onLost));
     // Al recuperar la GPU, Three.js repone mallas y texturas, pero no la luz ambiental.
-    const restored = () => this.lightRoom();
+    const restored = () => {
+      this.contextLost = false;
+      this.lightRoom();
+      this.resize();
+      this.setRunning(document.visibilityState === "visible");
+      this.handlers.onContextLost?.(false);
+    };
     this.canvas.addEventListener("webglcontextrestored", restored);
     this.cleanups.push(() => this.canvas.removeEventListener("webglcontextrestored", restored));
     const visibility = () => this.setRunning(document.visibilityState === "visible");
@@ -1788,6 +1803,12 @@ export class World {
 
   private readonly loop = (now: number) => {
     if (!this.running) return;
+    if (this.contextLost || this.renderer.getContext().isContextLost()) {
+      this.contextLost = true;
+      this.setRunning(false);
+      this.handlers.onContextLost?.(true);
+      return;
+    }
     this.frame = requestAnimationFrame(this.loop);
     if (this.batterySaver && this.last && now - this.last < 33) return;
     const raw = this.last ? (now - this.last) / 1000 : 0.016;
@@ -2096,6 +2117,7 @@ export class World {
     });
     this.scene.environment?.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }
 
