@@ -1,0 +1,693 @@
+import type {
+  AlertType,
+  MiniGameType,
+  PetState,
+  Stage,
+  UserSettings,
+} from "./types";
+
+const TICK_MINUTES = 5;
+const TICK_SECONDS = TICK_MINUTES * 60;
+const TICK_HOURS = TICK_MINUTES / 60;
+const MAX_TICKS_PER_SIMULATION = 4032; // 14 días en ticks de 5 min
+const EGG_PASSIVE_SECONDS = 90; // ~1.5 min para eclosionar sin tocar
+const POOP_INTERVAL_MINUTES = 210; // cada 3.5 h despierto
+
+export const STAGE_EVOLUTION_REQUIREMENTS: Record<
+  Exclude<Stage, "egg" | "adult">,
+  { minHours: number; minLevel: number }
+> = {
+  baby: { minHours: 3, minLevel: 3 },
+  child: { minHours: 12, minLevel: 6 },
+  teen: { minHours: 24, minLevel: 10 },
+};
+
+export function clamp(value: number, min = 0, max = 100): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function roundStat(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+export function xpForNextLevel(level: number): number {
+  return Math.floor(60 * Math.pow(Math.max(1, level), 1.35));
+}
+
+export function addXp(pet: PetState, amount: number): PetState {
+  if (amount <= 0) return pet;
+  let xp = pet.xp + Math.round(amount);
+  let level = pet.level;
+  while (xp >= xpForNextLevel(level)) {
+    xp -= xpForNextLevel(level);
+    level += 1;
+  }
+  return { ...pet, xp, level };
+}
+
+export function clonePet(pet: PetState): PetState {
+  return {
+    ...pet,
+    bornAt: new Date(pet.bornAt),
+    hatchedAt: pet.hatchedAt ? new Date(pet.hatchedAt) : null,
+    stageUpdatedAt: new Date(pet.stageUpdatedAt),
+    lastSimulatedAt: new Date(pet.lastSimulatedAt),
+    lastPoopAt: new Date(pet.lastPoopAt),
+    sickSince: pet.sickSince ? new Date(pet.sickSince) : null,
+    starvingSince: pet.starvingSince ? new Date(pet.starvingSince) : null,
+    pausedAt: pet.pausedAt ? new Date(pet.pausedAt) : null,
+    diedAt: pet.diedAt ? new Date(pet.diedAt) : null,
+  };
+}
+
+export function getLocalHour(date: Date, timezone: string): number {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour: "2-digit",
+      hour12: false,
+    });
+    const parts = formatter.formatToParts(date);
+    const hourStr = parts.find((p) => p.type === "hour")?.value ?? "12";
+    const hour = Number.parseInt(hourStr, 10);
+    return Number.isNaN(hour) ? date.getUTCHours() : hour % 24;
+  } catch {
+    return date.getUTCHours();
+  }
+}
+
+export function isInNightSchedule(
+  date: Date,
+  timezone: string,
+  sleepStartHour: number,
+  sleepEndHour: number
+): boolean {
+  const start = ((Math.floor(sleepStartHour) % 24) + 24) % 24;
+  const end = ((Math.floor(sleepEndHour) % 24) + 24) % 24;
+  if (start === end) return false;
+  const hour = getLocalHour(date, timezone);
+  if (start < end) {
+    return hour >= start && hour < end;
+  }
+  return hour >= start || hour < end;
+}
+
+export function getCareAverage(pet: PetState): number {
+  if (pet.careScoreTicks <= 0) return 100;
+  return clamp(pet.careScoreSum / pet.careScoreTicks);
+}
+
+export function getPetStyle(pet: PetState): "playful" | "glutton" | "balanced" {
+  const playScore = pet.gamesPlayed * 1.6 + pet.gamesWon * 0.4;
+  const gluttonScore = pet.snacksFed * 1.8;
+  const balanceScore = Math.max(2, pet.mealsFed + pet.poopsCleaned * 0.5);
+
+  if (playScore >= 4 && playScore >= gluttonScore * 1.15 && playScore >= balanceScore * 0.55) {
+    return "playful";
+  }
+  if (gluttonScore >= 4 && gluttonScore > playScore * 1.1) {
+    return "glutton";
+  }
+  return "balanced";
+}
+
+export function getCareTier(pet: PetState): "excellent" | "normal" | "poor" {
+  const avg = getCareAverage(pet);
+  if (pet.careMistakes <= 1 && avg >= 76) return "excellent";
+  if (pet.careMistakes >= 4 || avg < 52) return "poor";
+  return "normal";
+}
+
+export function computeNextEvolution(
+  pet: PetState,
+  activeStageHours: number
+): string | null {
+  if (pet.stage === "egg" || pet.stage === "adult") return null;
+  if (pet.status !== "alive") return null;
+
+  const req = STAGE_EVOLUTION_REQUIREMENTS[pet.stage];
+  if (activeStageHours < req.minHours || pet.level < req.minLevel) {
+    return null;
+  }
+
+  const care = getCareTier(pet);
+  const style = getPetStyle(pet);
+
+  if (pet.stage === "baby") {
+    if (care === "excellent") return "lumi";
+    if (care === "poor") return "grum";
+    return "moko";
+  }
+
+  if (pet.stage === "child") {
+    if (care === "poor") return "umbra";
+    if (style === "playful") return "chispa";
+    if (style === "glutton") return "bubu";
+    return "nubea";
+  }
+
+  // teen → adult (8 especies adultas accesibles según cuidado + estilo)
+  if (care === "excellent") {
+    if (style === "playful") return "drako";
+    if (style === "glutton") return "slime_rey";
+    // balanced excelente: alterna entre axol y nimbo según si es de nivel alto/higiene o meals
+    return pet.poopsCleaned >= pet.mealsFed ? "axol" : "nimbo";
+  }
+
+  if (care === "normal") {
+    if (style === "playful") return "ignis";
+    if (style === "glutton") return "slime_rey";
+    return "buhos";
+  }
+
+  // care === "poor"
+  if (style === "playful" || style === "glutton") return "mapache";
+  return "sombro";
+}
+
+export function getActiveStageHours(pet: PetState, now: Date): number {
+  const totalElapsedMs = Math.max(0, now.getTime() - pet.stageUpdatedAt.getTime());
+  return totalElapsedMs / 3_600_000;
+}
+
+export function simulatePet(
+  input: PetState,
+  settings: Pick<UserSettings, "timezone" | "sleepStartHour" | "sleepEndHour">,
+  now: Date
+): PetState {
+  const pet = clonePet(input);
+
+  if (pet.status === "dead") {
+    return pet;
+  }
+
+  const elapsedMs = now.getTime() - pet.lastSimulatedAt.getTime();
+  if (elapsedMs <= 0) {
+    return pet;
+  }
+
+  const elapsedSeconds = elapsedMs / 1000;
+
+  if (pet.status === "paused") {
+    pet.totalPausedSeconds += Math.floor(elapsedSeconds);
+    pet.lastSimulatedAt = new Date(now);
+    return pet;
+  }
+
+  // Etapa de huevo: incubación rápida (~90s pasivo)
+  if (pet.stage === "egg") {
+    const progressGain = (elapsedSeconds / EGG_PASSIVE_SECONDS) * 100;
+    pet.eggProgress = roundStat(clamp(pet.eggProgress + progressGain, 0, 100));
+    pet.lastSimulatedAt = new Date(now);
+    return pet;
+  }
+
+  const totalTicks = Math.min(
+    MAX_TICKS_PER_SIMULATION,
+    Math.floor(elapsedSeconds / TICK_SECONDS)
+  );
+
+  if (totalTicks <= 0) {
+    return pet;
+  }
+
+  let tickTimeMs = pet.lastSimulatedAt.getTime();
+  let lastPoopMs = pet.lastPoopAt.getTime();
+
+  for (let i = 0; i < totalTicks; i += 1) {
+    tickTimeMs += TICK_SECONDS * 1000;
+    const tickDate = new Date(tickTimeMs);
+
+    const nightSleep = isInNightSchedule(
+      tickDate,
+      settings.timezone,
+      settings.sleepStartHour,
+      settings.sleepEndHour
+    );
+
+    // Si es horario nocturno, duerme automáticamente y no muere mientras duermes
+    if (nightSleep) {
+      pet.isSleeping = true;
+      pet.energy = clamp(pet.energy + 12 * TICK_HOURS);
+      // En sueño nocturno el hambre baja suavemente y se frena en 25 para proteger al jugador
+      if (pet.hunger > 25) {
+        pet.hunger = clamp(pet.hunger - 1.5 * TICK_HOURS, 25, 100);
+      }
+      // Pausa acumulación de caca durante la noche
+      lastPoopMs += TICK_SECONDS * 1000;
+      continue;
+    }
+
+    // Siesta diurna voluntaria (lightsOff === true fuera del horario nocturno)
+    if (pet.lightsOff) {
+      pet.isSleeping = true;
+      pet.energy = clamp(pet.energy + 22 * TICK_HOURS);
+      pet.hunger = clamp(pet.hunger - 2.5 * TICK_HOURS);
+      if (pet.energy >= 100) {
+        pet.lightsOff = false;
+        pet.isSleeping = false;
+      }
+      lastPoopMs += TICK_SECONDS * 1000;
+      continue;
+    }
+
+    // Despierto
+    pet.isSleeping = false;
+    pet.hunger = clamp(pet.hunger - 6.5 * TICK_HOURS);
+    const extraUnhappy = pet.poopCount >= 2 || pet.isSick ? 3.5 : 0;
+    pet.happiness = clamp(pet.happiness - (5.5 + extraUnhappy) * TICK_HOURS);
+    pet.energy = clamp(pet.energy - 4.5 * TICK_HOURS);
+
+    // Generación de caca cada 210 minutos despierto
+    if (tickTimeMs - lastPoopMs >= POOP_INTERVAL_MINUTES * 60_000) {
+      lastPoopMs = tickTimeMs;
+      if (pet.poopCount < 4) {
+        pet.poopCount += 1;
+        pet.hygiene = clamp(pet.hygiene - 20);
+      }
+    }
+
+    // Deterioro gradual de higiene según cacas presentes
+    if (pet.poopCount > 0) {
+      pet.hygiene = clamp(pet.hygiene - 3 * pet.poopCount * TICK_HOURS);
+    }
+
+    // Seguimiento de hambre extrema
+    if (pet.hunger <= 10) {
+      if (!pet.starvingSince) {
+        pet.starvingSince = new Date(tickDate);
+      }
+    } else {
+      pet.starvingSince = null;
+    }
+
+    // Enfermedad por higiene muy baja, ≥3 cacas o hambre extrema ≥2h
+    const starvingHours = pet.starvingSince
+      ? (tickDate.getTime() - pet.starvingSince.getTime()) / 3_600_000
+      : 0;
+
+    if (
+      !pet.isSick &&
+      (pet.hygiene <= 20 || pet.poopCount >= 3 || starvingHours >= 2)
+    ) {
+      pet.isSick = true;
+      pet.sickSince = new Date(tickDate);
+      pet.careMistakes += 1;
+    }
+
+    // Regeneración o caída de salud
+    if (
+      !pet.isSick &&
+      pet.hunger > 40 &&
+      pet.hygiene > 50 &&
+      pet.energy > 20
+    ) {
+      pet.health = clamp(pet.health + 3 * TICK_HOURS);
+    } else {
+      let healthDrain = 0;
+      if (pet.isSick) {
+        healthDrain += pet.hunger <= 10 || pet.poopCount >= 3 ? 12 : 7;
+      } else if (pet.hunger === 0) {
+        healthDrain += 8;
+      } else if (pet.hygiene <= 10) {
+        healthDrain += 2.5;
+      }
+      if (healthDrain > 0) {
+        pet.health = clamp(pet.health - healthDrain * TICK_HOURS);
+      }
+    }
+
+    // Promedio de cuidado
+    const tickCareScore =
+      pet.hunger * 0.28 +
+      pet.happiness * 0.24 +
+      pet.hygiene * 0.24 +
+      pet.health * 0.24;
+    pet.careScoreSum += tickCareScore;
+    pet.careScoreTicks += 1;
+
+    // Comprobar muerte
+    if (pet.health <= 0) {
+      pet.status = "dead";
+      pet.diedAt = new Date(tickDate);
+      if (pet.isSick && pet.sickSince) {
+        pet.deathCause = "Enfermedad sin tratar";
+      } else if (pet.hunger === 0) {
+        pet.deathCause = "Hambre extrema prolongada";
+      } else {
+        pet.deathCause = "Salud agotada por descuido";
+      }
+      pet.lastSimulatedAt = new Date(tickDate);
+      pet.lastPoopAt = new Date(lastPoopMs);
+      break;
+    }
+  }
+
+  pet.hunger = roundStat(pet.hunger);
+  pet.happiness = roundStat(pet.happiness);
+  pet.hygiene = roundStat(pet.hygiene);
+  pet.energy = roundStat(pet.energy);
+  pet.health = roundStat(pet.health);
+  pet.careScoreSum = roundStat(pet.careScoreSum);
+
+  if (pet.status !== "dead") {
+    pet.lastSimulatedAt = new Date(tickTimeMs);
+    pet.lastPoopAt = new Date(lastPoopMs);
+
+    if (!pet.pendingEvolutionSpeciesId) {
+      const nextSpecies = computeNextEvolution(
+        pet,
+        getActiveStageHours(pet, pet.lastSimulatedAt)
+      );
+      if (nextSpecies) {
+        pet.pendingEvolutionSpeciesId = nextSpecies;
+      }
+    }
+  }
+
+  return pet;
+}
+
+export interface ActionResult {
+  pet: PetState;
+  message: string;
+  ok: boolean;
+  unlockedSpeciesId?: string;
+}
+
+export function applyWarmEgg(input: PetState, now: Date): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage !== "egg") {
+    return { pet, ok: false, message: "Solo puedes dar calor al huevo." };
+  }
+  pet.eggProgress = roundStat(clamp(pet.eggProgress + 20, 0, 100));
+  pet.lastSimulatedAt = new Date(now);
+  return {
+    pet,
+    ok: true,
+    message:
+      pet.eggProgress >= 100
+        ? "¡El huevo se está agrietando! Pulsa Eclosionar."
+        : "¡Le diste calorcito al huevo!",
+  };
+}
+
+export function applyHatchEgg(input: PetState, now: Date): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage !== "egg") {
+    return { pet, ok: false, message: "Esta mascota ya nació." };
+  }
+  if (pet.eggProgress < 100) {
+    return {
+      pet,
+      ok: false,
+      message: "El huevo aún no está listo. Dale calor.",
+    };
+  }
+  pet.stage = "baby";
+  pet.speciesId = "pipo";
+  pet.eggProgress = 100;
+  pet.hatchedAt = new Date(now);
+  pet.stageUpdatedAt = new Date(now);
+  pet.lastPoopAt = new Date(now);
+  pet.lastSimulatedAt = new Date(now);
+  pet.hunger = 85;
+  pet.happiness = 90;
+  pet.hygiene = 100;
+  pet.energy = 100;
+  pet.health = 100;
+  return {
+    pet,
+    ok: true,
+    message: `¡${pet.name} ha nacido como Pipo!`,
+    unlockedSpeciesId: "pipo",
+  };
+}
+
+export function applyFeed(
+  input: PetState,
+  kind: "meal" | "snack",
+  now: Date
+): ActionResult {
+  let pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg") {
+    return { pet, ok: false, message: "Ahora mismo no puede comer." };
+  }
+  if (pet.isSleeping) {
+    return { pet, ok: false, message: "Shh... está durmiendo." };
+  }
+
+  if (kind === "meal") {
+    pet.hunger = roundStat(clamp(pet.hunger + 28));
+    pet.happiness = roundStat(clamp(pet.happiness + 4));
+    pet.energy = roundStat(clamp(pet.energy + 6));
+    pet.mealsFed += 1;
+    pet.starvingSince = pet.hunger > 10 ? null : pet.starvingSince;
+    pet = addXp(pet, 12);
+  } else {
+    pet.hunger = roundStat(clamp(pet.hunger + 10));
+    pet.happiness = roundStat(clamp(pet.happiness + 22));
+    pet.hygiene = roundStat(clamp(pet.hygiene - 3));
+    pet.snacksFed += 1;
+    pet = addXp(pet, 10);
+  }
+
+  pet.lastSimulatedAt = new Date(now);
+  const nextSpecies = computeNextEvolution(pet, getActiveStageHours(pet, now));
+  if (nextSpecies && !pet.pendingEvolutionSpeciesId) {
+    pet.pendingEvolutionSpeciesId = nextSpecies;
+  }
+
+  return {
+    pet,
+    ok: true,
+    message:
+      kind === "meal"
+        ? `¡${pet.name} disfrutó una comida nutritiva! (+12 XP)`
+        : `¡A ${pet.name} le encantó el snack dulce! (+10 XP)`,
+  };
+}
+
+export function applyCleanPoop(input: PetState, now: Date): ActionResult {
+  let pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg") {
+    return { pet, ok: false, message: "No hay nada que limpiar ahora." };
+  }
+  if (pet.poopCount === 0 && pet.hygiene >= 95) {
+    return { pet, ok: true, message: "¡Todo está reluciente!" };
+  }
+  const cleaned = Math.max(1, pet.poopCount);
+  pet.poopCount = 0;
+  pet.hygiene = 100;
+  pet.happiness = roundStat(clamp(pet.happiness + 8));
+  pet.poopsCleaned += cleaned;
+  pet = addXp(pet, 14);
+  pet.lastSimulatedAt = new Date(now);
+  return {
+    pet,
+    ok: true,
+    message: `¡Limpiaste todo y ${pet.name} está feliz! (+14 XP)`,
+  };
+}
+
+export function applyHeal(input: PetState, now: Date): ActionResult {
+  let pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg") {
+    return { pet, ok: false, message: "No necesita medicina ahora." };
+  }
+  if (!pet.isSick && pet.health >= 90) {
+    return { pet, ok: false, message: `${pet.name} ya está sanísimo.` };
+  }
+  pet.isSick = false;
+  pet.sickSince = null;
+  pet.health = roundStat(clamp(pet.health + 38));
+  pet.happiness = roundStat(clamp(pet.happiness + 6));
+  pet.medicinesGiven += 1;
+  pet = addXp(pet, 16);
+  pet.lastSimulatedAt = new Date(now);
+  return {
+    pet,
+    ok: true,
+    message: `¡La medicina hizo efecto en ${pet.name}! (+16 XP)`,
+  };
+}
+
+export function applyToggleLights(
+  input: PetState,
+  settings: Pick<UserSettings, "timezone" | "sleepStartHour" | "sleepEndHour">,
+  now: Date
+): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg") {
+    return { pet, ok: false, message: "No aplica en este momento." };
+  }
+
+  const night = isInNightSchedule(
+    now,
+    settings.timezone,
+    settings.sleepStartHour,
+    settings.sleepEndHour
+  );
+  if (night) {
+    return {
+      pet,
+      ok: true,
+      message: `Es horario nocturno: ${pet.name} descansa automáticamente.`,
+    };
+  }
+
+  pet.lightsOff = !pet.lightsOff;
+  pet.isSleeping = pet.lightsOff;
+  pet.lastSimulatedAt = new Date(now);
+  return {
+    pet,
+    ok: true,
+    message: pet.lightsOff
+      ? `Apagaste la luz. ${pet.name} toma una siesta.`
+      : `Encendiste la luz. ¡${pet.name} despertó!`,
+  };
+}
+
+export function applyTogglePause(input: PetState, now: Date): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status === "dead") {
+    return { pet, ok: false, message: "No puedes pausar un memorial." };
+  }
+
+  if (pet.status === "alive") {
+    pet.status = "paused";
+    pet.pausedAt = new Date(now);
+    pet.lastSimulatedAt = new Date(now);
+    return {
+      pet,
+      ok: true,
+      message: `${pet.name} está en la Guardería (tiempo pausado).`,
+    };
+  }
+
+  pet.status = "alive";
+  pet.pausedAt = null;
+  pet.lastSimulatedAt = new Date(now);
+  pet.lastPoopAt = new Date(now);
+  return {
+    pet,
+    ok: true,
+    message: `¡${pet.name} volvió de la Guardería!`,
+  };
+}
+
+export function applyMinigameResult(
+  input: PetState,
+  game: MiniGameType,
+  won: boolean,
+  score: number,
+  now: Date
+): ActionResult {
+  let pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg") {
+    return { pet, ok: false, message: "No puedes jugar ahora." };
+  }
+  if (pet.isSleeping) {
+    return { pet, ok: false, message: "Está durmiendo, déjalo descansar." };
+  }
+
+  const boundedScore = Math.max(0, Math.min(50, Math.floor(score)));
+  const xpGain = (won ? 28 : 14) + Math.min(18, boundedScore * 2);
+  const happinessGain = won ? 22 : 10;
+
+  pet.gamesPlayed += 1;
+  if (won) pet.gamesWon += 1;
+  pet.happiness = roundStat(clamp(pet.happiness + happinessGain));
+  pet.energy = roundStat(clamp(pet.energy - 8));
+  pet.hunger = roundStat(clamp(pet.hunger - 4));
+  pet = addXp(pet, xpGain);
+  pet.lastSimulatedAt = new Date(now);
+
+  const nextSpecies = computeNextEvolution(pet, getActiveStageHours(pet, now));
+  if (nextSpecies && !pet.pendingEvolutionSpeciesId) {
+    pet.pendingEvolutionSpeciesId = nextSpecies;
+  }
+
+  const label =
+    game === "direction"
+      ? "Adivina Dirección"
+      : game === "catch"
+        ? "Atrapa Estrellas"
+        : "Piedra-Papel-Tijera";
+
+  return {
+    pet,
+    ok: true,
+    message: won
+      ? `¡Victoria en ${label}! +${xpGain} XP`
+      : `¡Buen intento en ${label}! +${xpGain} XP`,
+  };
+}
+
+export function applyConfirmEvolution(
+  input: PetState,
+  now: Date
+): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status !== "alive" || !pet.pendingEvolutionSpeciesId) {
+    return { pet, ok: false, message: "Aún no hay una evolución lista." };
+  }
+
+  const nextId = pet.pendingEvolutionSpeciesId;
+  const nextStage: Stage =
+    pet.stage === "baby"
+      ? "child"
+      : pet.stage === "child"
+        ? "teen"
+        : "adult";
+
+  pet.speciesId = nextId;
+  pet.stage = nextStage;
+  pet.pendingEvolutionSpeciesId = null;
+  pet.stageUpdatedAt = new Date(now);
+  // El cuidado se evalúa por etapa: cada evolución empieza de cero.
+  // El estilo (juegos, snacks, comidas) sí se acumula toda la vida.
+  pet.careMistakes = 0;
+  pet.careScoreSum = 100;
+  pet.careScoreTicks = 1;
+  pet.health = roundStat(clamp(pet.health + 20));
+  pet.happiness = roundStat(clamp(pet.happiness + 20));
+  pet.energy = roundStat(clamp(pet.energy + 25));
+  pet.lastSimulatedAt = new Date(now);
+
+  return {
+    pet,
+    ok: true,
+    message: `¡${pet.name} ha evolucionado!`,
+    unlockedSpeciesId: nextId,
+  };
+}
+
+export function evaluatePushAlerts(pet: PetState): AlertType[] {
+  if (pet.status !== "alive") return [];
+  if (pet.isSleeping) return [];
+
+  const alerts: AlertType[] = [];
+
+  if (pet.stage === "egg") {
+    if (pet.eggProgress >= 100) {
+      alerts.push("egg_ready");
+    }
+    return alerts;
+  }
+
+  if (pet.pendingEvolutionSpeciesId) {
+    alerts.push("evolution_ready");
+  }
+  if (pet.isSick) {
+    alerts.push("sick");
+  }
+  if (pet.poopCount >= 2) {
+    alerts.push("poop");
+  }
+  if (pet.hunger < 25) {
+    alerts.push("hunger");
+  }
+
+  return alerts;
+}

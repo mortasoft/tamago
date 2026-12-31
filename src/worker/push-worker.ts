@@ -1,0 +1,188 @@
+import crypto from "node:crypto";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  pets,
+  pushAlertLogs,
+  pushSubscriptions,
+  users,
+} from "@/db/schema";
+import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
+import { evaluatePushAlerts, simulatePet } from "@/lib/game/simulation";
+import type { AlertType } from "@/lib/game/types";
+import { persistPetState } from "@/lib/pet-service";
+import {
+  ensureWebPushConfigured,
+  sendWebPushNotification,
+} from "@/lib/push";
+
+const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 horas
+const INTERVAL_MS = Number.parseInt(
+  process.env.PUSH_WORKER_INTERVAL_MS ?? "300000",
+  10
+);
+
+const ALERT_COPY: Record<AlertType, (name: string) => { title: string; body: string }> = {
+  hunger: (name) => ({
+    title: `${name} tiene mucha hambre`,
+    body: "Su indicador de hambre bajó del 25%. ¡Dale de comer pronto!",
+  }),
+  poop: (name) => ({
+    title: `Hora de limpiar a ${name}`,
+    body: "Se han acumulado varias cacas. Límpialas para evitar enfermedades.",
+  }),
+  sick: (name) => ({
+    title: `¡${name} se enfermó!`,
+    body: "Necesita medicina urgente para recuperar su salud.",
+  }),
+  egg_ready: (name) => ({
+    title: `¡El huevo ${name} está listo!`,
+    body: "Ya se está agrietando. Entra a Tamago para eclosionarlo.",
+  }),
+  evolution_ready: (name) => ({
+    title: `¡${name} puede evolucionar!`,
+    body: "Entra ahora para descubrir su nueva forma.",
+  }),
+};
+
+async function runOnce(): Promise<void> {
+  const pushReady = ensureWebPushConfigured();
+  const db = getDb();
+  const now = new Date();
+
+  const subs = await db.select().from(pushSubscriptions);
+  if (subs.length === 0) {
+    console.log("[push-worker] Sin suscripciones activas.");
+    return;
+  }
+
+  const userIds = Array.from(new Set(subs.map((s) => s.userId)));
+  const userRows = await db
+    .select()
+    .from(users)
+    .where(inArray(users.id, userIds));
+  const userMap = new Map(userRows.map((u) => [u.id, u]));
+
+  const subsByUser = new Map<string, typeof subs>();
+  for (const s of subs) {
+    const list = subsByUser.get(s.userId) ?? [];
+    list.push(s);
+    subsByUser.set(s.userId, list);
+  }
+
+  let sentCount = 0;
+  let simulatedCount = 0;
+
+  for (const userId of userIds) {
+    const user = userMap.get(userId);
+    if (!user) continue;
+
+    const activePets = await db
+      .select()
+      .from(pets)
+      .where(and(eq(pets.userId, userId), eq(pets.status, "alive")))
+      .orderBy(desc(pets.bornAt))
+      .limit(1);
+
+    const row = activePets[0];
+    if (!row) continue;
+
+    const original = rowToPetState(row);
+    const simulated = simulatePet(original, rowToUserSettings(user), now);
+    simulatedCount += 1;
+
+    if (simulated.lastSimulatedAt.getTime() !== original.lastSimulatedAt.getTime()) {
+      await persistPetState(simulated);
+    }
+
+    if (!pushReady) continue;
+
+    const alerts = evaluatePushAlerts(simulated);
+    if (alerts.length === 0) continue;
+
+    const userSubs = subsByUser.get(userId) ?? [];
+    const cooldownSince = new Date(now.getTime() - COOLDOWN_MS);
+
+    for (const alertType of alerts) {
+      const recent = await db
+        .select({ id: pushAlertLogs.id })
+        .from(pushAlertLogs)
+        .where(
+          and(
+            eq(pushAlertLogs.petId, simulated.id),
+            eq(pushAlertLogs.alertType, alertType),
+            gt(pushAlertLogs.sentAt, cooldownSince)
+          )
+        )
+        .limit(1);
+
+      if (recent[0]) continue;
+
+      const copy = ALERT_COPY[alertType](simulated.name);
+      let delivered = false;
+
+      for (const sub of userSubs) {
+        const res = await sendWebPushNotification(sub, {
+          title: copy.title,
+          body: copy.body,
+          url: "/",
+          tag: `tamago-${simulated.id}-${alertType}`,
+        });
+        if (res.ok) {
+          delivered = true;
+          sentCount += 1;
+        } else if (res.expired) {
+          await db
+            .delete(pushSubscriptions)
+            .where(eq(pushSubscriptions.id, sub.id));
+        }
+      }
+
+      if (delivered) {
+        await db.insert(pushAlertLogs).values({
+          id: crypto.randomUUID(),
+          userId,
+          petId: simulated.id,
+          alertType,
+          sentAt: now,
+        });
+      }
+    }
+  }
+
+  console.log(
+    `[push-worker] Revisión completa: ${simulatedCount} mascotas evaluadas, ${sentCount} notificaciones enviadas.`
+  );
+}
+
+async function main() {
+  const once = process.argv.includes("--once");
+
+  if (!ensureWebPushConfigured()) {
+    console.warn(
+      "[push-worker] Aviso: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT no configuradas. El worker simulará mascotas pero no enviará push hasta configurarlas."
+    );
+  }
+
+  await runOnce().catch((error) => {
+    console.error("[push-worker] Error en pasada inicial:", error);
+    if (once) process.exit(1);
+  });
+
+  if (once) {
+    process.exit(0);
+  }
+
+  const safeInterval = Number.isFinite(INTERVAL_MS) && INTERVAL_MS >= 10_000
+    ? INTERVAL_MS
+    : 300_000;
+
+  console.log(`[push-worker] Programado cada ${Math.round(safeInterval / 1000)}s.`);
+  setInterval(() => {
+    void runOnce().catch((error) => {
+      console.error("[push-worker] Error en revisión:", error);
+    });
+  }, safeInterval);
+}
+
+main();

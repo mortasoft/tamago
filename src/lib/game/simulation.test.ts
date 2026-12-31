@@ -1,0 +1,320 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyCleanPoop,
+  applyConfirmEvolution,
+  applyFeed,
+  applyHatchEgg,
+  applyHeal,
+  applyMinigameResult,
+  applyTogglePause,
+  applyWarmEgg,
+  computeNextEvolution,
+  evaluatePushAlerts,
+  isInNightSchedule,
+  simulatePet,
+} from "./simulation";
+import { SPECIES_CATALOG } from "./species";
+import type { PetState, UserSettings } from "./types";
+
+const BASE_SETTINGS: UserSettings = {
+  timezone: "UTC",
+  sleepStartHour: 22,
+  sleepEndHour: 7,
+  shellTheme: "sakura",
+  soundEnabled: true,
+};
+
+function makePet(overrides: Partial<PetState> = {}): PetState {
+  const baseDate = new Date("2026-05-01T12:00:00Z");
+  return {
+    id: "pet-1",
+    userId: "user-1",
+    name: "Mochi",
+    speciesId: "egg",
+    stage: "egg",
+    status: "alive",
+    hunger: 85,
+    happiness: 85,
+    hygiene: 100,
+    energy: 100,
+    health: 100,
+    poopCount: 0,
+    isSick: false,
+    sickSince: null,
+    isSleeping: false,
+    lightsOff: false,
+    starvingSince: null,
+    level: 1,
+    xp: 0,
+    eggProgress: 0,
+    pendingEvolutionSpeciesId: null,
+    careMistakes: 0,
+    mealsFed: 0,
+    snacksFed: 0,
+    gamesPlayed: 0,
+    gamesWon: 0,
+    poopsCleaned: 0,
+    medicinesGiven: 0,
+    careScoreSum: 100,
+    careScoreTicks: 1,
+    bornAt: baseDate,
+    hatchedAt: null,
+    stageUpdatedAt: baseDate,
+    lastSimulatedAt: baseDate,
+    lastPoopAt: baseDate,
+    pausedAt: null,
+    totalPausedSeconds: 0,
+    diedAt: null,
+    deathCause: null,
+    ...overrides,
+  };
+}
+
+describe("simulation engine", () => {
+  it("contains exactly 16 evolvable species", () => {
+    expect(SPECIES_CATALOG).toHaveLength(16);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "baby")).toHaveLength(1);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "child")).toHaveLength(3);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "teen")).toHaveLength(4);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "adult")).toHaveLength(8);
+  });
+
+  it("incubates egg passively in ~90s and accelerates with warm_egg", () => {
+    const start = new Date("2026-05-01T12:00:00Z");
+    let pet = makePet({ bornAt: start, lastSimulatedAt: start });
+
+    const warmed = applyWarmEgg(pet, start);
+    expect(warmed.ok).toBe(true);
+    expect(warmed.pet.eggProgress).toBe(20);
+
+    pet = simulatePet(warmed.pet, BASE_SETTINGS, new Date(start.getTime() + 45_000));
+    expect(pet.eggProgress).toBe(70);
+
+    pet = simulatePet(pet, BASE_SETTINGS, new Date(start.getTime() + 90_000));
+    expect(pet.eggProgress).toBe(100);
+    expect(evaluatePushAlerts(pet)).toContain("egg_ready");
+
+    const hatched = applyHatchEgg(pet, new Date(start.getTime() + 95_000));
+    expect(hatched.ok).toBe(true);
+    expect(hatched.pet.stage).toBe("baby");
+    expect(hatched.pet.speciesId).toBe("pipo");
+    expect(hatched.unlockedSpeciesId).toBe("pipo");
+  });
+
+  it("detects midnight-crossing night schedules correctly", () => {
+    expect(
+      isInNightSchedule(new Date("2026-05-01T23:30:00Z"), "UTC", 22, 7)
+    ).toBe(true);
+    expect(
+      isInNightSchedule(new Date("2026-05-02T03:00:00Z"), "UTC", 22, 7)
+    ).toBe(true);
+    expect(
+      isInNightSchedule(new Date("2026-05-02T07:00:00Z"), "UTC", 22, 7)
+    ).toBe(false);
+    expect(
+      isInNightSchedule(new Date("2026-05-02T14:00:00Z"), "UTC", 22, 7)
+    ).toBe(false);
+  });
+
+  it("protects sleeping pets at night from dying or pooping", () => {
+    const start = new Date("2026-05-01T22:00:00Z");
+    const pet = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      hunger: 30,
+      energy: 20,
+      health: 70,
+      lastSimulatedAt: start,
+      stageUpdatedAt: start,
+      lastPoopAt: start,
+    });
+
+    const morning = simulatePet(pet, BASE_SETTINGS, new Date("2026-05-02T06:55:00Z"));
+    expect(morning.status).toBe("alive");
+    expect(morning.isSleeping).toBe(true);
+    expect(morning.hunger).toBeGreaterThanOrEqual(25);
+    expect(morning.energy).toBeGreaterThan(80);
+    expect(morning.poopCount).toBe(0);
+    expect(evaluatePushAlerts(morning)).toEqual([]);
+  });
+
+  it("freezes all stats when paused (Guardería)", () => {
+    const start = new Date("2026-05-01T12:00:00Z");
+    const alive = makePet({
+      stage: "child",
+      speciesId: "lumi",
+      hunger: 60,
+      happiness: 65,
+      energy: 70,
+      lastSimulatedAt: start,
+      stageUpdatedAt: start,
+      lastPoopAt: start,
+    });
+
+    const paused = applyTogglePause(alive, start).pet;
+    expect(paused.status).toBe("paused");
+
+    const later = simulatePet(
+      paused,
+      BASE_SETTINGS,
+      new Date(start.getTime() + 48 * 3_600_000)
+    );
+    expect(later.status).toBe("paused");
+    expect(later.hunger).toBe(60);
+    expect(later.happiness).toBe(65);
+    expect(later.totalPausedSeconds).toBe(48 * 3600);
+    expect(evaluatePushAlerts(later)).toEqual([]);
+  });
+
+  it("accumulates poop, sickness and eventually dies if neglected", () => {
+    const start = new Date("2026-05-01T07:00:00Z");
+    const pet = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      hunger: 85,
+      hygiene: 100,
+      health: 100,
+      lastSimulatedAt: start,
+      stageUpdatedAt: start,
+      lastPoopAt: start,
+    });
+
+    const neglected = simulatePet(
+      pet,
+      BASE_SETTINGS,
+      new Date(start.getTime() + 72 * 3_600_000)
+    );
+    expect(neglected.status).toBe("dead");
+    expect(neglected.health).toBe(0);
+    expect(neglected.deathCause).toBeTruthy();
+    expect(neglected.diedAt).not.toBeNull();
+  });
+
+  it("feeds, cleans, heals and plays minigames properly", () => {
+    const now = new Date("2026-05-01T12:00:00Z");
+    let pet = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      hunger: 30,
+      happiness: 40,
+      hygiene: 40,
+      health: 50,
+      poopCount: 2,
+      isSick: true,
+      lastSimulatedAt: now,
+      stageUpdatedAt: now,
+      lastPoopAt: now,
+    });
+
+    pet = applyFeed(pet, "meal", now).pet;
+    expect(pet.hunger).toBe(58);
+    expect(pet.mealsFed).toBe(1);
+
+    pet = applyCleanPoop(pet, now).pet;
+    expect(pet.poopCount).toBe(0);
+    expect(pet.hygiene).toBe(100);
+
+    pet = applyHeal(pet, now).pet;
+    expect(pet.isSick).toBe(false);
+    expect(pet.health).toBeGreaterThan(80);
+
+    pet = applyMinigameResult(pet, "catch", true, 8, now).pet;
+    expect(pet.gamesPlayed).toBe(1);
+    expect(pet.gamesWon).toBe(1);
+    expect(pet.happiness).toBeGreaterThan(50);
+  });
+
+  it("makes all 16 species reachable via evolution rules", () => {
+    const reachable = new Set<string>(["pipo"]);
+
+    // Child (3)
+    const childExcellent = makePet({
+      stage: "baby",
+      level: 3,
+      careMistakes: 0,
+      careScoreSum: 95,
+      careScoreTicks: 1,
+    });
+    const childNormal = makePet({
+      stage: "baby",
+      level: 3,
+      careMistakes: 2,
+      careScoreSum: 65,
+      careScoreTicks: 1,
+    });
+    const childPoor = makePet({
+      stage: "baby",
+      level: 3,
+      careMistakes: 5,
+      careScoreSum: 40,
+      careScoreTicks: 1,
+    });
+    for (const p of [childExcellent, childNormal, childPoor]) {
+      const next = computeNextEvolution(p, 5);
+      if (next) reachable.add(next);
+    }
+
+    // Teen (4)
+    const teenCases = [
+      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 90, gamesPlayed: 8, gamesWon: 6 }),
+      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 90, mealsFed: 10, gamesPlayed: 1, snacksFed: 0 }),
+      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 85, snacksFed: 8, gamesPlayed: 0 }),
+      makePet({ stage: "child", level: 6, careMistakes: 5, careScoreSum: 40 }),
+    ];
+    for (const p of teenCases) {
+      const next = computeNextEvolution(p, 15);
+      if (next) reachable.add(next);
+    }
+
+    // Adult (8)
+    const adultCases = [
+      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, gamesPlayed: 10, gamesWon: 8 }), // drako
+      makePet({ stage: "teen", level: 10, careMistakes: 2, careScoreSum: 65, gamesPlayed: 10, gamesWon: 5 }), // ignis
+      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 5, poopsCleaned: 8 }), // axol
+      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 10, poopsCleaned: 2 }), // nimbo
+      makePet({ stage: "teen", level: 10, careMistakes: 2, careScoreSum: 65, mealsFed: 10, gamesPlayed: 0 }), // buhos
+      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 90, snacksFed: 10, gamesPlayed: 0 }), // slime_rey
+      makePet({ stage: "teen", level: 10, careMistakes: 5, careScoreSum: 40, mealsFed: 6, snacksFed: 0, gamesPlayed: 0 }), // sombro
+      makePet({ stage: "teen", level: 10, careMistakes: 5, careScoreSum: 40, snacksFed: 8, gamesPlayed: 0 }), // mapache
+    ];
+    for (const p of adultCases) {
+      const next = computeNextEvolution(p, 30);
+      if (next) reachable.add(next);
+    }
+
+    for (const species of SPECIES_CATALOG) {
+      expect(reachable.has(species.id)).toBe(true);
+    }
+
+    const evoPet = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      pendingEvolutionSpeciesId: "lumi",
+    });
+    const confirmed = applyConfirmEvolution(evoPet, new Date("2026-05-02T12:00:00Z"));
+    expect(confirmed.ok).toBe(true);
+    expect(confirmed.pet.stage).toBe("child");
+    expect(confirmed.pet.speciesId).toBe("lumi");
+    expect(confirmed.unlockedSpeciesId).toBe("lumi");
+  });
+
+  it("resets care per stage but keeps style history when evolving", () => {
+    const { pet } = applyConfirmEvolution(
+      makePet({
+        stage: "baby",
+        speciesId: "pipo",
+        pendingEvolutionSpeciesId: "grum",
+        careMistakes: 5,
+        careScoreSum: 400,
+        careScoreTicks: 10,
+        gamesPlayed: 8,
+        gamesWon: 6,
+      }),
+      new Date("2026-05-02T12:00:00Z")
+    );
+    expect(pet.careMistakes).toBe(0);
+    expect(pet.careScoreSum / pet.careScoreTicks).toBe(100);
+    expect(pet.gamesPlayed).toBe(8);
+    expect(computeNextEvolution({ ...pet, level: 6 }, 12)).toBe("chispa");
+  });
+});

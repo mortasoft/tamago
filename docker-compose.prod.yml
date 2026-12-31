@@ -1,0 +1,81 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: tamago-mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-tamago}
+      MARIADB_USER: ${MARIADB_USER:-tamago}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Define MARIADB_PASSWORD en .env}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Define MARIADB_ROOT_PASSWORD en .env}
+    volumes:
+      - tamago_mariadb_data:/var/lib/mysql
+    networks:
+      - tamago-internal
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    container_name: tamago-app
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_URL: ${APP_URL:?Define APP_URL en .env}
+      DATABASE_URL: mysql://${MARIADB_USER:-tamago}:${MARIADB_PASSWORD}@mariadb:3306/${MARIADB_DATABASE:-tamago}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    networks:
+      - tamago-internal
+      - npm-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  push-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    container_name: tamago-push-worker
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    command: ["node", "dist/push-worker.mjs"]
+    environment:
+      NODE_ENV: production
+      APP_URL: ${APP_URL:?Define APP_URL en .env}
+      DATABASE_URL: mysql://${MARIADB_USER:-tamago}:${MARIADB_PASSWORD}@mariadb:3306/${MARIADB_DATABASE:-tamago}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      PUSH_WORKER_INTERVAL_MS: ${PUSH_WORKER_INTERVAL_MS:-300000}
+    networks:
+      - tamago-internal
+
+volumes:
+  tamago_mariadb_data:
+
+networks:
+  tamago-internal:
+    driver: bridge
+  npm-network:
+    external: true
+    name: ${NPM_NETWORK:-npm-network}

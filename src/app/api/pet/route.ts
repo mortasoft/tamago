@@ -1,0 +1,78 @@
+import { eq } from "drizzle-orm";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getDb } from "@/db";
+import { bestiaryUnlocks } from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth";
+import { petStateToDTO } from "@/lib/game/mapper";
+import { SPECIES_CATALOG } from "@/lib/game/species";
+import {
+  createNewEgg,
+  getLatestMemorial,
+  getSimulatedActivePet,
+} from "@/lib/pet-service";
+
+const createPetSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "El nombre es obligatorio.")
+    .max(40, "Máximo 40 caracteres."),
+});
+
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  }
+
+  const now = new Date();
+  const pet = await getSimulatedActivePet(user, now);
+  const db = getDb();
+  const unlocks = await db
+    .select({ speciesId: bestiaryUnlocks.speciesId })
+    .from(bestiaryUnlocks)
+    .where(eq(bestiaryUnlocks.userId, user.id));
+
+  const latestMemorial = !pet ? await getLatestMemorial(user.id) : null;
+
+  return NextResponse.json({
+    pet: pet ? petStateToDTO(pet, now) : null,
+    latestMemorial,
+    bestiarySummary: {
+      unlockedCount: unlocks.length,
+      totalCount: SPECIES_CATALOG.length,
+    },
+    serverTime: now.toISOString(),
+  });
+}
+
+export async function POST(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  }
+
+  const existing = await getSimulatedActivePet(user);
+  if (existing && existing.status !== "dead") {
+    return NextResponse.json(
+      { error: "Ya tienes una mascota activa." },
+      { status: 409 }
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = createPetSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Nombre inválido." },
+      { status: 400 }
+    );
+  }
+
+  const pet = await createNewEgg(user.id, parsed.data.name);
+  return NextResponse.json(
+    { pet: petStateToDTO(pet), message: `¡Un nuevo huevo llamado ${pet.name} está listo!` },
+    { status: 201 }
+  );
+}

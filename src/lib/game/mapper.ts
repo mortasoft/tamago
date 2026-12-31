@@ -1,0 +1,146 @@
+import type { PetRow, UserRow } from "@/db/schema";
+import {
+  evaluatePushAlerts,
+  getCareAverage,
+  xpForNextLevel,
+} from "./simulation";
+import type {
+  PetDTO,
+  PetState,
+  PetStatus,
+  ShellTheme,
+  Stage,
+  UserPublic,
+  UserSettings,
+} from "./types";
+
+export const VALID_SHELL_THEMES: ShellTheme[] = [
+  "sakura",
+  "cyber",
+  "matcha",
+  "midnight",
+  "solar",
+  "crystal",
+];
+
+export function rowToPetState(row: PetRow): PetState {
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.name,
+    speciesId: row.speciesId,
+    stage: row.stage as Stage,
+    status: row.status as PetStatus,
+    hunger: row.hunger,
+    happiness: row.happiness,
+    hygiene: row.hygiene,
+    energy: row.energy,
+    health: row.health,
+    poopCount: row.poopCount,
+    isSick: row.isSick,
+    sickSince: row.sickSince ? new Date(row.sickSince) : null,
+    isSleeping: row.isSleeping,
+    lightsOff: row.lightsOff,
+    starvingSince: row.starvingSince ? new Date(row.starvingSince) : null,
+    level: row.level,
+    xp: row.xp,
+    eggProgress: row.eggProgress,
+    pendingEvolutionSpeciesId: row.pendingEvolutionSpeciesId ?? null,
+    careMistakes: row.careMistakes,
+    mealsFed: row.mealsFed,
+    snacksFed: row.snacksFed,
+    gamesPlayed: row.gamesPlayed,
+    gamesWon: row.gamesWon,
+    poopsCleaned: row.poopsCleaned,
+    medicinesGiven: row.medicinesGiven,
+    careScoreSum: row.careScoreSum,
+    careScoreTicks: row.careScoreTicks,
+    bornAt: new Date(row.bornAt),
+    hatchedAt: row.hatchedAt ? new Date(row.hatchedAt) : null,
+    stageUpdatedAt: new Date(row.stageUpdatedAt),
+    lastSimulatedAt: new Date(row.lastSimulatedAt),
+    lastPoopAt: new Date(row.lastPoopAt),
+    pausedAt: row.pausedAt ? new Date(row.pausedAt) : null,
+    totalPausedSeconds: row.totalPausedSeconds,
+    diedAt: row.diedAt ? new Date(row.diedAt) : null,
+    deathCause: row.deathCause ?? null,
+  };
+}
+
+export function petStateToDTO(pet: PetState, now = new Date()): PetDTO {
+  const endRef = pet.diedAt ?? now;
+  const activeMs = Math.max(
+    0,
+    endRef.getTime() - pet.bornAt.getTime() - pet.totalPausedSeconds * 1000
+  );
+  const ageDays = Math.floor(activeMs / 86_400_000);
+
+  return {
+    id: pet.id,
+    userId: pet.userId,
+    name: pet.name,
+    speciesId: pet.speciesId,
+    stage: pet.stage,
+    status: pet.status,
+    hunger: pet.hunger,
+    happiness: pet.happiness,
+    hygiene: pet.hygiene,
+    energy: pet.energy,
+    health: pet.health,
+    poopCount: pet.poopCount,
+    isSick: pet.isSick,
+    sickSince: pet.sickSince ? pet.sickSince.toISOString() : null,
+    isSleeping: pet.isSleeping,
+    lightsOff: pet.lightsOff,
+    starvingSince: pet.starvingSince ? pet.starvingSince.toISOString() : null,
+    level: pet.level,
+    xp: pet.xp,
+    xpForNextLevel: xpForNextLevel(pet.level),
+    eggProgress: pet.eggProgress,
+    pendingEvolutionSpeciesId: pet.pendingEvolutionSpeciesId,
+    careMistakes: pet.careMistakes,
+    mealsFed: pet.mealsFed,
+    snacksFed: pet.snacksFed,
+    gamesPlayed: pet.gamesPlayed,
+    gamesWon: pet.gamesWon,
+    poopsCleaned: pet.poopsCleaned,
+    medicinesGiven: pet.medicinesGiven,
+    careScoreSum: pet.careScoreSum,
+    careScoreTicks: pet.careScoreTicks,
+    bornAt: pet.bornAt.toISOString(),
+    hatchedAt: pet.hatchedAt ? pet.hatchedAt.toISOString() : null,
+    stageUpdatedAt: pet.stageUpdatedAt.toISOString(),
+    lastSimulatedAt: pet.lastSimulatedAt.toISOString(),
+    lastPoopAt: pet.lastPoopAt.toISOString(),
+    pausedAt: pet.pausedAt ? pet.pausedAt.toISOString() : null,
+    totalPausedSeconds: pet.totalPausedSeconds,
+    diedAt: pet.diedAt ? pet.diedAt.toISOString() : null,
+    deathCause: pet.deathCause,
+    ageDays,
+    careAverage: Math.round(getCareAverage(pet)),
+    activeAlerts: evaluatePushAlerts(pet),
+  };
+}
+
+export function rowToUserSettings(row: UserRow): UserSettings {
+  const theme = VALID_SHELL_THEMES.includes(row.shellTheme as ShellTheme)
+    ? (row.shellTheme as ShellTheme)
+    : "sakura";
+  return {
+    timezone: row.timezone,
+    sleepStartHour: row.sleepStartHour,
+    sleepEndHour: row.sleepEndHour,
+    shellTheme: theme,
+    soundEnabled: row.soundEnabled,
+  };
+}
+
+export function rowToUserPublic(row: UserRow): UserPublic {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    avatarUrl: row.avatarUrl ?? null,
+    ...rowToUserSettings(row),
+  };
+}

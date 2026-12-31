@@ -1,0 +1,84 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: tamago-mariadb-dev
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-tamago}
+      MARIADB_USER: ${MARIADB_USER:-tamago}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-tamago}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-tamago_root}
+    ports:
+      - "127.0.0.1:${DEV_DB_PORT:-3306}:3306"
+    volumes:
+      - tamago_mariadb_dev_data:/var/lib/mysql
+    networks:
+      - tamago-dev
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: tamago-app-dev
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    command: ["sh", "-c", "pnpm db:migrate && pnpm exec next dev -H 0.0.0.0 -p 3000"]
+    environment:
+      NODE_ENV: development
+      APP_URL: ${DEV_APP_URL:-http://localhost:3000}
+      DATABASE_URL: mysql://${MARIADB_USER:-tamago}:${MARIADB_PASSWORD:-tamago}@mariadb:3306/${MARIADB_DATABASE:-tamago}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    ports:
+      - "${DEV_APP_PORT:-3000}:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - tamago-dev
+
+  push-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: tamago-push-worker-dev
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    command: ["pnpm", "worker:dev"]
+    environment:
+      NODE_ENV: development
+      APP_URL: ${DEV_APP_URL:-http://localhost:3000}
+      DATABASE_URL: mysql://${MARIADB_USER:-tamago}:${MARIADB_PASSWORD:-tamago}@mariadb:3306/${MARIADB_DATABASE:-tamago}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      PUSH_WORKER_INTERVAL_MS: ${PUSH_WORKER_INTERVAL_MS:-300000}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - tamago-dev
+
+volumes:
+  tamago_mariadb_dev_data:
+
+networks:
+  tamago-dev:
+    driver: bridge
