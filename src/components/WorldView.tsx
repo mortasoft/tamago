@@ -2,6 +2,7 @@
 
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import { CreatureSprite } from "./PixelSprite";
 
@@ -28,6 +29,7 @@ interface WorldViewProps {
   /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
+  onDeath?: (phase: DeathPhase) => void;
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
@@ -42,15 +44,16 @@ export function WorldView({
   onPoop,
   onDark,
   onEvolve,
+  onDeath,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, paused });
+  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, onDeath, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, onDark, onEvolve, paused };
+    latest.current = { state, onPet, onPoop, onDark, onEvolve, onDeath, paused };
   });
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export function WorldView({
           onPoop: () => latest.current.onPoop?.(),
           onDark: (dark) => latest.current.onDark?.(dark),
           onEvolve: (phase) => latest.current.onEvolve?.(phase),
+          onDeath: (phase) => latest.current.onDeath?.(phase),
           onZoom: (next) => setZoom(next),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
@@ -123,6 +127,17 @@ export function WorldView({
     latest.current.onEvolve?.("reveal");
     latest.current.onEvolve?.("end");
   }, [status, state.petId, state.speciesId, state.stage]);
+
+  // Sin 3D la despedida se cuenta solo con texto.
+  const dying = Boolean(state.dying);
+  useEffect(() => {
+    if (status !== "flat" || !dying) return;
+    latest.current.onDeath?.("fall");
+    const ids = ([["soul", 2500], ["grave", 5500], ["end", 9000]] as const).map(([phase, ms]) =>
+      window.setTimeout(() => latest.current.onDeath?.(phase), ms)
+    );
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [status, dying]);
 
   // Sin 3D no hay paseo hasta la cama: la luz sigue al estado.
   useEffect(() => {

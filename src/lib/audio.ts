@@ -1,3 +1,4 @@
+import { BEATS } from "./world/death-timing";
 import { CHARGE, swapTimes } from "./world/evolution-timing";
 
 let audioCtx: AudioContext | null = null;
@@ -30,6 +31,10 @@ export type SoundEffect =
   | "hatch"
   | "evolving"
   | "evolve"
+  | "heartbeats"
+  | "collapse"
+  | "soul"
+  | "bell"
   | "alert";
 
 function playTone(
@@ -61,10 +66,15 @@ function playTone(
   osc.stop(ctx.currentTime + startOffset + duration + 0.01);
 }
 
+const CUTSCENE = new Set<SoundEffect>(["heartbeats", "collapse", "soul", "bell"]);
+
 export function playSound(effect: SoundEffect, enabled: boolean): void {
   if (!enabled) return;
   const ctx = getAudioContext();
   if (!ctx) return;
+
+  // Sin un toque previo el navegador guarda el audio: mejor callar que sonar a destiempo.
+  if (CUTSCENE.has(effect) && ctx.state !== "running") return;
 
   try {
     switch (effect) {
@@ -124,6 +134,31 @@ export function playSound(effect: SoundEffect, enabled: boolean): void {
         playTone(ctx, 659, 0.14, 0.07, "square", 0.06);
         playTone(ctx, 880, 0.21, 0.1, "square", 0.07);
         playTone(ctx, 1108, 0.31, 0.22, "square", 0.07);
+        break;
+      case "heartbeats":
+        BEATS.forEach((b, i) => {
+          const force = 0.34 * (1 - i * 0.17);
+          playTone(ctx, 62, b, 0.2, "sine", force);
+          playTone(ctx, 124, b, 0.12, "triangle", force * 0.35);
+          playTone(ctx, 54, b + 0.24, 0.22, "sine", force * 0.7);
+          playTone(ctx, 108, b + 0.24, 0.12, "triangle", force * 0.25);
+        });
+        break;
+      case "collapse":
+        playTone(ctx, 70, 0, 0.45, "sine", 0.35);
+        playTone(ctx, 110, 0, 0.18, "triangle", 0.16);
+        [220, 261.6, 329.6].forEach((f) => playTone(ctx, f, 0.35, 1.5, "sine", 0.035));
+        break;
+      case "soul":
+        // Nana lenta que sube con el alma.
+        [329.6, 392, 493.9, 587.3, 659.3, 784, 987.8, 1174.7].forEach((f, i) => {
+          playTone(ctx, f, i * 0.46, 1.3, "sine", 0.07);
+          playTone(ctx, f * 2, i * 0.46 + 0.02, 0.7, "sine", 0.018);
+        });
+        break;
+      case "bell":
+        playTone(ctx, 60, 0.5, 0.35, "sine", 0.3);
+        [196, 392, 523.3, 784].forEach((f, i) => playTone(ctx, f, 0.62, 2.4 - i * 0.4, "sine", 0.09 / (i + 1)));
         break;
       case "alert":
         playTone(ctx, 920, 0, 0.08, "square", 0.05);

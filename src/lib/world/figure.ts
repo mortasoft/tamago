@@ -5,18 +5,9 @@ import type { PixelMatrix } from "@/lib/game/sprites";
 export const UNIT = 0.15;
 const DEPTH = 0.82;
 
-export interface FaceAnchor {
-  position: THREE.Vector3;
-  normal: THREE.Vector3;
-}
-
 export interface Figure {
   geometry: THREE.BufferGeometry;
   height: number;
-  eyes: FaceAnchor[];
-  mouth: FaceAnchor | null;
-  beak: { anchor: FaceAnchor; color: string } | null;
-  bodyColor: string;
   /** Pintura de la figura: mitad izquierda de frente, mitad derecha de espaldas. */
   skin: THREE.DataTexture;
 }
@@ -24,7 +15,6 @@ export interface Figure {
 interface Options {
   /** Muestras por píxel: más alto, más suave. */
   detail?: number;
-  beakKey?: string;
 }
 
 /** Quita el contorno y los ojos: cada hueco toma el color vecino más cercano. */
@@ -52,34 +42,6 @@ function paintMap(matrix: PixelMatrix, skip: (x: number, y: number, ch: string) 
     if (!changed) break;
   }
   return out;
-}
-
-/** Los reflejos blancos sueltos en la frente eran brillo pintado; aquí el brillo es luz real. */
-function findShine(matrix: PixelMatrix, eyeRow: number) {
-  const found = new Set<number>();
-  const seen = new Set<number>();
-  matrix.forEach((row, y0) =>
-    [...row].forEach((ch, x0) => {
-      if (ch !== "W" || seen.has(y0 * 16 + x0)) return;
-      const part: Array<[number, number]> = [];
-      const queue: Array<[number, number]> = [[x0, y0]];
-      seen.add(y0 * 16 + x0);
-      while (queue.length) {
-        const [x, y] = queue.pop()!;
-        part.push([x, y]);
-        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
-          if (matrix[ny]?.[nx] === "W" && !seen.has(ny * 16 + nx)) {
-            seen.add(ny * 16 + nx);
-            queue.push([nx, ny]);
-          }
-      }
-      const rows = part.map((c) => c[1]);
-      const single = Math.max(...rows) === Math.min(...rows);
-      if ((single && Math.max(...rows) < eyeRow) || (part.length === 1 && rows[0] <= eyeRow + 1))
-        part.forEach(([x, y]) => found.add(y * 16 + x));
-    })
-  );
-  return found;
 }
 
 const TEXELS = 9;
@@ -158,7 +120,7 @@ function paintSkin(front: string[][], rear: string[][], palette: Record<string, 
 export function buildFigure(
   matrix: PixelMatrix,
   palette: Record<string, string>,
-  { detail = 3, beakKey }: Options = {}
+  { detail = 3 }: Options = {}
 ): Figure {
   const S = detail;
   const G = 18 * S + 1;
@@ -243,69 +205,10 @@ export function buildFigure(
   };
   const toWorld = (px: number, py: number, pz: number) =>
     new THREE.Vector3((px - 8) * UNIT, (bottom - py) * UNIT, pz * UNIT * DEPTH);
-  const anchor = (px: number, py: number): FaceAnchor => {
-    const e = 0.5;
-    const z = Math.sqrt(Math.max(0.05, sampleU(px, py)));
-    const normal = new THREE.Vector3(
-      (sampleU(px - e, py) - sampleU(px + e, py)) / (2 * e),
-      (sampleU(px, py + e) - sampleU(px, py - e)) / (2 * e),
-      (2 * z) / DEPTH
-    ).normalize();
-    return { position: toWorld(px, py, z), normal };
-  };
-
-  // Eje de simetría de la silueta: muchos sprites tienen la cara un píxel desviada.
-  const widest = matrix.reduce(
-    (best, row) => {
-      const from = row.search(/[^.]/);
-      const to = row.length - [...row].reverse().join("").search(/[^.]/);
-      return from >= 0 && to - from > best.width ? { width: to - from, axis: (from + to) / 2 } : best;
-    },
-    { width: 0, axis: 8 }
-  );
-  const { axis } = widest;
-
-  // Rostro
-  const eyePixels: Array<[number, number]> = [];
-  matrix.forEach((row, y) => [...row].forEach((ch, x) => ch === "E" && eyePixels.push([x + 0.5, y + 0.5])));
-  const eyes: FaceAnchor[] = [];
-  let mouth: FaceAnchor | null = null;
-  let beak: Figure["beak"] = null;
-  let beakArea: ((x: number, y: number) => boolean) | null = null;
-  if (eyePixels.length) {
-    const cx = axis;
-    const cy = eyePixels.reduce((s, e) => s + e[1], 0) / eyePixels.length;
-    const xs = eyePixels.map((e) => e[0]);
-    const spread = (Math.max(...xs) - Math.min(...xs)) / 2;
-    if (spread < 1) {
-      eyes.push(anchor(cx, cy));
-    } else {
-      const half = THREE.MathUtils.clamp(spread, 1.7, 3.3);
-      eyes.push(anchor(cx - half, cy), anchor(cx + half, cy));
-    }
-    mouth = anchor(cx, cy + 1.75);
-    if (beakKey && palette[beakKey]) {
-      beakArea = (x, y) => Math.abs(x + 0.5 - cx) < 3 && y + 0.5 > cy - 1 && y + 0.5 < cy + 4;
-      beak = { anchor: anchor(cx, cy + 1.3), color: palette[beakKey] };
-    }
-  }
-
-  const eyeRow = eyePixels.length ? Math.min(...eyePixels.map((e) => e[1])) - 0.5 : -1;
-  const shine = findShine(matrix, eyeRow);
-  const isBeak = (x: number, y: number, ch: string) => Boolean(beakArea && ch === beakKey && beakArea(x, y));
-  const skip = (x: number, y: number, ch: string) =>
-    ch === "O" || ch === "E" || shine.has(y * 16 + x) || isBeak(x, y, ch);
-  const front = paintMap(matrix, skip);
-  if (eyePixels.length)
-    front.forEach((row) => {
-      for (let x = 0; x < 16; x += 1) {
-        const other = Math.round(axis * 2 - 1 - x);
-        if (other >= 0 && other < 16 && row[x] === "B" && "WPCA".includes(row[other] || "-")) row[x] = row[other];
-      }
-    });
+  const front = paintMap(matrix, (_x, _y, ch) => ch === "O");
   const skin = paintSkin(
     front,
-    paintMap(matrix, (x, y, ch) => skip(x, y, ch) || (ch !== "B" && Boolean(palette.B) && sampleU(x + 0.5, y + 0.5) > 6)),
+    paintMap(matrix, (x, y, ch) => ch === "O" || (ch !== "B" && Boolean(palette.B) && sampleU(x + 0.5, y + 0.5) > 6)),
     palette
   );
 
@@ -379,10 +282,6 @@ export function buildFigure(
   return {
     geometry,
     height: (bottom - top) * UNIT,
-    eyes,
-    mouth,
-    beak,
-    bodyColor: palette.B ?? palette.W ?? "#ffffff",
     skin,
   };
 }

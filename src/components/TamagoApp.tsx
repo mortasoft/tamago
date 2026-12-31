@@ -8,6 +8,7 @@ import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
 import { HOME_ISLAND, isIsland, type IslandId } from "@/lib/world/island-list";
+import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, WorldAction, WorldState } from "@/lib/world/world";
 import type {
   EggLineageChoice,
@@ -48,6 +49,9 @@ interface TamagoAppProps {
 type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings" | "help" | "travel";
 
 const ISLAND_KEY = "tamago-island";
+
+/** Hora de la última muerte ya despedida en este dispositivo. */
+const MOURNED_KEY = "tamago-mourned";
 
 const NETWORK_ERROR = "Sin conexión con Tamago. No se guardó.";
 
@@ -400,20 +404,79 @@ export function TamagoApp({
   const farewell = alive
     ? null
     : pet?.status === "dead"
-      ? { name: pet.name, deathCause: pet.deathCause ?? "Descuido prolongado" }
+      ? {
+          name: pet.name,
+          deathCause: pet.deathCause ?? "Descuido prolongado",
+          speciesId: pet.speciesId,
+          stage: pet.stage,
+          daysLived: pet.ageDays,
+          diedAt: pet.diedAt ?? pet.lastSimulatedAt,
+        }
       : latestMemorial;
-  const homeIsland: IslandId = alive
+
+  // La despedida se ve una vez por muerte, también si ocurrió con la app cerrada.
+  const [mourned, setMourned] = useState<number | null>(null);
+  useEffect(() => {
+    let saved = 0;
+    try {
+      saved = Number(window.localStorage.getItem(MOURNED_KEY)) || 0;
+    } catch {
+      // Sin almacenamiento se verá de nuevo al recargar.
+    }
+    setMourned(saved);
+  }, []);
+  const diedAt = farewell ? new Date(farewell.diedAt).getTime() : 0;
+  const unseen = Boolean(farewell && farewell.stage !== "egg");
+  // La base de datos redondea la hora: dos segundos de margen.
+  const departed = unseen && mourned !== null && diedAt > mourned + 2000 ? farewell : null;
+  const [deathPhase, setDeathPhase] = useState<DeathPhase | null>(null);
+  const finishFarewell = () => {
+    setMourned(diedAt);
+    setDeathPhase(null);
+    try {
+      window.localStorage.setItem(MOURNED_KEY, String(diedAt));
+    } catch {
+      // Igual que arriba.
+    }
+  };
+  const handleDeath = (phase: DeathPhase) => {
+    if (phase === "end") return finishFarewell();
+    setDeathPhase(phase);
+    const sounds = { fall: "heartbeats", still: "collapse", soul: "soul", grave: "bell" } as const;
+    playSound(sounds[phase], user.soundEnabled);
+    if (phase === "still") vibrate(120);
+  };
+  const homeIsland: IslandId = departed
+    ? HOME_ISLAND[getSpecies(departed.speciesId).lineage]
+    : alive
     ? alive.speciesId === "egg"
       ? "pradera"
       : HOME_ISLAND[getSpecies(alive.speciesId).lineage]
     : lineage === "random"
       ? "pradera"
       : HOME_ISLAND[lineage];
-  const island: IslandId = isPaused ? "guarderia" : alive ? (chosenIsland ?? homeIsland) : homeIsland;
+  const island: IslandId = isPaused ? "guarderia" : alive || departed ? (chosenIsland ?? homeIsland) : homeIsland;
   const hasFarewell = Boolean(farewell);
+  const lostSpecies = departed?.speciesId;
+  const lostStage = departed?.stage;
+  const lostSick = departed?.deathCause === "Enfermedad sin tratar";
 
   const world = useMemo<WorldState>(
-    () => ({
+    () => lostSpecies && lostStage ? {
+      island,
+      petId: "despedida",
+      speciesId: lostSpecies,
+      stage: lostStage,
+      mood: lostSick ? "sick" : "sad",
+      asleep: false,
+      paused: false,
+      eggProgress: 100,
+      evoReady: false,
+      poops: 0,
+      grave: false,
+      dying: true,
+      hour,
+    } : ({
       island,
       petId: alive?.id ?? `nuevo-${lineage}`,
       speciesId: alive?.speciesId ?? (lineage === "random" ? "egg" : getEggSpeciesIdForLineage(lineage)),
@@ -427,7 +490,7 @@ export function TamagoApp({
       grave: hasFarewell,
       hour,
     }),
-    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage]
+    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage, lostSick, lostSpecies, lostStage]
   );
 
   const [dark, setDark] = useState(false);
@@ -463,6 +526,7 @@ export function TamagoApp({
     <main
       className="hud"
       data-evolving={evolving ?? undefined}
+      data-dying={departed ? (deathPhase ?? "fall") : undefined}
       data-dark={dark && world.asleep ? "" : undefined}
       style={
         {
@@ -484,7 +548,9 @@ export function TamagoApp({
             ? isEgg
               ? `${alive.name}, un huevo en su nido`
               : `${alive.name}, ${getSpecies(alive.speciesId).name}, ${MOOD_LABELS[world.mood].toLowerCase()}`
-            : "Un huevo espera en su nido"
+            : departed
+              ? `Despedida de ${departed.name}`
+              : "Un huevo espera en su nido"
         }
         onPet={() => {
           vibrate(12);
@@ -492,6 +558,7 @@ export function TamagoApp({
         }}
         onDark={setDark}
         onEvolve={handleEvolve}
+        onDeath={handleDeath}
         onPoop={() => canCare && !evolving && void performAction("clean")}
       />
 
@@ -506,6 +573,28 @@ export function TamagoApp({
         {evolving === "start" && `¡Atención! ${alive?.name} está evolucionando…`}
         {evolving === "reveal" && alive && `¡${alive.name} ha evolucionado a ${getSpecies(alive.speciesId).name}!`}
       </p>
+
+      {departed && (
+        <>
+          <div role="status" className="farewell-caption">
+            <div key={deathPhase} className="farewell-line">
+            {deathPhase === "fall" && <p>{departed.name} se queda sin fuerzas…</p>}
+            {deathPhase === "soul" && <p>Adiós, {departed.name}.</p>}
+            {deathPhase === "grave" && (
+              <>
+                <p className="font-display text-2xl">{departed.name}</p>
+                <p className="text-sm">
+                  Vivió {departed.daysLived === 1 ? "1 día" : `${departed.daysLived} días`} contigo · {departed.deathCause}
+                </p>
+              </>
+            )}
+            </div>
+          </div>
+          <button type="button" onClick={finishFarewell} className="farewell-skip">
+            Saltar
+          </button>
+        </>
+      )}
 
       <div className="hud-top">
         {alive && <PetCard pet={alive} />}
@@ -522,7 +611,7 @@ export function TamagoApp({
             Evolucionar
           </button>
         )}
-        {!alive ? (
+        {!alive && (departed || (unseen && mourned === null)) ? null : !alive ? (
           <NewEggSheet
             farewell={farewell}
             lineage={lineage}

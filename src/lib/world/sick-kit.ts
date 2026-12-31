@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { UNIT, type FaceAnchor } from "./figure";
+import { UNIT } from "./figure";
+import type { FaceAnchor } from "./sculpt";
 
 export interface SickKit {
   bag: THREE.Group;

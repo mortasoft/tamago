@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { getSpecies } from "@/lib/game/species";
-import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
+import { ICON_SPRITES } from "@/lib/game/sprites";
 import { buildFigure } from "./figure";
-import { addFace, figureMaterial } from "./creature";
+import { buildCreature, figureMaterial } from "./creature";
 import { buildEgg, isEggSpecies } from "./egg";
 import { buildIsland, type IslandId } from "./islands";
 
@@ -56,22 +56,24 @@ function shoot(key: SnapshotKey): string {
     holder.add(egg);
     camera.position.set(0, 0.5, 4.7);
     camera.lookAt(0, 0, 0);
+  } else if (kind === "creature") {
+    const { anatomy } = buildCreature(id, getSpecies(id).stage);
+    const { root } = anatomy.joints;
+    root.rotation.y = Number(yaw) || 0;
+    holder.add(root);
+    // Encuadra a cada especie entera, con su cola y sus orejas.
+    const box = new THREE.Box3().setFromObject(root);
+    const reach = Math.max(1.5, box.max.y - box.min.y, (box.max.x - box.min.x) * 0.96);
+    const center = box.getCenter(new THREE.Vector3());
+    camera.position.set(center.x, center.y + reach * 0.3, reach * 2.75);
+    camera.lookAt(center.x, center.y, 0);
   } else {
-    const def = kind === "icon" ? ICON_SPRITES[id] : null;
-    const creature = getCreatureSprite(id);
-    const figure = def
-      ? buildFigure(def.matrix, def.palette, { detail: 3 })
-      : buildFigure(creature.frames[0], creature.palette, {
-          detail: 3,
-          beakKey: getSpecies(id).lineage === "aves" ? "A" : undefined,
-        });
+    const def = ICON_SPRITES[id];
+    const figure = buildFigure(def.matrix, def.palette, { detail: 3 });
     const mesh = new THREE.Mesh(figure.geometry, figureMaterial(figure.skin));
-    const turn = new THREE.Group();
-    turn.add(mesh);
-    if (!def) addFace(turn, figure);
-    turn.position.y = -figure.height / 2;
-    holder.add(turn);
-    holder.rotation.y = def ? -0.42 : Number(yaw) || 0;
+    mesh.position.y = -figure.height / 2;
+    holder.add(mesh);
+    holder.rotation.y = -0.42;
     const reach = Math.max(figure.height, 1.95);
     camera.position.set(0, reach * 0.5, reach * 2.75);
     camera.lookAt(0, 0, 0);

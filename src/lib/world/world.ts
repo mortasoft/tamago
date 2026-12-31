@@ -5,6 +5,8 @@ import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
 import type { Stage } from "@/lib/game/types";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
+import { buildAngelKit, buildFlowers, buildTombstone, DeathFx } from "./death-fx";
+import { COLLAPSE, deathPhaseAt, FAREWELL, GRAVE, heartbeatAt, SOUL, STAR, THUD, type DeathPhase } from "./death-timing";
 import { EvolutionFx } from "./evolution-fx";
 import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
 import { EggModel, isEggSpecies } from "./egg";
@@ -22,6 +24,8 @@ export interface WorldState {
   evoReady: boolean;
   poops: number;
   grave: boolean;
+  /** Está muriendo: se representa la despedida y luego llega `onDeath("end")`. */
+  dying?: boolean;
   /** Hora local, para la luz del día. */
   hour: number;
 }
@@ -41,12 +45,14 @@ export interface WorldHandlers {
   /** Se apaga o se enciende la luz: avisa justo cuando la mascota ya está acostada. */
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
+  onDeath?: (phase: DeathPhase) => void;
   onZoom?: (zoom: number) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 const isEgg = (s: WorldState) => s.stage === "egg" || (s.speciesId !== null && isEggSpecies(s.speciesId));
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 4;
+const GRAVE_AT = new THREE.Vector3(-1.4, 0, 0.45);
 const POOP_SPOTS: Array<[number, number]> = [[1.35, 1.15], [-1.4, 1.25], [0.15, 1.95], [1.9, 0.1], [-1.95, 0.35]];
 
 const Z_ICON = {
@@ -127,7 +133,7 @@ export class World {
   private pet: Creature | null = null;
   private egg: EggModel | null = null;
   private poops: THREE.Mesh[] = [];
-  private grave: THREE.Mesh | null = null;
+  private grave: THREE.Group | null = null;
   private bed: THREE.Group | null = null;
   private state: WorldState | null = null;
   private busy = false;
@@ -141,6 +147,7 @@ export class World {
   private bedtime = 0;
   private evo: { old: Creature; next: Creature; fx: EvolutionFx } | null = null;
   private evoDark = 0;
+  private death: { ghost: Creature; fx: DeathFx } | null = null;
   /** Primer plano de la cámara sobre un punto. */
   private readonly focus = { at: new THREE.Vector3(), goal: 0, k: 0 };
   private readonly lamp = new THREE.PointLight("#ffb765", 0, 7, 1.6);
@@ -225,6 +232,11 @@ export class World {
     this.state = next;
     const travelled = this.islandId !== next.island;
     if (travelled) this.travel(next.island, prev !== null);
+    if (next.dying) {
+      if (!this.death && !this.evo) this.die(next);
+      return;
+    }
+    if (this.death) this.endDeath();
 
     const sameLife = prev?.petId === next.petId && prev?.petId !== null;
     if (prev?.speciesId !== next.speciesId || prev?.petId !== next.petId || prev?.stage !== next.stage) {
@@ -383,7 +395,130 @@ export class World {
       }
       this.applyMood();
       this.handlers.onEvolve?.("end");
+      if (this.state?.dying) this.die(this.state);
     });
+  }
+
+  /** Despedida: últimos latidos, caída, el alma sube al cielo y queda una lápida con flores. */
+  private die(s: WorldState) {
+    if (!this.pet) this.spawn({ ...s, asleep: false }, false);
+    const pet = this.pet;
+    if (!pet) return;
+    this.busy = true;
+    this.syncPoops(0);
+    this.syncBed(false);
+    pet.asleep = false;
+    pet.resting = false;
+    pet.mood = s.mood;
+    pet.frozen = true;
+    pet.faint = 0.5;
+    const at = pet.position.clone().setY(0);
+    const side = at.x > 0 ? 1 : -1;
+    const ghost = this.makePet(s.speciesId!, s.stage);
+    ghost.frozen = ghost.soul = true;
+    ghost.gravity = 0;
+    ghost.root.visible = false;
+    ghost.material.transparent = true;
+    ghost.root.traverse((o) => (o.castShadow = false));
+    const angel = buildAngelKit(ghost.height / ghost.root.scale.y, ghost.width);
+    ghost.wear(angel.root);
+    const fx = new DeathFx(at, pet.height);
+    this.stage.add(fx.root);
+    const death = { ghost, fx };
+    this.death = death;
+    const wet = this.islandId !== "luna" && this.islandId !== "nieve" && !this.calm ? 1 : 0;
+    const eye = new THREE.Vector3(at.x, pet.height * 0.5, at.z);
+    this.focus.at.copy(eye);
+    this.focus.goal = 1;
+
+    let phase: DeathPhase | null = null;
+    let landed = false;
+    let star = false;
+    let thud = false;
+    let flowers: ReturnType<typeof buildFlowers> | null = null;
+    this.tween(FAREWELL, (k) => {
+      if (this.death !== death) return;
+      const t = k * FAREWELL;
+      const now = deathPhaseAt(t);
+      if (now !== phase && now !== "end") this.handlers.onDeath?.((phase = now));
+
+      // Se apaga el mundo y late cada vez más despacio.
+      const beat = heartbeatAt(t);
+      this.evoDark = 0.8 * Math.min(1, t / 2.2) - 0.5 * clamp01((t - GRAVE) / 1.6);
+      pet.resize(1 + beat * 0.07);
+      this.shakeAmount = Math.max(this.shakeAmount, this.calm ? 0 : beat * 0.012);
+
+      // Aguanta tambaleándose y al final se vence.
+      const drop = clamp01((t - COLLAPSE + 0.55) / 0.55) ** 3;
+      const weak = clamp01(t / COLLAPSE) * (1 - drop);
+      const bounce = t > COLLAPSE ? Math.abs(Math.sin((t - COLLAPSE) * 11)) * Math.exp(-(t - COLLAPSE) * 5) * 0.16 : 0;
+      pet.topple = side * (Math.sin(t * 1.7) * 0.13 * weak + drop * (this.calm ? 0.35 : 1.36) - (this.calm ? 0 : bounce));
+      if (t > COLLAPSE && !landed) {
+        landed = true;
+        pet.faint = 1;
+        this.dust(at, 16);
+        if (!this.calm) this.shakeAmount = 0.16;
+      }
+
+      // El cuerpo se deshace en luz mientras el alma sube y se despide.
+      const rise = clamp01((t - SOUL) / (STAR - SOUL));
+      const melt = clamp01((t - SOUL - 0.7) / 1.5);
+      pet.glow = melt * 3.4;
+      if (melt > 0) pet.resize(1 - melt * melt);
+      pet.root.visible = melt < 1;
+      ghost.root.visible = rise > 0 && rise < 1;
+      if (ghost.root.visible) {
+        // Se separa, se queda un momento mirando y luego sube del todo.
+        const up = easeOut(rise * 2.4) * 0.75 + Math.max(0, (rise - 0.5) / 0.5) ** 2 * 4.6;
+        ghost.position.set(at.x + Math.sin(t * 1.5) * 0.14, 0.35 + up, at.z);
+        ghost.glow = 0.55;
+        const show = Math.min(1, rise * 6);
+        ghost.material.opacity = show * 0.62;
+        ghost.resize(0.8 * (1 - clamp01((rise - 0.72) / 0.28) ** 2 * 0.96));
+        angel.update(t, show);
+      }
+      if (t > STAR && !star) {
+        star = true;
+        this.sparkle(new THREE.Vector3(at.x, 5.4, at.z), 14, ["star"]);
+      }
+      fx.update(this.time, wet * Math.min(1, t / 1.5) * (1 - clamp01((t - SOUL + 0.6) / 1.2)), clamp01((t - SOUL + 0.9) / 1.1) * (1 - clamp01((t - STAR) / 1)), melt);
+
+      // La cámara sigue al alma y baja a la lápida.
+      const pan = clamp01((t - STAR - 0.1) / 0.9);
+      const smooth = pan * pan * (3 - 2 * pan);
+      this.focus.at.copy(eye).setY(eye.y + rise * 1.7);
+      this.focus.at.lerp(TMP2.set(GRAVE_AT.x, 0.6, GRAVE_AT.z), smooth);
+
+      if (t >= GRAVE) {
+        if (!this.grave) {
+          flowers = this.placeGrave();
+          flowers.bloom(0);
+        }
+        const fall = clamp01((t - GRAVE) / (THUD - GRAVE));
+        this.grave!.position.y = GRAVE_AT.y + (this.calm ? 0 : 4.5 * (1 - fall * fall));
+        if (t >= THUD && !thud) {
+          thud = true;
+          this.dust(GRAVE_AT, 14);
+          if (!this.calm) this.shakeAmount = 0.15;
+        }
+        flowers?.bloom(clamp01((t - THUD - 0.35) / 1.5));
+      }
+    }, () => {
+      if (this.death !== death) return;
+      this.handlers.onDeath?.("end");
+    });
+  }
+
+  /** Recoge la escena, tanto si terminó como si se saltó. */
+  private endDeath() {
+    if (!this.death) return;
+    this.death.ghost.dispose();
+    disposeTree(this.death.fx.root);
+    this.death = null;
+    this.evoDark = 0;
+    this.focus.goal = 0;
+    this.busy = false;
+    this.syncGrave(false);
   }
 
   private travel(id: IslandId, animate: boolean) {
@@ -434,14 +569,22 @@ export class World {
   private syncGrave(show: boolean) {
     if (show === Boolean(this.grave)) return;
     if (!show) {
-      this.grave?.removeFromParent();
+      if (this.grave) disposeTree(this.grave);
       this.grave = null;
       return;
     }
-    this.grave = this.prop("grave", 0.62);
-    this.grave.position.set(-1.35, -0.12, 0.35);
-    this.grave.rotation.y = 0.35;
-    this.stage.add(this.grave);
+    this.placeGrave();
+  }
+
+  private placeGrave() {
+    const grave = buildTombstone();
+    grave.position.copy(GRAVE_AT);
+    grave.rotation.y = 0.35;
+    const flowers = buildFlowers();
+    grave.add(flowers.root);
+    this.stage.add(grave);
+    this.grave = grave;
+    return flowers;
   }
 
   private syncBed(show: boolean) {
@@ -794,6 +937,7 @@ export class World {
   }
 
   private tap() {
+    if (this.death) return;
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.pointer, this.camera);
     const hits = (center: THREE.Vector3, radius: number) => ray.ray.distanceToPoint(center) < radius;
@@ -919,12 +1063,16 @@ export class World {
         this.evo.next.viewYaw = this.yaw;
         this.evo.next.update(dt, time);
       }
+      if (this.death) {
+        this.death.ghost.viewYaw = this.yaw;
+        this.death.ghost.update(dt, time);
+      }
       if (this.pet.asleep && (this.zzz -= dt) < 0) {
         this.zzz = 1.3;
         this.emit("zzz", this.pet.position.clone().add(new THREE.Vector3(0.35, this.pet.height * 0.85, 0.3)), { up: 0.55, spread: 0.15, gravity: 0.2, size: 0.16, life: 2.4 });
       }
       // Vapor de fiebre a los lados de la bolsa.
-      if (this.pet.ill && !this.evo && Math.random() < dt * (this.calm ? 0.6 : 2.4)) {
+      if (this.pet.ill && !this.evo && !this.death && Math.random() < dt * (this.calm ? 0.6 : 2.4)) {
         const side = Math.random() < 0.5 ? -1 : 1;
         this.emit("dust", this.pet.position.clone().add(new THREE.Vector3(side * (0.3 + Math.random() * 0.25), this.pet.height * 0.92, 0.1)), { up: 0.55, spread: 0.12, gravity: 0.3, size: 0.075, life: 1.5 });
       }
@@ -1044,6 +1192,7 @@ export class World {
     this.observer.disconnect();
     this.pet?.dispose();
     this.evo?.next.dispose();
+    this.death?.ghost.dispose();
     disposeTree(this.scene);
     this.props.forEach((p) => {
       p.geometry.dispose();

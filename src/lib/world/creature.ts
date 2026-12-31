@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import type { Mood } from "@/lib/game/mood";
 import { getSpecies } from "@/lib/game/species";
-import { getCreatureSprite } from "@/lib/game/sprites";
 import type { Stage } from "@/lib/game/types";
 import { buildSickKit, type SickKit } from "./sick-kit";
-import { buildFigure, UNIT, type FaceAnchor, type Figure } from "./figure";
+import { buildAnatomy, type Anatomy } from "./anatomy";
+import { UNIT } from "./figure";
+import { getLook } from "./looks";
+import type { FaceAnchor, JointName } from "./sculpt";
 
-const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 0.78, child: 0.9, teen: 1.02, adult: 1.16 };
+const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 1.06, child: 1.1, teen: 1.07, adult: 1.07 };
 const FLOATERS = new Set(["sombro", "nubea", "umbra"]);
 const INK = "#1c1230";
 const Z = new THREE.Vector3(0, 0, 1);
@@ -25,27 +27,50 @@ export function figureMaterial(skin?: THREE.Texture) {
     sheenColor: new THREE.Color("#ffffff"),
   });
   if (skin) {
-    const sick = { value: 0 };
-    material.userData.sick = sick;
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uSick = sick;
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aBack;\nvarying float vBack;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBack = aBack;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vBack;\nuniform float uSick;")
+        .replace("#include <common>", "#include <common>\nvarying float vBack;")
         .replace(
           "#include <map_fragment>",
           `vec2 skinUv = vec2(clamp(vMapUv.x, 0.01, 0.99) * 0.5, vMapUv.y);
-          diffuseColor *= mix(texture2D(map, skinUv), texture2D(map, skinUv + vec2(0.5, 0.0)), vBack);
-          // Verde de mareo sobre cualquier color, sin perder las marcas de la piel.
-          float shade = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.03, 0.14, 0.02), vec3(0.24, 0.66, 0.09), sqrt(shade)), uSick);`
+          diffuseColor *= mix(texture2D(map, skinUv), texture2D(map, skinUv + vec2(0.5, 0.0)), vBack);`
         );
     };
     material.customProgramCacheKey = () => "tamago-skin";
   }
   return material;
+}
+
+/** Vinilo pintado por vértices, que puede ponerse verde de fiebre. */
+function skinMaterial() {
+  const material = figureMaterial();
+  const sick = { value: 0 };
+  material.userData.sick = sick;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSick = sick;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uSick;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+          // Verde de mareo sobre cualquier color, sin perder las marcas de la piel.
+          float shade = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.03, 0.14, 0.02), vec3(0.24, 0.66, 0.09), sqrt(shade)), uSick);`
+      );
+  };
+  material.customProgramCacheKey = () => "tamago-creature";
+  return material;
+}
+
+/** Figura completa de una especie en su etapa, sin vida todavía. */
+export function buildCreature(speciesId: string, stage: Stage) {
+  const material = skinMaterial();
+  const anatomy = buildAnatomy(getLook(speciesId), stage, material);
+  const face = addFace(anatomy.joints.head, anatomy);
+  return { material, anatomy, face };
 }
 
 type EyeLook = "open" | "closed" | "happy" | "half";
@@ -58,7 +83,6 @@ interface Face {
   blink: (amount: number) => void;
   look: (x: number, y: number) => void;
   chew: (amount: number) => void;
-  anchors: Array<{ node: THREE.Object3D; rest: THREE.Vector3 }>;
 }
 
 function arc(width: number, bend: number, radius: number) {
@@ -71,28 +95,27 @@ function arc(width: number, bend: number, radius: number) {
 }
 
 /** Ojos, boca y pico van aparte de la figura para que puedan expresarse. */
-export function addFace(parent: THREE.Object3D, figure: Figure): Face {
+function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   const group = new THREE.Group();
   parent.add(group);
   const ink = new THREE.MeshPhysicalMaterial({ color: INK, roughness: 0.16, clearcoat: 1 });
+  const iris = figure.eyeColor ? new THREE.MeshPhysicalMaterial({ color: figure.eyeColor, roughness: 0.16, clearcoat: 1 }) : ink;
   const shine = new THREE.MeshBasicMaterial({ color: "#ffffff" });
-  const anchors: Face["anchors"] = [];
   const place = (a: FaceAnchor) => {
     const node = new THREE.Group();
     node.position.copy(a.position);
     node.quaternion.setFromUnitVectors(Z, a.normal.clone().lerp(Z, 0.35).normalize());
     group.add(node);
-    anchors.push({ node, rest: a.position.clone() });
     return node;
   };
 
-  const R = UNIT * (figure.eyes.length === 1 ? 1.3 : 0.92);
+  const R = UNIT * 0.86 * figure.eyeScale;
   const balls: THREE.Group[] = [];
   const lids: Array<{ closed: THREE.Mesh; happy: THREE.Mesh }> = [];
   for (const eye of figure.eyes) {
     const node = place(eye);
     const ball = new THREE.Group();
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 16), ink);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 16), iris);
     pupil.scale.set(0.86, 1.18, 0.42);
     const glint = new THREE.Mesh(new THREE.SphereGeometry(R * 0.3, 10, 8), shine);
     glint.position.set(-R * 0.26, R * 0.5, R * 0.36);
@@ -113,23 +136,34 @@ export function addFace(parent: THREE.Object3D, figure: Figure): Face {
   if (figure.beak) {
     const node = place(figure.beak.anchor);
     const skin = new THREE.MeshPhysicalMaterial({ color: figure.beak.color, roughness: 0.4, clearcoat: 0.6 });
-    const upper = new THREE.Mesh(new THREE.ConeGeometry(UNIT * 1.15, UNIT * 1.9, 18), skin);
-    upper.rotation.x = Math.PI / 2 + 0.12;
-    upper.scale.set(1.15, 1, 0.55);
-    upper.position.set(0, UNIT * 0.2, UNIT * 0.55);
-    jaw = new THREE.Mesh(new THREE.ConeGeometry(UNIT * 0.9, UNIT * 1.4, 18), skin);
-    jaw.rotation.x = Math.PI / 2 + 0.2;
-    jaw.scale.set(1, 1, 0.4);
-    jaw.position.set(0, -UNIT * 0.28, UNIT * 0.4);
+    const { kind } = figure.beak;
+    const upper = new THREE.Mesh(kind === "bill" ? new THREE.SphereGeometry(UNIT * 1.25, 22, 14) : new THREE.ConeGeometry(UNIT * 0.8, UNIT * 1.6, 18), skin);
+    jaw = new THREE.Mesh(kind === "bill" ? new THREE.SphereGeometry(UNIT * 1.05, 20, 12) : new THREE.ConeGeometry(UNIT * 0.62, UNIT * 1.05, 18), skin);
+    if (kind === "bill") {
+      upper.scale.set(1.15, 0.3, 1.05);
+      upper.position.set(0, UNIT * 0.1, UNIT * 0.75);
+      upper.rotation.x = 0.12;
+      jaw.scale.set(1.05, 0.24, 0.95);
+      jaw.position.z = UNIT * 0.62;
+    } else {
+      // De gancho apunta hacia abajo; de cono, al frente.
+      upper.rotation.x = Math.PI / 2 + (kind === "hook" ? 0.85 : 0.12);
+      upper.scale.set(1.1, 1, kind === "hook" ? 0.85 : 0.6);
+      upper.position.set(0, UNIT * (kind === "hook" ? -0.1 : 0.16), UNIT * (kind === "hook" ? 0.3 : 0.5));
+      jaw.rotation.x = Math.PI / 2 + 0.2;
+      jaw.scale.set(1, 1, 0.45);
+      jaw.position.z = UNIT * (kind === "hook" ? 0.1 : 0.32);
+    }
+    jaw.position.y = -UNIT * 0.28;
     node.add(upper, jaw);
-  } else if (figure.mouth && figure.eyes.length) {
+  } else {
     const node = place(figure.mouth);
     const red = new THREE.MeshPhysicalMaterial({ color: "#a32148", roughness: 0.4 });
-    const open = new THREE.Mesh(new THREE.SphereGeometry(UNIT * 0.72, 18, 12), red);
+    const open = new THREE.Mesh(new THREE.SphereGeometry(UNIT * 0.5, 18, 12), red);
     open.scale.set(1, 0.95, 0.3);
-    mouths.smile = new THREE.Mesh(arc(UNIT * 0.72, -UNIT * 0.85, UNIT * 0.13), ink);
-    mouths.sad = new THREE.Mesh(arc(UNIT * 0.62, UNIT * 0.75, UNIT * 0.13), ink);
-    mouths.flat = new THREE.Mesh(arc(UNIT * 0.5, 0, UNIT * 0.13), ink);
+    mouths.smile = new THREE.Mesh(arc(UNIT * 0.5, -UNIT * 0.62, UNIT * 0.1), ink);
+    mouths.sad = new THREE.Mesh(arc(UNIT * 0.45, UNIT * 0.55, UNIT * 0.1), ink);
+    mouths.flat = new THREE.Mesh(arc(UNIT * 0.38, 0, UNIT * 0.1), ink);
     mouths.open = open;
     for (const m of Object.values(mouths)) {
       m.position.z = UNIT * 0.1;
@@ -140,7 +174,6 @@ export function addFace(parent: THREE.Object3D, figure: Figure): Face {
   let eyeLook: EyeLook = "open";
   const face: Face = {
     group,
-    anchors,
     setEyes(look) {
       eyeLook = look;
       balls.forEach((b) => (b.visible = look === "open" || look === "half"));
@@ -169,7 +202,7 @@ export function addFace(parent: THREE.Object3D, figure: Figure): Face {
   return face;
 }
 
-type Act = "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
+type Act = "wave" | "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
 
 export interface CreatureEvents {
   onStep?: () => void;
@@ -182,17 +215,18 @@ export class Creature {
   readonly height: number;
   readonly material: THREE.MeshPhysicalMaterial;
   private readonly body = new THREE.Group();
-  private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+  private readonly anatomy: Anatomy;
   private readonly face: Face;
-  private readonly figure: Figure;
   private kit: SickKit | null = null;
   private sickness = 0;
-  private readonly rest: Float32Array;
   private readonly scale: number;
   private readonly hopper: boolean;
   private readonly floater: boolean;
   private readonly pace: number;
   private readonly figureHeight: number;
+  private readonly halfWidth: number;
+  private readonly winged: boolean;
+  private readonly droop: boolean;
   private readonly tint = new THREE.Color("#ffffff");
 
   mood: Mood = "neutral";
@@ -209,6 +243,12 @@ export class Creature {
   frozen = false;
   /** Sigue con fiebre hasta que la medicina le cae encima. */
   healing = false;
+  /** Fuerzas que le faltan: 0 bien, 1 ojos cerrados. */
+  faint = 0;
+  /** Caída de lado, en radianes. */
+  topple = 0;
+  /** Alma: brilla en azul y sonríe en paz. */
+  soul = false;
   spin = 0;
 
   private act: Act = "idle";
@@ -228,35 +268,42 @@ export class Creature {
   private nextBlink = 2;
   private blinkT = -1;
   private cheers = 0;
+  private wag = 0;
+  /** 0 de pie, 1 sentada. */
+  private sit = 0;
 
   constructor(speciesId: string, stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}) {
     const species = getSpecies(speciesId);
-    const sprite = getCreatureSprite(speciesId);
-    const figure = buildFigure(sprite.frames[0], sprite.palette, {
-      detail: 3,
-      beakKey: species.lineage === "aves" ? "A" : undefined,
-    });
-    this.figure = figure;
-    this.material = figureMaterial(figure.skin);
+    const look = getLook(speciesId);
+    const { material, anatomy, face } = buildCreature(speciesId, stage);
+    this.anatomy = anatomy;
+    this.material = material;
+    this.face = face;
     this.scale = STAGE_SCALE[stage];
-    this.figureHeight = figure.height;
-    this.height = figure.height * this.scale;
+    this.figureHeight = anatomy.height;
+    this.halfWidth = anatomy.halfWidth;
+    this.height = anatomy.height * this.scale;
     this.hopper = species.lineage === "conejos" || species.id.startsWith("slime");
     this.floater = FLOATERS.has(speciesId);
+    this.winged = look.arms === "wing" || look.arms === "flipper" || speciesId === "pollito";
+    this.droop = look.ears === "lop" || look.ears === "floppy";
     this.pace = species.lineage === "roedores" ? 1.5 : species.lineage === "cachorros" ? 1.35 : 1;
-    this.mesh = new THREE.Mesh(figure.geometry, this.material);
-    this.mesh.castShadow = true;
-    this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
-    this.rest = (figure.geometry.getAttribute("position").array as Float32Array).slice();
-    this.body.add(this.mesh);
-    this.face = addFace(this.body, figure);
+    this.body.add(anatomy.joints.root);
     this.root.add(this.body);
     this.root.scale.setScalar(this.scale);
   }
 
   get position() {
     return this.root.position;
+  }
+
+  get width() {
+    return this.halfWidth * 2;
+  }
+
+  /** Cuelga algo del cuerpo, en sus medidas sin escalar. */
+  wear(node: THREE.Object3D) {
+    this.body.add(node);
   }
 
   get ill() {
@@ -327,8 +374,9 @@ export class Creature {
     }
     if (low) this.set(roll < 0.7 ? "idle" : "look", rand(1.8, 3.4));
     else if (roll < 0.72) this.set("look", rand(1.4, 2.4));
-    else if (roll < 0.8) this.set("peck", 1.5);
-    else if (roll < 0.86) this.set("shake", 0.8);
+    else if (roll < 0.77) this.set("peck", 1.5);
+    else if (roll < 0.84) this.set("wave", 2);
+    else if (roll < 0.88) this.set("shake", 0.8);
     else if (roll < 0.93) this.cheer(1);
     else this.set("idle", rand(1.2, 2.8));
   }
@@ -428,7 +476,7 @@ export class Creature {
     this.pose(time, low);
     this.express(dt, time);
     this.nurse(dt, time);
-    this.deform(time);
+    this.articulate(dt, time, low);
   }
 
   private pose(time: number, low: boolean) {
@@ -441,11 +489,11 @@ export class Creature {
     let flat = this.squash;
     if (this.floater) y += 0.22 + Math.sin(time * 1.9) * 0.07 * calm;
     if (this.act === "sleep") {
-      flat += 0.16;
+      flat += 0.05;
       roll += 0.1;
     } else if (low) {
       flat += 0.05;
-      pitch += 0.1;
+      pitch += 0.05;
     }
     if (this.ill) {
       // Se tambalea mareada y le dan escalofríos a ratos.
@@ -454,18 +502,24 @@ export class Creature {
       if (!this.asleep) roll += Math.sin(time * 1.1) * 0.06 * calm;
       flat += Math.sin(time * 38) * 0.006 * chill * calm;
     }
-    if (this.act === "eat") pitch += 0.2 + Math.abs(Math.sin(this.clock * 9)) * 0.12;
-    if (this.act === "peck") pitch += Math.max(0, Math.sin(this.clock * 8.4)) * 0.38 * calm;
+    if (this.act === "eat") pitch += 0.06;
+    if (this.act === "peck") pitch += Math.max(0, Math.sin(this.clock * 8.4)) * 0.16 * calm;
     if (this.act === "shake") roll += Math.sin(this.clock * 34) * 0.13 * calm * Math.max(0, 1 - this.clock / this.until);
+    if (this.topple) {
+      // Al volcar se apoya en el costado, no se hunde.
+      y += Math.abs(Math.sin(this.topple)) * this.halfWidth * 0.68;
+      x += Math.sin(this.topple) * this.figureHeight * 0.4;
+    }
+    y -= this.sit * this.anatomy.pivotOf("legL").y * 0.72;
     this.body.position.set(x, y, 0);
-    this.body.rotation.set(pitch, 0, roll);
+    this.body.rotation.set(pitch, 0, roll + this.topple);
     this.body.scale.set(1 + flat * 0.55 - breath * 0.5, 1 - flat + breath, 1 + flat * 0.55 - breath * 0.5);
 
     const targetTint = !this.ill && this.mood === "sad" ? "#c6d0f0" : "#ffffff";
     this.tint.lerp(new THREE.Color(targetTint), 0.05);
     this.material.color.copy(this.tint);
     this.material.userData.sick.value = this.sickness * (0.82 + Math.sin(time * 1.6) * 0.08);
-    this.material.emissive.set(this.glow > 1.2 ? "#ffffff" : "#fff4d0");
+    this.material.emissive.set(this.glow > 1.2 ? "#ffffff" : this.soul ? "#8fc4ff" : "#fff4d0");
     this.material.emissiveIntensity = this.glow;
     // Con tanta luz solo queda la silueta.
     this.face.group.visible = this.glow < 1.2;
@@ -481,25 +535,14 @@ export class Creature {
 
   /** La bolsa se apoya donde acaba la cabeza de verdad, entre las orejas. */
   private dress() {
-    const { figure, rest } = this;
-    const box = new THREE.Box3().setFromArray(rest);
-    let y = 0;
-    let z = 0;
-    for (let i = 0; i < rest.length; i += 3) {
-      if (Math.abs(rest[i]) < UNIT * 0.8 && rest[i + 1] > y) {
-        y = rest[i + 1];
-        z = rest[i + 2];
-      }
-    }
+    const { anatomy, face } = this;
     const place = (a: FaceAnchor) => {
       const node = new THREE.Group();
       node.position.copy(a.position);
-      this.face.group.add(node);
-      this.face.anchors.push({ node, rest: a.position.clone() });
+      face.group.add(node);
       return node;
     };
-    const crown = { position: new THREE.Vector3(0, y + UNIT * 0.1, z), normal: new THREE.Vector3(0, 1, 0) };
-    return buildSickKit(place, crown, box.max.x - box.min.x, figure.beak?.anchor ?? (figure.eyes.length ? figure.mouth : null));
+    return buildSickKit(place, anatomy.crown, anatomy.headWidth * 1.25, anatomy.beak?.anchor ?? anatomy.mouth);
   }
 
   private express(dt: number, time: number) {
@@ -507,7 +550,13 @@ export class Creature {
     const eating = this.act === "eat";
     const joyful = this.act === "cheer" || this.mood === "happy";
     face.setEyes(
-      this.act === "sleep"
+      this.soul
+        ? "happy"
+        : this.faint >= 1
+        ? "closed"
+        : this.faint > 0
+        ? "half"
+        : this.act === "sleep"
         ? "closed"
         : this.act === "cheer" || eating
           ? "happy"
@@ -516,7 +565,11 @@ export class Creature {
             : "open"
     );
     face.setMouth(
-      eating || this.act === "cheer" || (this.mood === "hungry" && this.act !== "sleep")
+      this.soul
+        ? "smile"
+        : this.faint > 0
+        ? this.faint >= 1 ? "flat" : "sad"
+        : eating || this.act === "cheer" || (this.mood === "hungry" && this.act !== "sleep")
         ? "open"
         : this.ill
           ? "flat"
@@ -544,51 +597,89 @@ export class Creature {
     face.look(this.lookYaw, this.mood === "sad" ? -0.8 : THREE.MathUtils.clamp(this.gaze.y, -1, 1));
   }
 
-  /** Orejas, crestas y patas se mueven doblando la propia malla. */
-  private warp(x: number, y: number, z: number, time: number, out: THREE.Vector3) {
-    const H = this.figureHeight;
-    const up = Math.max(0, y / H - 0.55) / 0.45;
-    const tip = up * up;
-    const flutter = Math.sin(time * 3.1 + x * 4) * 0.012 * (this.calm ? 0 : 1);
-    let ox = x + tip * (this.sway.x * 0.16 + flutter);
-    let oy = y + tip * Math.abs(x) * this.sway.y * 0.12;
-    let oz = z - tip * this.sway.y * 0.07;
-    // Con fiebre se le caen las orejas.
-    ox += Math.sign(x) * Math.min(1, Math.abs(x) * 3) * tip * 0.1 * this.sickness;
-    oy -= tip * Math.min(1, Math.abs(x) * 2) * 0.16 * this.sickness;
-    const foot = Math.max(0, 1 - y / (UNIT * 2.6));
-    if (foot > 0 && this.moving > 0.02 && !this.hopper) {
-      const s = Math.sin(this.phase + (x < 0 ? Math.PI : 0));
-      oy += Math.max(0, s) * foot * 0.16 * this.moving;
-      oz += Math.cos(this.phase + (x < 0 ? Math.PI : 0)) * foot * 0.16 * this.moving;
-    }
-    if (this.floater) {
-      const hem = Math.max(0, 1 - y / (H * 0.4));
-      ox += Math.sin(time * 3.4 + y * 6) * hem * 0.05;
-    }
-    out.set(ox, oy, oz);
-  }
+  /** Mueve cada articulación según lo que esté haciendo. */
+  private articulate(dt: number, time: number, low: boolean) {
+    const { joints } = this.anatomy;
+    const calm = this.calm ? 0.35 : 1;
+    const k = Math.min(1, dt * 11);
+    const ease = (name: JointName, x: number, y: number, z: number, speed = k) => {
+      const joint = joints[name];
+      if (!joint) return;
+      joint.rotation.x += (x - joint.rotation.x) * speed;
+      joint.rotation.y += (y - joint.rotation.y) * speed;
+      joint.rotation.z += (z - joint.rotation.z) * speed;
+    };
+    const { act, clock, moving } = this;
+    const air = !this.grounded;
+    const stride = Math.sin(this.phase);
+    const asleep = act === "sleep" || this.faint >= 1;
+    const cheering = act === "cheer";
+    this.sit += ((act === "sleep" ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
 
-  private deform(time: number) {
-    const attr = this.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-    const arr = attr.array as Float32Array;
-    const o = TMP;
-    for (let i = 0; i < arr.length; i += 3) {
-      this.warp(this.rest[i], this.rest[i + 1], this.rest[i + 2], time, o);
-      arr[i] = o.x;
-      arr[i + 1] = o.y;
-      arr[i + 2] = o.z;
+    // Cabeza: mira, asiente y va un pelín por detrás del cuerpo.
+    const nod = act === "eat" ? 0.14 + Math.abs(Math.sin(clock * 9)) * 0.16 : act === "peck" ? Math.max(0, Math.sin(clock * 8.4)) * 0.55 * calm : 0;
+    const turn = act === "look" ? Math.sin(clock * 2.1) * 0.3 : THREE.MathUtils.clamp(this.lookYaw, -1, 1) * 0.3;
+    const tilt = act === "wave" ? 0.14 : cheering ? Math.sin(clock * 9) * 0.1 : Math.sin(time * 0.9) * 0.035;
+    ease("head", nod + (asleep ? 0.2 : low || this.faint ? 0.16 : -0.02) + moving * 0.04, this.soul ? 0 : turn, tilt * calm + (asleep ? 0.12 : 0) - this.sway.x * 0.12);
+
+    for (const [tag, side] of [["L", -1], ["R", 1]] as const) {
+      const step = stride * side * moving;
+      // Piernas
+      const tuck = air ? (this.hopper || cheering ? 0.75 : 0.45) : 0;
+      ease(`leg${tag}`, this.hopper && this.sit < 0.05 ? tuck * (this.vy > 0 ? 1.1 : -0.7) : (-step * 0.85 + tuck * 0.5) * (1 - this.sit) - this.sit * 1.3, 0, air ? side * 0.28 : this.sit * side * 0.3, Math.min(1, dt * 22));
+
+      // Brazos: `lift` los separa del cuerpo, `reach` los echa hacia delante.
+      let lift = 0.04 + Math.sin(time * 2.1 + side) * 0.035 * calm;
+      let reach = step * 0.8;
+      if (this.winged) {
+        const beat = Math.sin(time * 26 + (side > 0 ? 0.25 : 0));
+        if (air || cheering) lift = 0.95 + beat * 0.55 * calm;
+        else if (moving > 0.3) lift = 0.2 + Math.abs(stride) * 0.25;
+      } else if (cheering || (air && this.hopper)) lift = 1.75 + Math.sin(clock * 13 + side) * 0.28 * calm;
+      else if (act === "shake") reach = Math.sin(clock * 30) * 0.4 * calm;
+      if (act === "wave" && side > 0) lift = this.winged ? 1.2 + Math.sin(clock * 11) * 0.35 * calm : 1.95 + Math.sin(clock * 10) * 0.38 * calm;
+      if (act === "eat") {
+        // Las dos manos a la boca.
+        reach = -1.65 - Math.abs(Math.sin(clock * 9)) * 0.25;
+        lift = -0.5;
+      }
+      if (asleep) {
+        lift = -0.16;
+        reach = -0.35;
+      } else if ((this.ill || this.faint) && act !== "eat") {
+        lift -= 0.12;
+        reach -= 0.3;
+      } else if (this.mood === "hungry" && !moving && act === "idle") {
+        // Se sujeta la barriga.
+        reach = -0.95 + Math.sin(time * 3) * 0.08;
+        lift = -0.55;
+      }
+      ease(`arm${tag}`, reach, 0, side * lift, this.winged ? Math.min(1, dt * 30) : k);
+
+      // Orejas: llegan tarde a todo y se caen con fiebre o pena.
+      const sad = Math.max(this.sickness, this.mood === "sad" || this.faint ? 0.7 : 0, asleep ? 0.6 : 0);
+      const twitch = Math.max(0, Math.sin(time * 0.7 + side * 1.4)) ** 40 * 0.35;
+      const flop = this.droop ? -side * Math.max(-0.1, this.sway.y * 0.9) : -side * (sad * 0.62 + twitch * calm);
+      ease(`ear${tag}`, this.sway.y * (this.droop ? 0.2 : 0.5) + sad * (this.droop ? 0 : 0.12), 0, flop + this.sway.x * 0.35, Math.min(1, dt * 16));
+
+      // Alas de la espalda
+      const flap = air || cheering ? Math.sin(time * 20) * 0.65 : Math.sin(time * 2.4) * 0.16;
+      ease(`wing${tag}`, 0, side * (0.25 + flap) * calm, 0, Math.min(1, dt * 24));
     }
-    attr.needsUpdate = true;
-    for (const a of this.face.anchors) {
-      this.warp(a.rest.x, a.rest.y, a.rest.z, time, o);
-      a.node.position.copy(o);
-    }
+
+    // Cola: cuanto más contenta, más rápido.
+    const joy = cheering ? 15 : this.mood === "happy" ? 9 : moving > 0.3 ? 7 : 2.6;
+    this.wag += dt * joy;
+    const swing = asleep || low ? 0.05 : cheering ? 0.4 : 0.2;
+    ease("tail", low ? -0.2 : 0, Math.sin(this.wag) * swing * calm, Math.sin(this.wag) * swing * 0.35 * calm - this.sway.x * 0.2, Math.min(1, dt * 18));
+
+    // La bolsa de hielo ocupa el sitio de sombreros y coronas.
+    if (joints.hat) joints.hat.scale.setScalar(Math.max(0.001, 1 - this.sickness));
   }
 
   dispose() {
     this.root.removeFromParent();
-    this.material.map?.dispose();
+    this.material.dispose();
     this.root.traverse((n) => {
       if (n instanceof THREE.Mesh) {
         n.geometry.dispose();
@@ -597,5 +688,3 @@ export class Creature {
     });
   }
 }
-
-const TMP = new THREE.Vector3();

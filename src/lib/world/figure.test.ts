@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SPECIES_CATALOG } from "@/lib/game/species";
-import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
+import { ICON_SPRITES } from "@/lib/game/sprites";
 import { buildFigure } from "./figure";
 
 /** Cada arista de una malla cerrada pertenece exactamente a dos triángulos. */
@@ -17,21 +16,12 @@ function openEdges(index: ArrayLike<number>) {
 }
 
 describe("buildFigure", () => {
-  it("turns every species into a closed figure with a face", () => {
-    for (const s of SPECIES_CATALOG) {
-      const def = getCreatureSprite(s.id);
-      const fig = buildFigure(def.frames[0], def.palette, { detail: 2, beakKey: s.lineage === "aves" ? "A" : undefined });
-      expect(fig.eyes.length, s.id).toBeGreaterThan(0);
-      expect(fig.mouth, s.id).not.toBeNull();
-      expect(openEdges(fig.geometry.index!.array), s.id).toBe(0);
-      expect([...fig.geometry.getAttribute("position").array].every(Number.isFinite), s.id).toBe(true);
-    }
-  });
-
   it("models every icon", () => {
     for (const [name, def] of Object.entries(ICON_SPRITES)) {
       const fig = buildFigure(def.matrix, def.palette, { detail: 2 });
       expect(fig.geometry.index!.count, name).toBeGreaterThan(0);
+      expect(openEdges(fig.geometry.index!.array), name).toBe(0);
+      expect([...fig.geometry.getAttribute("position").array].every(Number.isFinite), name).toBe(true);
     }
   });
 });

@@ -451,6 +451,74 @@ body {
   pointer-events: none !important;
 }
 
+/* ── Despedida: el color se va con la mascota y vuelve con su alma ── */
+
+.world-canvas {
+  transition: opacity 600ms var(--out), filter 1.6s;
+}
+.hud[data-dying] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls) {
+  opacity: 0;
+  visibility: hidden;
+}
+.hud[data-dying="fall"] .world-canvas {
+  filter: grayscale(0.7);
+}
+.hud[data-dying="still"] .world-canvas {
+  filter: grayscale(1);
+}
+.world::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, transparent 35%, rgba(4, 5, 18, 0.85) 100%);
+  opacity: 0;
+  transition: opacity 1.4s;
+}
+.hud[data-dying] .world::after {
+  opacity: 1;
+}
+.hud[data-dying="grave"] .world::after {
+  opacity: 0.6;
+}
+.farewell-caption {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem));
+  transform: translateX(-50%);
+  width: min(30rem, calc(100% - 2rem));
+  color: #ffffff;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 800;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 3px #04050f, 0 1px 10px #04050f, 0 0 22px #04050f;
+  pointer-events: none !important;
+}
+.farewell-line {
+  animation: farewell-in 1.2s both;
+}
+@keyframes farewell-in {
+  from {
+    opacity: 0;
+  }
+}
+.farewell-skip {
+  position: absolute;
+  z-index: 3;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  border-radius: 99px;
+  background: rgba(12, 14, 34, 0.8);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
 /* ── Ventanas ── */
 
 .game-dialog {
