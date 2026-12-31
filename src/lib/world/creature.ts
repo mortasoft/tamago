@@ -226,7 +226,7 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   return face;
 }
 
-type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
+type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep";
 
 export interface CreatureEvents {
   onStep?: () => void;
@@ -391,6 +391,12 @@ export class Creature {
 
   shake(seconds = 1.6) {
     if (!this.asleep) this.set("shake", seconds);
+  }
+
+  bathe(seconds = 2.05) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.set("bathe", seconds);
   }
 
   refuse(seconds = 0.9) {
@@ -574,6 +580,10 @@ export class Creature {
     if (this.act === "eat") pitch += 0.06;
     if (this.act === "peck") pitch += Math.max(0, Math.sin(this.clock * 8.4)) * 0.16 * calm;
     if (this.act === "shake") roll += Math.sin(this.clock * 34) * 0.13 * calm * Math.max(0, 1 - this.clock / this.until);
+    if (this.act === "bathe") {
+      roll += Math.sin(this.clock * 6.5) * 0.1 * calm;
+      flat += Math.abs(Math.sin(this.clock * 6.5)) * 0.045 * calm;
+    }
     if (this.topple) {
       // Al volcar se apoya en el costado, no se hunde.
       y += Math.abs(Math.sin(this.topple)) * this.halfWidth * 0.68;
@@ -628,7 +638,7 @@ export class Creature {
         ? "half"
         : this.act === "sleep"
         ? "closed"
-        : this.act === "cheer" || eating
+        : this.act === "cheer" || this.act === "bathe" || eating
           ? "happy"
           : this.mood === "tired" || this.ill
             ? "half"

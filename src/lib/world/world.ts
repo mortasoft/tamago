@@ -17,6 +17,7 @@ import { EvolutionFx } from "./evolution-fx";
 import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
 import { EggModel, isEggSpecies } from "./egg";
 import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
+import { SHOWER_CALM_TOTAL, SHOWER_TOTAL, ShowerFx } from "./shower-fx";
 
 export interface WorldState {
   island: IslandId;
@@ -787,10 +788,7 @@ export class World {
       pet.cheer(3);
       this.sparkle(at, 8, ["heart", "star"]);
     } else if (action === "clean") {
-      this.setBusy(true);
-      pet.shake(1.7);
-      for (let i = 0; i < 26; i += 1) this.emit("bubble", at, { delay: i * 0.05, up: 0.9, spread: 1.2, gravity: 0.5, size: 0.06 + Math.random() * 0.13, life: 1.5 });
-      this.later(this.calm ? 350 : 1700, () => this.setBusy(false));
+      this.bathe();
     } else if (action === "heal") {
       this.setBusy(true);
       const potion = this.prop("medicine", 0.5);
@@ -809,6 +807,76 @@ export class World {
         this.setBusy(false);
       });
     }
+  }
+
+  private bathe() {
+    const pet = this.pet!;
+    this.setBusy(true);
+    const fx = new ShowerFx();
+    this.stage.add(fx.root);
+    const duration = this.calm ? SHOWER_CALM_TOTAL : SHOWER_TOTAL;
+    pet.bathe(this.calm ? 0.35 : 2.05);
+
+    let lastElapsed = 0;
+    let bubbleTimer = 0;
+    let shook = false;
+    let cleaned = false;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      disposeTree(fx.root);
+      this.setBusy(false);
+    };
+
+    this.tween(duration, (t) => {
+      if (this.pet !== pet) {
+        cleanup();
+        return;
+      }
+      const elapsed = t * duration;
+      const dt = Math.max(0, elapsed - lastElapsed);
+      lastElapsed = elapsed;
+
+      const info = fx.update(elapsed, dt, pet.position, pet.top, this.calm);
+
+      if (info.phase === "spray") {
+        bubbleTimer -= dt;
+        if (bubbleTimer <= 0) {
+          bubbleTimer = this.calm ? 0.16 : 0.055;
+          const at = pet.position.clone().setY(pet.height * 0.55);
+          this.emit("bubble", at, {
+            up: 0.95,
+            spread: 1.15,
+            gravity: 0.38,
+            size: 0.06 + Math.random() * 0.12,
+            life: 1.45,
+          });
+        }
+      } else if (info.phase === "dry" && !shook) {
+        shook = true;
+        pet.shake(this.calm ? 0.25 : 0.85);
+        const at = pet.position.clone().setY(pet.height * 0.6);
+        for (let i = 0; i < (this.calm ? 3 : 10); i += 1) {
+          this.emit("bubble", at, {
+            delay: i * 0.03,
+            up: 1.25,
+            spread: 1.35,
+            gravity: 0.65,
+            size: 0.05 + Math.random() * 0.1,
+            life: 1.1,
+          });
+        }
+      }
+    }, () => {
+      if (cleaned) return;
+      cleanup();
+      if (this.pet === pet) {
+        const at = pet.position.clone().setY(pet.height * 0.6);
+        pet.cheer(1);
+        this.sparkle(at, 10, ["star", "heart"]);
+      }
+    });
   }
 
   private serve(kind: string) {
