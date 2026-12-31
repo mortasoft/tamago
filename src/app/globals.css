@@ -256,18 +256,231 @@ body {
 }
 
 .google-button {
-  min-height: 3rem;
+  min-height: 3.25rem;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
+  padding-inline: 0.5rem 1.25rem;
   border-radius: 99px;
-  border: 2px solid rgba(31, 36, 56, 0.2);
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  box-shadow: 0 8px 16px -8px rgba(20, 24, 60, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  transition: transform 260ms var(--out), background-color 200ms;
+}
+.google-button:hover {
+  background: #343b59;
+}
+.google-button:active {
+  transform: scale(0.97);
+}
+.google-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 99px;
+  background: #ffffff;
+}
+
+/* ── Inicio de sesión ── */
+
+.login-logo {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  display: flex;
+  align-items: flex-end;
+  margin-top: clamp(3.25rem, 7dvh, 4.5rem);
+  margin-bottom: auto;
+  font-size: clamp(3.25rem, 17.5vw, 5.5rem);
+  line-height: 1;
+  pointer-events: none;
+}
+.login-letter {
+  color: #ffffff;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.17em var(--ink);
+  filter: drop-shadow(0 0.07em 0 var(--ink)) drop-shadow(0 0.12em 0.1em rgba(20, 24, 60, 0.35));
+  margin-right: 0.03em;
+}
+.login-egg {
+  flex: none;
+  width: 0.78em;
+  height: 0.98em;
+  margin-left: 0.05em;
+  pointer-events: auto;
+  transform-origin: 50% 90%;
+  transition: transform 260ms var(--out);
+}
+.login-egg:hover {
+  transform: rotate(-7deg) scale(1.05);
+}
+.login-egg:active {
+  transform: scale(0.94, 0.9);
+}
+.login-egg > span {
+  display: block;
+  height: 100%;
+  border: 0.085em solid var(--ink);
+  border-radius: 50% / 60% 60% 40% 40%;
+  background:
+    radial-gradient(circle at 34% 24%, #ffffff 0 9%, transparent 10%),
+    radial-gradient(circle at 72% 40%, #ff85b3 0 11%, transparent 12%),
+    radial-gradient(circle at 30% 62%, #ff85b3 0 14%, transparent 15%),
+    radial-gradient(circle at 66% 78%, #ff85b3 0 9%, transparent 10%),
+    radial-gradient(circle at 38% 30%, #fffdf6 30%, #ffe6c4 100%);
+  box-shadow: 0 0.07em 0 var(--ink), 0 0.16em 0.14em rgba(20, 24, 60, 0.35);
+  transform-origin: 50% 90%;
+  animation: egg-wobble 900ms 120ms var(--out);
+}
+@keyframes egg-wobble {
+  20% {
+    transform: rotate(-13deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+}
+
+.login-islands {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.login-islands button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+  min-height: 4rem;
+}
+.login-island {
+  filter: drop-shadow(0 6px 6px rgba(20, 24, 60, 0.3));
+  transition: transform 420ms var(--out);
+}
+.login-islands button:hover .login-island {
+  transform: translateY(-3px);
+}
+.login-islands button[aria-pressed="true"] .login-island {
+  transform: translateY(-6px) scale(1.18);
+}
+.login-islands button > span:last-child {
+  padding: 0.125rem 0.5rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  font-weight: 800;
+  transition: background-color 200ms, color 200ms;
+}
+.login-islands button[aria-pressed="true"] > span:last-child {
+  background: #ffd23f;
+  color: #3d2b00;
+}
+
+.login-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 26rem;
+  margin-inline: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-radius: 1.75rem;
+  background: var(--plate);
+  box-shadow: var(--lift);
+}
+.login-panel > p {
+  text-wrap: balance;
+}
+.login-pitch {
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 800;
+  text-align: center;
+}
+.login-dev {
+  min-height: 2.75rem;
+  border-radius: 99px;
+  border: 2px solid rgba(31, 36, 56, 0.25);
+  font-size: 0.9375rem;
   font-weight: 800;
   transition: border-color 200ms;
 }
-.google-button:hover {
+.login-dev:hover {
   border-color: var(--ink);
+}
+
+/* El lienzo sobresale para centrar a la mascota en el hueco que deja el panel. */
+@media (max-aspect-ratio: 1/1) {
+  .hud-login :is(.world, .bubble-anchor) {
+    top: -14dvh;
+  }
+}
+/* Móvil pequeño: la mascota va antes que el selector; el huevo del logo ya cambia de isla. */
+@media (max-aspect-ratio: 1/1) and (max-height: 640px) {
+  .login-islands,
+  .login-panel > p:last-child {
+    display: none;
+  }
+  .hud-login :is(.world, .bubble-anchor) {
+    top: -22dvh;
+  }
+}
+@media (min-aspect-ratio: 1/1) {
+  .hud.hud-login {
+    justify-content: center;
+    padding-left: max(5vw, env(safe-area-inset-left));
+    gap: 1.25rem;
+  }
+  .hud-login .world {
+    right: -34vw;
+  }
+  .login-logo {
+    align-self: flex-start;
+    margin-block: 0 0.75rem;
+    font-size: clamp(3.5rem, 11dvh, 5.25rem);
+  }
+  .login-islands,
+  .login-panel {
+    margin-inline: 0;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .hud.hud-login {
+    gap: 0.5rem;
+  }
+  .login-logo {
+    margin-bottom: 0;
+    font-size: 3rem;
+  }
+  .login-islands button {
+    min-height: 2.75rem;
+  }
+  .login-islands button > span:last-child,
+  .login-panel > p:last-child {
+    display: none;
+  }
+  .login-panel {
+    padding: 0.75rem;
+    gap: 0.5rem;
+  }
+  .login-pitch {
+    font-size: 0.875rem;
+  }
 }
 
 .name-field {

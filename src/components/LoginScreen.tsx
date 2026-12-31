@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LoginShowcase } from "./LoginShowcase";
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -20,7 +20,15 @@ export function LoginScreen({
   errorCode?: string | null;
 }) {
   const [loadingDev, setLoadingDev] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [devError, setDevError] = useState<string | null>(null);
+
+  // Al volver atrás desde Google el navegador puede restaurar la página tal como estaba.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => e.persisted && setLeaving(false);
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
 
   async function handleDevLogin() {
     setLoadingDev(true);
@@ -45,14 +53,8 @@ export function LoginScreen({
   return (
     <main className="hud hud-login">
       <LoginShowcase />
-      <div className="hud-bottom">
-        <div className="sheet">
-          <div>
-            <h1 className="font-display text-4xl leading-none">Tamago</h1>
-            <p className="mt-2 text-sm font-bold">
-              Cuida un huevo, mira cómo crece y descubre 48 criaturas en sus islas.
-            </p>
-          </div>
+      <div className="login-panel">
+        <p className="login-pitch">Cuida un huevo, mira cómo crece y descubre 48 criaturas en sus islas.</p>
 
         {displayError && (
           <div role="alert" className="error-notice">
@@ -60,11 +62,16 @@ export function LoginScreen({
           </div>
         )}
 
-        <div className="w-full flex flex-col gap-3">
-          <a
-            href="/api/auth/google"
-            className="google-button"
-          >
+        <a
+          href="/api/auth/google"
+          className="google-button"
+          aria-busy={leaving}
+          onClick={(e) => {
+            if (leaving) e.preventDefault();
+            else if (!e.ctrlKey && !e.metaKey && !e.shiftKey) setLeaving(true);
+          }}
+        >
+          <span className="google-mark">
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
@@ -83,25 +90,19 @@ export function LoginScreen({
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
               />
             </svg>
-            Continuar con Google
-          </a>
+          </span>
+          {leaving ? "Abriendo Google..." : "Continuar con Google"}
+        </a>
 
-          {isDev && (
-            <button
-              type="button"
-              onClick={handleDevLogin}
-              disabled={loadingDev}
-              className="cta"
-            >
-              {loadingDev ? "Entrando..." : "Entrar en modo desarrollo"}
-            </button>
-          )}
-        </div>
+        {isDev && (
+          <button type="button" onClick={handleDevLogin} disabled={loadingDev} className="login-dev">
+            {loadingDev ? "Entrando..." : "Entrar en modo desarrollo"}
+          </button>
+        )}
 
-        <p className="text-xs font-bold">
+        <p className="text-xs font-bold text-center text-[#454c66]">
           Se guarda en tu cuenta, se instala en tu móvil y te avisa si te necesita.
         </p>
-        </div>
       </div>
     </main>
   );
