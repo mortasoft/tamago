@@ -16,6 +16,8 @@ export interface VisitIslandDTO {
   code: string;
   hostName: string;
   isOwn: boolean;
+  /** Solo dan monedas los regalos con sesión: sin ella, borrar las cookies daría monedas sin límite. */
+  giftHasCoins: boolean;
   day: string;
   hour: number;
   island: IslandId;
@@ -126,6 +128,7 @@ export async function getVisitIsland(
     code,
     hostName: host.name.split(" ")[0] || host.name,
     isOwn: visitorUserId === host.id,
+    giftHasCoins: visitorUserId !== null,
     day: dayKey(now, host.timezone),
     hour: getLocalHour(now, host.timezone),
     island,
@@ -177,14 +180,15 @@ export async function sendVisitGift(
     await db.transaction(async (tx) => {
       await tx.insert(userClaims).values({ userId: host.id, key: claimKey, claimedAt: now });
       await tx
-        .update(users)
-        .set({ coins: sql`${users.coins} + ${HOST_GIFT_COINS}` })
-        .where(eq(users.id, host.id));
-      await tx
         .insert(userCounters)
         .values({ userId: host.id, key: "visit_gifts", value: 1 })
         .onDuplicateKeyUpdate({ set: { value: sql`${userCounters.value} + 1` } });
+      // Sin sesión no hay monedas: el visitante anónimo solo se reconoce por una cookie que puede borrar.
       if (visitorUserId) {
+        await tx
+          .update(users)
+          .set({ coins: sql`${users.coins} + ${HOST_GIFT_COINS}` })
+          .where(eq(users.id, host.id));
         await tx
           .update(users)
           .set({ coins: sql`${users.coins} + ${VISITOR_GIFT_COINS}` })
@@ -218,8 +222,8 @@ export async function sendVisitGift(
     ok: true,
     message: visitorUserId
       ? `¡Regalo enviado! +${HOST_GIFT_COINS} monedas para ${host.name.split(" ")[0]} y +${VISITOR_GIFT_COINS} para ti.`
-      : `¡Regalo enviado! +${HOST_GIFT_COINS} monedas para ${host.name.split(" ")[0]}.`,
-    hostCoinsAdded: HOST_GIFT_COINS,
+      : "¡Regalo enviado! Inicia sesión para que también lleve monedas.",
+    hostCoinsAdded: visitorUserId ? HOST_GIFT_COINS : 0,
     visitorCoinsAdded: visitorUserId ? VISITOR_GIFT_COINS : 0,
   };
 }

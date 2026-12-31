@@ -8,7 +8,7 @@ export async function GET(_req: Request, context: { params: Promise<{ code: stri
   const user = await getCurrentUser().catch(() => null);
   const cookieStore = await cookies();
   const anon = cookieStore.get("tamago_visitor")?.value ?? null;
-  const visitorId = user?.id ?? anon;
+  const visitorId = user ? `u:${user.id.slice(0, 12)}` : anon ? `g:${anon}` : null;
 
   const visit = await getVisitIsland(code, visitorId, user?.id ?? null);
   if (!visit) {

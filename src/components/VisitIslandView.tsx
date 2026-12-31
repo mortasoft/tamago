@@ -144,7 +144,7 @@ export function VisitIslandView({ initial }: { initial: VisitIslandDTO }) {
               className="sanctuary-btn sanctuary-btn-celebrate flex-1 disabled:opacity-60"
             >
               <Gift className="w-4 h-4 shrink-0" aria-hidden />
-              {visit.giftSentToday ? "Regalo enviado hoy" : sending ? "Enviando..." : "Dejar regalo (+5)"}
+              {visit.giftSentToday ? "Regalo enviado hoy" : sending ? "Enviando..." : visit.giftHasCoins ? "Dejar regalo (+5)" : "Dejar regalo"}
             </button>
           )}
         </div>
