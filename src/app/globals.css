@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Móviles bajos en vertical: "compact" aprieta, "tiny" además oculta A/B/C (todo se puede tocar). */
+@custom-variant compact (@media (max-height: 800px) and (max-aspect-ratio: 5/4));
+@custom-variant tiny (@media (max-height: 650px) and (max-aspect-ratio: 5/4));
+@custom-variant wide (@media (max-height: 820px) and (min-aspect-ratio: 5/4));
+
 @theme inline {
   --font-sans: var(--font-sans), "Nunito", system-ui, sans-serif;
   --font-pixel: var(--font-pixel), "Silkscreen", monospace;
@@ -126,16 +131,94 @@ body {
   animation: evo-flash 1.1s ease-in-out infinite;
 }
 
+@keyframes pet-sleep {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  50% { transform: scaleY(0.95) translateY(2px); }
+}
+
+@keyframes pet-sick {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-2px) rotate(-1.5deg); }
+  40% { transform: translateX(2px) rotate(1.5deg); }
+  60% { transform: translateX(-1.5px) rotate(-1deg); }
+  80% { transform: translateX(1.5px) rotate(1deg); }
+}
+
+@keyframes pet-droop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(3px) rotate(-2deg); }
+}
+
+.animate-pet-sleep {
+  animation: pet-sleep 2.8s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.animate-pet-sick {
+  animation: pet-sick 1.2s ease-in-out infinite;
+}
+
+.animate-pet-droop {
+  animation: pet-droop 2.4s ease-in-out infinite;
+}
+
 .pixel-render {
   image-rendering: pixelated;
   shape-rendering: crispEdges;
 }
 
-.tamago-shell-frame {
-  width: min(94vw, 56dvh, 820px);
-  container-type: inline-size;
+/*
+ * --u es el 1% del ancho de la carcasa. Todo el juguete escala con ella, así que
+ * mide lo mismo dentro y en el propio marco (cqw no puede medir su contenedor).
+ */
+:root {
+  --shell-w: max(min(300px, 94vw), min(94vw, 50dvh, 820px));
+  --u: calc(var(--shell-w) / 100);
 }
 
+/* Pantallas bajas y anchas: la carcasa pasa a formato consola horizontal. */
+@media (max-height: 820px) and (min-aspect-ratio: 5/4) {
+  :root {
+    --shell-w: min(96vw, 860px);
+    --u: clamp(3.2px, 0.6dvh, 4.4px);
+  }
+}
+
+.tamago-shell-frame,
 .tamago-aux-frame {
-  width: min(94vw, 56dvh, 820px);
+  width: var(--shell-w);
+}
+
+.game-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1f2438;
+  max-width: none;
+  max-height: none;
+}
+
+.game-dialog::backdrop {
+  background: rgba(31, 36, 56, 0.6);
+}
+
+:where(a, button, input, select, summary):focus-visible {
+  outline: 3px solid #1f2438;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+::selection {
+  background: #1f2438;
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
 }

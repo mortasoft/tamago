@@ -18,6 +18,9 @@ const createPetSchema = z.object({
     .trim()
     .min(1, "El nombre es obligatorio.")
     .max(40, "Máximo 40 caracteres."),
+  eggLineage: z
+    .enum(["random", "aves", "conejos", "roedores", "cachorros", "clasica"])
+    .optional(),
 });
 
 export async function GET() {
@@ -70,7 +73,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const pet = await createNewEgg(user.id, parsed.data.name);
+  const pet = await createNewEgg(
+    user.id,
+    parsed.data.name,
+    parsed.data.eggLineage ?? "random"
+  );
   return NextResponse.json(
     { pet: petStateToDTO(pet), message: `¡Un nuevo huevo llamado ${pet.name} está listo!` },
     { status: 201 }

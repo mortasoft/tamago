@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito, Silkscreen } from "next/font/google";
+import { SPECIES_CATALOG } from "@/lib/game/species";
 import "./globals.css";
 
 const silkscreen = Silkscreen({
@@ -19,7 +20,7 @@ const nunito = Nunito({
 export const metadata: Metadata = {
   title: "Tamago — Tu Mascota Virtual Pixel Art",
   description:
-    "Cuida, alimenta, juega y evoluciona tu mascota virtual pixel art desde el huevo hasta 16 criaturas únicas.",
+    `Cuida, alimenta, juega y evoluciona tu mascota virtual pixel art desde el huevo hasta ${SPECIES_CATALOG.length} criaturas únicas.`,
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -39,8 +40,6 @@ export const viewport: Viewport = {
   themeColor: "#ff85b3",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
 };
 

@@ -8,8 +8,8 @@ import {
 } from "@/db/schema";
 import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
 import { simulatePet } from "@/lib/game/simulation";
-import { getSpecies } from "@/lib/game/species";
-import type { MemorialEntryDTO, PetState } from "@/lib/game/types";
+import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
+import type { EggLineageChoice, MemorialEntryDTO, PetState } from "@/lib/game/types";
 
 export async function persistPetState(pet: PetState): Promise<void> {
   const db = getDb();
@@ -81,17 +81,22 @@ export async function getSimulatedActivePet(
   return simulated;
 }
 
-export async function createNewEgg(userId: string, name: string): Promise<PetState> {
+export async function createNewEgg(
+  userId: string,
+  name: string,
+  eggLineage: EggLineageChoice = "random"
+): Promise<PetState> {
   const db = getDb();
   const now = new Date();
   const id = crypto.randomUUID();
   const trimmedName = name.trim().slice(0, 40) || "Tamago";
+  const speciesId = getEggSpeciesIdForLineage(eggLineage);
 
   await db.insert(pets).values({
     id,
     userId,
     name: trimmedName,
-    speciesId: "egg",
+    speciesId,
     stage: "egg",
     status: "alive",
     hunger: 85,

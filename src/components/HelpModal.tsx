@@ -1,0 +1,57 @@
+"use client";
+
+import { GameDialog } from "./GameDialog";
+import { IconSprite } from "./PixelSprite";
+
+const CARE = [
+  { icon: "meal", title: "Comida y Snack", text: "La Comida llena más. El Snack alegra, pero cuenta como capricho." },
+  { icon: "soap", title: "Limpiar", text: "Recoge las cacas y sube la higiene. Si se acumulan tres, enferma." },
+  { icon: "ball", title: "Jugar", text: "Los minijuegos dan felicidad y experiencia." },
+  { icon: "moon", title: "Siesta", text: "Recupera energía. De noche duerme sola, según tu horario en Ajustes." },
+  { icon: "medicine", title: "Curar", text: "Úsalo en cuanto enferme: enferma pierde salud." },
+] as const;
+
+export function HelpModal({ onClose }: { onClose: () => void }) {
+  return (
+    <GameDialog title="CÓMO SE JUEGA" onClose={onClose}>
+      <div className="space-y-5 text-sm font-semibold">
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Cuidarla</h3>
+          <p className="mb-3">
+            Las barras llenas son buenas. Cuando algo baja demasiado, tu mascota pone mala cara y te
+            dice qué necesita.
+          </p>
+          <ul className="space-y-2.5">
+            {CARE.map((c) => (
+              <li key={c.title} className="flex items-start gap-3">
+                <IconSprite name={c.icon} size={32} className="shrink-0" />
+                <p>
+                  <strong className="font-extrabold">{c.title}.</strong> {c.text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Evolucionar</h3>
+          <p>
+            Crece con el tiempo y la experiencia. En qué se convierte depende de lo bien que la
+            cuides en cada etapa y de si juega mucho, come muchos snacks o lleva una vida
+            equilibrada. Las pistas están en el Bestiario.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Si no puedes atenderla</h3>
+          <p>Pulsa Pausa y se queda en la Guardería: el tiempo se detiene hasta que vuelvas.</p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Botones</h3>
+          <p>
+            Toca cada acción directamente, o usa A para avanzar, B para confirmar y C para
+            retroceder. En el teclado: flechas y Enter.
+          </p>
+        </section>
+      </div>
+    </GameDialog>
+  );
+}

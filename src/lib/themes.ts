@@ -25,20 +25,20 @@ export const SHELL_THEMES: Record<ShellTheme, ShellThemeConfig> = {
     buttonBorder: "#c49022",
     buttonText: "#4f3205",
     accentDot: "#ff85b3",
-    labelColor: "#781d46",
+    labelColor: "#36041b",
   },
   cyber: {
     id: "cyber",
     label: "Cyber",
     shellGradient:
-      "linear-gradient(155deg, #6ef2ff 0%, #2fc4e8 45%, #1d7fb8 100%)",
+      "linear-gradient(155deg, #6ef2ff 0%, #2fc4e8 45%, #2b90ca 100%)",
     shellBorder: "#114c78",
     bezelBg: "#eafbff",
     buttonBg: "#ff72b6",
     buttonBorder: "#a82d6b",
     buttonText: "#450728",
     accentDot: "#2fc4e8",
-    labelColor: "#0c3554",
+    labelColor: "#04192b",
   },
   matcha: {
     id: "matcha",
@@ -51,7 +51,7 @@ export const SHELL_THEMES: Record<ShellTheme, ShellThemeConfig> = {
     buttonBorder: "#b89c28",
     buttonText: "#4a3c03",
     accentDot: "#6fd485",
-    labelColor: "#144728",
+    labelColor: "#0b2e18",
   },
   midnight: {
     id: "midnight",
@@ -64,7 +64,7 @@ export const SHELL_THEMES: Record<ShellTheme, ShellThemeConfig> = {
     buttonBorder: "#278f80",
     buttonText: "#05332d",
     accentDot: "#4a5194",
-    labelColor: "#d9dcff",
+    labelColor: "#ffffff",
   },
   solar: {
     id: "solar",
@@ -77,7 +77,7 @@ export const SHELL_THEMES: Record<ShellTheme, ShellThemeConfig> = {
     buttonBorder: "#27869c",
     buttonText: "#08333d",
     accentDot: "#ffb347",
-    labelColor: "#632308",
+    labelColor: "#451604",
   },
   crystal: {
     id: "crystal",
@@ -90,7 +90,7 @@ export const SHELL_THEMES: Record<ShellTheme, ShellThemeConfig> = {
     buttonBorder: "#b54c79",
     buttonText: "#4a102a",
     accentDot: "#a996ff",
-    labelColor: "#311e70",
+    labelColor: "#1e0f4f",
   },
 };
 

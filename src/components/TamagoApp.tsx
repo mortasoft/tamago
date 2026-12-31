@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { playSound } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
+import { getNeeds } from "@/lib/game/mood";
+import { SHELL_THEMES } from "@/lib/themes";
 import type {
+  EggLineageChoice,
   MemorialEntryDTO,
   MiniGameType,
   PetActionType,
@@ -12,6 +15,7 @@ import type {
 } from "@/lib/game/types";
 import { BestiaryModal } from "./BestiaryModal";
 import { DevToolsPanel } from "./DevToolsPanel";
+import { HelpModal } from "./HelpModal";
 import { MemorialModal } from "./MemorialModal";
 import { MiniGameModal } from "./minigames/MiniGameModal";
 import { PetScreen } from "./PetScreen";
@@ -26,7 +30,23 @@ interface TamagoAppProps {
   isDev: boolean;
 }
 
-type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings";
+type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings" | "help";
+
+/** Posición del cursor A/B/C cuando apunta al botón dentro de la pantalla. */
+const CTA_INDEX = -1;
+
+const NETWORK_ERROR = "Sin conexión con Tamago. No se guardó.";
+
+async function requestJson(url: string, method: string, body: unknown) {
+  const res = await fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401) window.location.href = "/";
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data };
+}
 
 export function TamagoApp({
   initialUser,
@@ -44,6 +64,8 @@ export function TamagoApp({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [activeModal, setActiveModal] = useState<ActiveModal>("none");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; retry?: () => void } | null>(null);
+  const [offline, setOffline] = useState(false);
   const [effect, setEffect] = useState<
     "none" | "feed_meal" | "feed_snack" | "clean" | "heal" | "happy"
   >("none");
@@ -52,6 +74,7 @@ export function TamagoApp({
   const effectTimerRef = useRef<number | null>(null);
 
   const showMessage = useCallback((msg: string) => {
+    setError(null);
     setStatusMessage(msg);
     if (msgTimerRef.current) window.clearTimeout(msgTimerRef.current);
     msgTimerRef.current = window.setTimeout(() => setStatusMessage(null), 3600);
@@ -73,7 +96,11 @@ export function TamagoApp({
         window.location.href = "/";
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        setOffline(true);
+        return;
+      }
+      setOffline(false);
       const data = await res.json();
       setPet(data.pet ?? null);
       setLatestMemorial(data.latestMemorial ?? null);
@@ -81,7 +108,7 @@ export function TamagoApp({
         setBestiarySummary(data.bestiarySummary);
       }
     } catch {
-      // Ignorar fallo transitorio de red
+      setOffline(true);
     }
   }, []);
 
@@ -115,8 +142,14 @@ export function TamagoApp({
         void refreshPet();
       }
     };
+    const onOnline = () => void refreshPet();
+    const onOffline = () => setOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -132,18 +165,26 @@ export function TamagoApp({
     return () => window.clearInterval(id);
   }, [pet, refreshPet]);
 
+  // Reintentar debe usar la versión vigente, no la que falló.
+  const performActionRef = useRef<(action: PetActionType) => Promise<void>>(async () => {});
+
   const performAction = useCallback(
     async (action: PetActionType) => {
       if (isBusy) return;
       setIsBusy(true);
       vibrate(14);
       try {
-        const res = await fetch("/api/pet/action", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action }),
-        });
-        const data = await res.json().catch(() => ({}));
+        const { ok, data } = await requestJson("/api/pet/action", "POST", { action });
+        if (!ok) {
+          playSound("cancel", user.soundEnabled);
+          setError({
+            text: data.error ?? "No se pudo completar la acción.",
+            retry: () => void performActionRef.current(action),
+          });
+          return;
+        }
+        setOffline(false);
+        setError(null);
         if (data.pet) setPet(data.pet);
         if (data.message) showMessage(data.message);
 
@@ -174,6 +215,10 @@ export function TamagoApp({
         } else {
           playSound("cancel", user.soundEnabled);
         }
+      } catch {
+        playSound("cancel", user.soundEnabled);
+        setOffline(true);
+        setError({ text: NETWORK_ERROR, retry: () => void performActionRef.current(action) });
       } finally {
         setIsBusy(false);
       }
@@ -181,72 +226,94 @@ export function TamagoApp({
     [flashEffect, isBusy, refreshPet, showMessage, user.soundEnabled]
   );
 
+  useEffect(() => {
+    performActionRef.current = performAction;
+  }, [performAction]);
+
   const handleCreateEgg = useCallback(
-    async (name: string) => {
-      const res = await fetch("/api/pet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.pet) {
-        setPet(data.pet);
-        setLatestMemorial(null);
-        playSound("hatch", user.soundEnabled);
-        showMessage(data.message ?? "¡Nuevo huevo listo!");
-      } else {
-        showMessage(data.error ?? "No se pudo crear el huevo.");
+    async (name: string, eggLineage: EggLineageChoice): Promise<boolean> => {
+      setError(null);
+      try {
+        const { ok, data } = await requestJson("/api/pet", "POST", { name, eggLineage });
+        if (ok && data.pet) {
+          setPet(data.pet);
+          setLatestMemorial(null);
+          playSound("hatch", user.soundEnabled);
+          showMessage(data.message ?? "¡Nuevo huevo listo!");
+          return true;
+        }
+        setError({ text: data.error ?? "No se pudo crear el huevo. Inténtalo de nuevo." });
+      } catch {
+        setError({ text: "Sin conexión. Tu nombre sigue aquí: inténtalo de nuevo." });
       }
+      return false;
     },
     [showMessage, user.soundEnabled]
   );
 
   const handleMinigameComplete = useCallback(
     async (game: MiniGameType, won: boolean, score: number) => {
-      const res = await fetch("/api/pet/minigame", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game, won, score }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.pet) setPet(data.pet);
-      if (data.message) showMessage(data.message);
-      playSound(won ? "win" : "lose", user.soundEnabled);
-      if (won) flashEffect("happy");
+      const save = async (): Promise<void> => {
+        try {
+          const { ok, data } = await requestJson("/api/pet/minigame", "POST", { game, won, score });
+          if (!ok) {
+            setError({
+              text: data.error ?? "No se guardó el resultado del juego.",
+              retry: () => void save(),
+            });
+            return;
+          }
+          setOffline(false);
+          setError(null);
+          if (data.pet) setPet(data.pet);
+          if (data.message) showMessage(data.message);
+          playSound(won ? "win" : "lose", user.soundEnabled);
+          if (won) flashEffect("happy");
+        } catch {
+          setOffline(true);
+          setError({
+            text: "Sin conexión. No se guardó el resultado del juego.",
+            retry: () => void save(),
+          });
+        }
+      };
+      await save();
     },
     [flashEffect, showMessage, user.soundEnabled]
   );
 
   const handleUpdateUser = useCallback(
-    async (patch: Partial<UserPublic>) => {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.user) {
+    async (patch: Partial<UserPublic>): Promise<boolean> => {
+      try {
+        const { ok, data } = await requestJson("/api/settings", "PATCH", patch);
+        if (!ok || !data.user) return false;
         setUser(data.user);
+        return true;
+      } catch {
+        return false;
       }
     },
     []
   );
 
   const handleLogout = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/";
+    try {
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      if (!res.ok) return false;
+      window.location.href = "/";
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
   const handleDevSimulate = useCallback(
     async (
       mode: "advance_hours" | "add_xp" | "add_poop" | "make_sick" | "force_evo" | "kill"
     ) => {
-      const res = await fetch("/api/dev/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const { data } = await requestJson("/api/dev/simulate", "POST", { mode }).catch(() => ({
+        data: { message: NETWORK_ERROR } as Record<string, never> & { message: string },
+      }));
       if (data.pet) setPet(data.pet);
       if (data.message) showMessage(data.message);
     },
@@ -256,28 +323,50 @@ export function TamagoApp({
   const isPlayable = Boolean(pet && pet.status === "alive" && pet.stage !== "egg");
   const isPaused = Boolean(pet && pet.status === "paused");
 
+  const hasCta = Boolean(
+    pet && pet.status === "alive" && (pet.stage === "egg" || pet.pendingEvolutionSpeciesId)
+  );
+  // Cuando aparece un botón en pantalla, B lo pulsa; con A/C se sigue llegando al resto.
+  useEffect(() => {
+    setSelectedIndex(hasCta ? CTA_INDEX : 0);
+  }, [hasCta]);
+  const cursor = hasCta ? selectedIndex : Math.max(0, selectedIndex);
+
   const dockItems: DockActionItem[] = useMemo(
-    () => [
-      { id: "meal", label: "Comida", disabled: !isPlayable || Boolean(pet?.isSleeping) },
+    () => {
+      const needed = new Set(pet ? getNeeds(pet).map((n) => n.action) : []);
+      return [
+      {
+        id: "meal",
+        label: "Comida",
+        disabled: !isPlayable || Boolean(pet?.isSleeping),
+        badge: needed.has("meal") ? "!" : undefined,
+      },
       { id: "snack", label: "Snack", disabled: !isPlayable || Boolean(pet?.isSleeping) },
       {
         id: "clean",
         label: "Limpiar",
         disabled: !isPlayable,
-        badge: pet && pet.poopCount > 0 ? pet.poopCount : undefined,
+        badge: pet && pet.poopCount > 0 ? pet.poopCount : needed.has("clean") ? "!" : undefined,
       },
-      { id: "play", label: "Jugar", disabled: !isPlayable || Boolean(pet?.isSleeping) },
+      {
+        id: "play",
+        label: "Jugar",
+        disabled: !isPlayable || Boolean(pet?.isSleeping),
+        badge: needed.has("play") ? "!" : undefined,
+      },
       {
         id: "lights",
         label: pet?.lightsOff ? "Despertar" : "Siesta",
         disabled: !isPlayable,
         active: Boolean(pet?.lightsOff),
+        badge: needed.has("lights") ? "!" : undefined,
       },
       {
         id: "heal",
         label: "Curar",
         disabled: !isPlayable,
-        badge: pet?.isSick ? "!" : undefined,
+        badge: needed.has("heal") ? "!" : undefined,
       },
       {
         id: "pause",
@@ -286,7 +375,8 @@ export function TamagoApp({
         active: isPaused,
       },
       { id: "bestiary", label: "Bestiario" },
-    ],
+      ];
+    },
     [isPaused, isPlayable, pet]
   );
 
@@ -317,88 +407,109 @@ export function TamagoApp({
     [isPlayable, performAction, pet?.isSleeping, user.soundEnabled]
   );
 
+  const moveCursor = useCallback(
+    (step: 1 | -1) => {
+      const first = hasCta ? CTA_INDEX : 0;
+      const count = dockItems.length - first;
+      const next = ((cursor - first + step + count) % count) + first;
+      setSelectedIndex(next);
+      // Si el foco del teclado estaba en el dock, acompaña al cursor.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.dataset.dockIndex !== undefined) {
+        const target = document.querySelector<HTMLButtonElement>(
+          `[data-dock-index="${next}"]:not(:disabled)`
+        );
+        if (target) target.focus();
+        else active.blur();
+      }
+    },
+    [cursor, dockItems.length, hasCta]
+  );
+
   const handlePressA = useCallback(() => {
     vibrate(10);
     playSound("beep", user.soundEnabled);
-    setSelectedIndex((prev) => (prev + 1) % dockItems.length);
-  }, [dockItems.length, user.soundEnabled]);
-
-  const handlePressB = useCallback(() => {
-    vibrate(16);
-    if (activeModal !== "none") return;
-    if (pet?.stage === "egg" && pet.status === "alive") {
-      void performAction(pet.eggProgress >= 100 ? "hatch" : "warm_egg");
-      return;
-    }
-    if (pet?.pendingEvolutionSpeciesId && pet.status === "alive") {
-      void performAction("evolve");
-      return;
-    }
-    const item = dockItems[selectedIndex];
-    if (item && !item.disabled) {
-      activateDockItem(item.id);
-    } else {
-      playSound("cancel", user.soundEnabled);
-    }
-  }, [activeModal, activateDockItem, dockItems, performAction, pet, selectedIndex, user.soundEnabled]);
+    moveCursor(1);
+  }, [moveCursor, user.soundEnabled]);
 
   const handlePressC = useCallback(() => {
     vibrate(10);
-    playSound("cancel", user.soundEnabled);
-    if (activeModal !== "none") {
-      setActiveModal("none");
+    playSound("beep", user.soundEnabled);
+    moveCursor(-1);
+  }, [moveCursor, user.soundEnabled]);
+
+  const handlePressB = useCallback(() => {
+    vibrate(16);
+    if (cursor === CTA_INDEX && pet) {
+      if (pet.stage !== "egg") void performAction("evolve");
+      else void performAction(pet.eggProgress >= 100 ? "hatch" : "warm_egg");
       return;
     }
-    setSelectedIndex(0);
-  }, [activeModal, user.soundEnabled]);
+    const item = dockItems[cursor];
+    if (!item) return;
+    if (!item.disabled) {
+      activateDockItem(item.id);
+      return;
+    }
+    playSound("cancel", user.soundEnabled);
+    if (!pet || pet.status === "dead") showMessage("Primero incuba un huevo.");
+    else if (pet.status === "paused") showMessage("Está en la Guardería. Pulsa Volver.");
+    else if (pet.stage === "egg") showMessage("Primero tiene que nacer.");
+    else if (pet.isSleeping) showMessage("Shh... está durmiendo.");
+  }, [activateDockItem, cursor, dockItems, performAction, pet, showMessage, user.soundEnabled]);
 
   // Atajos de teclado en escritorio
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        return;
-      }
-      if (activeModal !== "none") {
-        if (e.key === "Escape") setActiveModal("none");
-        return;
-      }
+      if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest("input, textarea, select")) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
         handlePressA();
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        setSelectedIndex((prev) => (prev - 1 + dockItems.length) % dockItems.length);
-      } else if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        handlePressB();
-      } else if (e.key === "Escape") {
         handlePressC();
+      } else if (e.key === "Enter" || e.key === " ") {
+        // Con un botón o enlace enfocado, Enter y Espacio son suyos.
+        if (target?.closest("button, a, summary")) return;
+        e.preventDefault();
+        if (!e.repeat) handlePressB();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, dockItems.length, handlePressA, handlePressB, handlePressC]);
+  }, [activeModal, handlePressA, handlePressB, handlePressC]);
+
+  const themeCfg = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
+  const openModal = (modal: ActiveModal) => {
+    playSound("beep", user.soundEnabled);
+    setActiveModal(modal);
+  };
 
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center p-3 sm:p-6 gap-4">
+    <main
+      className="min-h-dvh flex flex-col items-center justify-center p-3 sm:p-5 wide:p-2 compact:p-1 tiny:p-0.5 gap-4"
+      style={
+        {
+          "--bezel": themeCfg.bezelBg,
+          "--shell-border": themeCfg.shellBorder,
+        } as CSSProperties
+      }
+    >
       <TamagotchiShell
         theme={user.shellTheme}
         items={dockItems}
-        selectedIndex={selectedIndex}
+        selectedIndex={cursor}
         isPaused={isPaused}
         onSelectIndex={setSelectedIndex}
         onActivateItem={activateDockItem}
         onPressA={handlePressA}
         onPressB={handlePressB}
         onPressC={handlePressC}
-        onOpenSettings={() => {
-          playSound("beep", user.soundEnabled);
-          setActiveModal("settings");
-        }}
-        onOpenMemorial={() => {
-          playSound("beep", user.soundEnabled);
-          setActiveModal("memorial");
-        }}
+        onOpenSettings={() => openModal("settings")}
+        onOpenMemorial={() => openModal("memorial")}
+        onOpenHelp={() => openModal("help")}
         bestiaryProgress={`${bestiarySummary.unlockedCount}/${bestiarySummary.totalCount}`}
       >
         <PetScreen
@@ -406,12 +517,16 @@ export function TamagoApp({
           latestMemorial={latestMemorial}
           effect={effect}
           statusMessage={statusMessage}
+          error={error}
+          offline={offline}
+          ctaSelected={cursor === CTA_INDEX}
           isBusy={isBusy}
           onCreateEgg={handleCreateEgg}
           onWarmEgg={() => void performAction("warm_egg")}
           onHatchEgg={() => void performAction("hatch")}
           onConfirmEvolution={() => void performAction("evolve")}
-          onOpenMemorial={() => setActiveModal("memorial")}
+          onOpenMemorial={() => openModal("memorial")}
+          onOpenHelp={() => openModal("help")}
         />
       </TamagotchiShell>
 
@@ -432,6 +547,8 @@ export function TamagoApp({
       {activeModal === "memorial" && (
         <MemorialModal onClose={() => setActiveModal("none")} />
       )}
+
+      {activeModal === "help" && <HelpModal onClose={() => setActiveModal("none")} />}
 
       {activeModal === "settings" && (
         <SettingsModal

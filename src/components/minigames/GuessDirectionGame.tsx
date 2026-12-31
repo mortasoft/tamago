@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { CreatureSprite } from "../PixelSprite";
 
 interface Props {
@@ -42,7 +43,7 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-[10px] text-[#22422a]">
+      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
         <span>RONDA {round}/{TOTAL_ROUNDS}</span>
         <span>ACIERTOS {hits}</span>
       </div>
@@ -63,9 +64,9 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
         <CreatureSprite speciesId={speciesId} size={96} />
       </div>
 
-      <div className="h-5 font-pixel text-[11px]">
-        {lastResult === "hit" && <span className="text-emerald-700">¡ACERTASTE!</span>}
-        {lastResult === "miss" && <span className="text-rose-600">¡FALLASTE!</span>}
+      <div className="h-5 font-pixel text-sm">
+        {lastResult === "hit" && <span className="text-[#14532d]">¡ACERTASTE!</span>}
+        {lastResult === "miss" && <span className="text-[#a30f34]">¡FALLASTE!</span>}
       </div>
 
       <div className="grid grid-cols-2 gap-3 w-full">
@@ -73,24 +74,24 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
           type="button"
           disabled={busy}
           onClick={() => guess("left")}
-          className="rounded-xl bg-[#4dabf7] text-white font-pixel text-xs py-3 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition disabled:opacity-50"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-pixel text-xs py-3 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition disabled:opacity-50"
         >
-          ← IZQ
+          <ArrowLeft className="w-5 h-5" /> Izquierda
         </button>
         <button
           type="button"
           disabled={busy}
           onClick={() => guess("right")}
-          className="rounded-xl bg-[#ff85b3] text-white font-pixel text-xs py-3 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition disabled:opacity-50"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-pixel text-xs py-3 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition disabled:opacity-50"
         >
-          DER →
+          Derecha <ArrowRight className="w-5 h-5" />
         </button>
       </div>
 
       <button
         type="button"
         onClick={onCancel}
-        className="text-[11px] font-bold text-[#3f5945] underline"
+        className="min-h-11 px-4 text-sm font-bold text-[#2f4f36] underline"
       >
         Salir
       </button>

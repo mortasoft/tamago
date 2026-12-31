@@ -1,3 +1,4 @@
+import { getBabySpeciesForEgg, getSpecies } from "./species";
 import type {
   AlertType,
   MiniGameType,
@@ -132,7 +133,45 @@ export function computeNextEvolution(
 
   const care = getCareTier(pet);
   const style = getPetStyle(pet);
+  const lineage = getSpecies(pet.speciesId).lineage;
 
+  if (lineage === "aves") {
+    if (pet.stage === "baby") return care === "poor" ? "polluelo" : "pato";
+    if (pet.stage === "child") return style === "playful" ? "halcon" : "gallina";
+    if (care === "excellent" && style === "playful") return "gallo_rey";
+    if (care === "excellent") return "pavo_real";
+    return "pinguino";
+  }
+
+  if (lineage === "conejos") {
+    if (pet.stage === "baby") return care === "poor" ? "conejo_lop" : "conejo_miel";
+    if (pet.stage === "child") return style === "playful" ? "liebre" : "conejo_nieve";
+    if (care === "excellent") return "conejo_luna";
+    if (style === "glutton" || (care === "normal" && style === "balanced")) {
+      return "conejo_zanahoria";
+    }
+    return "conejo_bosque";
+  }
+
+  if (lineage === "roedores") {
+    if (pet.stage === "baby") return care === "poor" ? "raton_pillo" : "hamster";
+    if (pet.stage === "child") return style === "playful" ? "ardilla" : "erizo";
+    if (care === "excellent") return "capibara";
+    if (style === "glutton" || (care === "normal" && style === "balanced")) {
+      return "raton_queso";
+    }
+    return "chinchilla";
+  }
+
+  if (lineage === "cachorros") {
+    if (pet.stage === "baby") return care === "poor" ? "gatito_michi" : "perrito_shiba";
+    if (pet.stage === "child") return style === "playful" ? "corgi" : "gatito_calico";
+    if (care === "excellent" && style === "playful") return "lobo_nieve";
+    if (care === "excellent" || style === "glutton") return "panda_oso";
+    return "tigre_mini";
+  }
+
+  // Línea clásica / fantasía (16 especies)
   if (pet.stage === "baby") {
     if (care === "excellent") return "lumi";
     if (care === "poor") return "grum";
@@ -404,8 +443,10 @@ export function applyHatchEgg(input: PetState, now: Date): ActionResult {
       message: "El huevo aún no está listo. Dale calor.",
     };
   }
+  const babyId = getBabySpeciesForEgg(pet.speciesId);
+  const babyName = getSpecies(babyId).name;
   pet.stage = "baby";
-  pet.speciesId = "pipo";
+  pet.speciesId = babyId;
   pet.eggProgress = 100;
   pet.hatchedAt = new Date(now);
   pet.stageUpdatedAt = new Date(now);
@@ -419,8 +460,8 @@ export function applyHatchEgg(input: PetState, now: Date): ActionResult {
   return {
     pet,
     ok: true,
-    message: `¡${pet.name} ha nacido como Pipo!`,
-    unlockedSpeciesId: "pipo",
+    message: `¡${pet.name} ha nacido como ${babyName}!`,
+    unlockedSpeciesId: babyId,
   };
 }
 

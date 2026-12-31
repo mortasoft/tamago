@@ -1,3 +1,5 @@
+import { ANIMAL_SPRITES } from "./animal-sprites";
+
 export type PixelMatrix = string[];
 
 export interface SpriteDefinition {
@@ -163,6 +165,7 @@ export const CREATURE_SPRITES: Record<string, SpriteDefinition> = {
     palette: {
       O: OUTLINE,
       B: "#9ee5cf",
+      W: "#ffffff",
       D: "#58b8a0",
       A: "#5aa9e6",
       P: "#ff9bb5",
@@ -359,6 +362,7 @@ export const CREATURE_SPRITES: Record<string, SpriteDefinition> = {
     palette: {
       O: OUTLINE,
       B: "#ffa8d1",
+      P: "#ff7fb5",
       D: "#e06da6",
       Y: "#ffdc5c",
       W: "#fff5fa",
@@ -973,8 +977,92 @@ export const ICON_SPRITES: Record<string, { palette: Record<string, string>; mat
       "................",
     ],
   },
+  medicine: {
+    palette: { O: OUTLINE, W: "#fff8ee", R: "#e8365d", B: "#7bdff2" },
+    matrix: [
+      "................",
+      ".....OOOOOO.....",
+      ".....OBBBBO.....",
+      "......OOOO......",
+      ".....OWWWWO.....",
+      "....OWWWWWWO....",
+      "...OWWWRRWWWO...",
+      "...OWWWRRWWWO...",
+      "...OWRRRRRRWO...",
+      "...OWRRRRRRWO...",
+      "...OWWWRRWWWO...",
+      "...OWWWRRWWWO...",
+      "...OWWWWWWWWO...",
+      "....OOOOOOOO....",
+      "................",
+      "................",
+    ],
+  },
+  soap: {
+    palette: { O: OUTLINE, B: "#7bdff2", W: "#ffffff", P: "#ff99c8", D: "#e0609a" },
+    matrix: [
+      "................",
+      "...OOO..........",
+      "..OBWBO...OO....",
+      "..OWBBO..OBWO...",
+      "..OBBBO..OBBO...",
+      "...OOO....OO....",
+      "................",
+      "...OOOOOOOOOO...",
+      "..OPPWWWPPPPPO..",
+      ".OPPPPPPPPPPPPO.",
+      ".OPPPPPPPPPPPPO.",
+      ".ODPPPPPPPPPPDO.",
+      "..ODDDDDDDDDDO..",
+      "...OOOOOOOOOO...",
+      "................",
+      "................",
+    ],
+  },
+  moon: {
+    palette: { O: OUTLINE, Y: "#ffd43b", D: "#e0a800" },
+    matrix: [
+      "................",
+      ".....OOOO.......",
+      "...OOYYYO.......",
+      "..OYYYYO........",
+      "..OYYYO.........",
+      ".OYYYYO.........",
+      ".OYYYYO.........",
+      ".OYYYYYO....O...",
+      ".OYYYYYYOOOOYO..",
+      "..OYYYYYYYYYYO..",
+      "..ODYYYYYYYYO...",
+      "...OODDDDDOO....",
+      ".....OOOOO......",
+      "................",
+      "................",
+      "................",
+    ],
+  },
+  ball: {
+    palette: { O: OUTLINE, R: "#ff5c6c", W: "#fff8ee", B: "#4dabf7" },
+    matrix: [
+      "................",
+      ".....OOOOOO.....",
+      "...OORRRWWWOO...",
+      "..ORRRRRWWWWWO..",
+      "..ORRRRRWWWWWO..",
+      ".ORRRRRRWWWWWWO.",
+      ".ORRRRROOWWWWWO.",
+      ".OBBBBBOOBBBBBO.",
+      ".OWWWWWWRRRRRRO.",
+      "..OWWWWWRRRRRO..",
+      "..OWWWWWRRRRRO..",
+      "...OOWWWRRROO...",
+      ".....OOOOOO.....",
+      "................",
+      "................",
+      "................",
+    ],
+  },
 };
 
 export function getCreatureSprite(speciesId: string): SpriteDefinition {
-  return CREATURE_SPRITES[speciesId] ?? CREATURE_SPRITES.pipo;
+  return ANIMAL_SPRITES[speciesId] ?? CREATURE_SPRITES[speciesId] ?? CREATURE_SPRITES.pipo;
 }

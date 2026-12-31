@@ -4,8 +4,8 @@ Aplicación web y móvil responsiva inspirada en el clásico Tamagotchi, constru
 
 ## Características principales
 - **Carcasa interactiva pixel art a color** con 6 temas (`Sakura`, `Cyber`, `Matcha`, `Medianoche`, `Solar`, `Cristal`), iconos táctiles directos y los **3 botones físicos virtuales A / B / C**.
-- **1 Huevo + 16 criaturas evolutivas** en 5 etapas: `Huevo → Bebé (1) → Niño (3) → Adolescente (4) → Adulto (8)`.
-- **Indicadores completos:** Hambre, Felicidad, Higiene (cacas acumulables), Energía/Sueño, Salud (enfermedad/medicina) y XP/Nivel.
+- **48 criaturas evolutivas en 5 linajes** y 5 etapas (`Huevo → Bebé → Niño → Adolescente → Adulto`): Fantasía (16) y Aves, Conejos, Roedores y Cachorros (8 cada uno).
+- **Indicadores completos:** Saciedad, Felicidad, Higiene (cacas acumulables), Energía/Sueño, Salud (enfermedad/medicina) y XP/Nivel.
 - **Ciclo de sueño inteligente + Guardería (Pausa):** duerme automáticamente en tu horario nocturno (por defecto 22:00–07:00) para no morir mientras duermes; el botón de Pausa congela tiempo y alertas sin límite.
 - **3 minijuegos pixel art:** *Adivina la dirección*, *Atrapa estrellas* y *Piedra, Papel o Tijera*.
 - **Bestiario y Memorial persistentes** entre generaciones.

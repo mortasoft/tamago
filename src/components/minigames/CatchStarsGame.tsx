@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { CreatureSprite, IconSprite } from "../PixelSprite";
 
 interface Props {
@@ -101,12 +102,12 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-2.5 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-[10px] text-[#22422a]">
+      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
         <span>ESTRELLAS {score}</span>
         <span>{timeLeft}S</span>
       </div>
 
-      <div className="relative w-full h-44 rounded-xl bg-white/40 border-2 border-[#4b7548]/30 overflow-hidden">
+      <div className="relative w-full h-44 wide:h-[42dvh] rounded-xl bg-white/40 border-2 border-[#4b7548]/30 overflow-hidden">
         {stars.map((s) => (
           <div
             key={s.id}
@@ -131,10 +132,11 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
       <div className="grid grid-cols-3 gap-2 w-full">
         <button
           type="button"
+          aria-label="Mover a la izquierda"
           onClick={() => setLane((l) => Math.max(0, l - 1))}
-          className="rounded-xl bg-[#4dabf7] text-white font-pixel text-xs py-2.5 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-pixel text-xs py-2.5 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition"
         >
-          ←
+          <ArrowLeft className="w-6 h-6" />
         </button>
         <button
           type="button"
@@ -145,10 +147,11 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
         </button>
         <button
           type="button"
+          aria-label="Mover a la derecha"
           onClick={() => setLane((l) => Math.min(2, l + 1))}
-          className="rounded-xl bg-[#ff85b3] text-white font-pixel text-xs py-2.5 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-pixel text-xs py-2.5 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition"
         >
-          →
+          <ArrowRight className="w-6 h-6" />
         </button>
       </div>
     </div>

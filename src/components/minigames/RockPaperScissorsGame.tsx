@@ -67,7 +67,7 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
 
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-[10px] text-[#22422a]">
+      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
         <span>TÚ {playerScore}</span>
         <span>MASCOTA {petScore}</span>
       </div>
@@ -86,7 +86,7 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
         )}
       </div>
 
-      <p className="text-[11px] font-bold text-[#2f4f36]">{message}</p>
+      <p className="text-sm font-bold text-[#2f4f36]">{message}</p>
 
       <div className="grid grid-cols-3 gap-2 w-full">
         {(["piedra", "papel", "tijera"] as Move[]).map((m) => (
@@ -98,7 +98,7 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
             className="rounded-xl bg-white/90 hover:bg-white border-2 border-[#4b7548]/35 py-2.5 flex flex-col items-center gap-0.5 disabled:opacity-50"
           >
             <span className="text-xl leading-none">{LABELS[m]}</span>
-            <span className="text-[9px] font-extrabold uppercase text-[#2a4230]">
+            <span className="text-xs font-extrabold uppercase text-[#2a4230]">
               {m}
             </span>
           </button>
@@ -108,7 +108,7 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
       <button
         type="button"
         onClick={onCancel}
-        className="text-[11px] font-bold text-[#3f5945] underline"
+        className="min-h-11 px-4 text-sm font-bold text-[#2f4f36] underline"
       >
         Salir
       </button>

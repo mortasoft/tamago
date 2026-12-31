@@ -71,12 +71,17 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
 }
 
 describe("simulation engine", () => {
-  it("contains exactly 16 evolvable species", () => {
-    expect(SPECIES_CATALOG).toHaveLength(16);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "baby")).toHaveLength(1);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "child")).toHaveLength(3);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "teen")).toHaveLength(4);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "adult")).toHaveLength(8);
+  it("contains exactly 48 evolvable species across 5 lineages", () => {
+    expect(SPECIES_CATALOG).toHaveLength(48);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "baby")).toHaveLength(5);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "child")).toHaveLength(11);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "teen")).toHaveLength(12);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "adult")).toHaveLength(20);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "aves")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "conejos")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "roedores")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "cachorros")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "clasica")).toHaveLength(16);
   });
 
   it("incubates egg passively in ~90s and accelerates with warm_egg", () => {
@@ -224,12 +229,21 @@ describe("simulation engine", () => {
     expect(pet.happiness).toBeGreaterThan(50);
   });
 
-  it("makes all 16 species reachable via evolution rules", () => {
-    const reachable = new Set<string>(["pipo"]);
+  it("makes all 48 species reachable via evolution rules", () => {
+    const now = new Date("2026-05-02T12:00:00Z");
+    const reachable = new Set<string>();
 
-    // Child (3)
+    // Hatching all 5 thematic eggs + legacy egg
+    for (const eggId of ["egg", "egg_clasica", "egg_aves", "egg_conejos", "egg_roedores", "egg_cachorros"]) {
+      const hatched = applyHatchEgg(makePet({ speciesId: eggId, eggProgress: 100 }), now);
+      expect(hatched.ok).toBe(true);
+      if (hatched.unlockedSpeciesId) reachable.add(hatched.unlockedSpeciesId);
+    }
+
+    // Classic Child (3)
     const childExcellent = makePet({
       stage: "baby",
+      speciesId: "pipo",
       level: 3,
       careMistakes: 0,
       careScoreSum: 95,
@@ -237,6 +251,7 @@ describe("simulation engine", () => {
     });
     const childNormal = makePet({
       stage: "baby",
+      speciesId: "pipo",
       level: 3,
       careMistakes: 2,
       careScoreSum: 65,
@@ -244,6 +259,7 @@ describe("simulation engine", () => {
     });
     const childPoor = makePet({
       stage: "baby",
+      speciesId: "pipo",
       level: 3,
       careMistakes: 5,
       careScoreSum: 40,
@@ -254,36 +270,61 @@ describe("simulation engine", () => {
       if (next) reachable.add(next);
     }
 
-    // Teen (4)
+    // Classic Teen (4)
     const teenCases = [
-      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 90, gamesPlayed: 8, gamesWon: 6 }),
-      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 90, mealsFed: 10, gamesPlayed: 1, snacksFed: 0 }),
-      makePet({ stage: "child", level: 6, careMistakes: 0, careScoreSum: 85, snacksFed: 8, gamesPlayed: 0 }),
-      makePet({ stage: "child", level: 6, careMistakes: 5, careScoreSum: 40 }),
+      makePet({ stage: "child", speciesId: "lumi", level: 6, careMistakes: 0, careScoreSum: 90, gamesPlayed: 8, gamesWon: 6 }),
+      makePet({ stage: "child", speciesId: "lumi", level: 6, careMistakes: 0, careScoreSum: 90, mealsFed: 10, gamesPlayed: 1, snacksFed: 0 }),
+      makePet({ stage: "child", speciesId: "lumi", level: 6, careMistakes: 0, careScoreSum: 85, snacksFed: 8, gamesPlayed: 0 }),
+      makePet({ stage: "child", speciesId: "lumi", level: 6, careMistakes: 5, careScoreSum: 40 }),
     ];
     for (const p of teenCases) {
       const next = computeNextEvolution(p, 15);
       if (next) reachable.add(next);
     }
 
-    // Adult (8)
+    // Classic Adult (8)
     const adultCases = [
-      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, gamesPlayed: 10, gamesWon: 8 }), // drako
-      makePet({ stage: "teen", level: 10, careMistakes: 2, careScoreSum: 65, gamesPlayed: 10, gamesWon: 5 }), // ignis
-      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 5, poopsCleaned: 8 }), // axol
-      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 10, poopsCleaned: 2 }), // nimbo
-      makePet({ stage: "teen", level: 10, careMistakes: 2, careScoreSum: 65, mealsFed: 10, gamesPlayed: 0 }), // buhos
-      makePet({ stage: "teen", level: 10, careMistakes: 0, careScoreSum: 90, snacksFed: 10, gamesPlayed: 0 }), // slime_rey
-      makePet({ stage: "teen", level: 10, careMistakes: 5, careScoreSum: 40, mealsFed: 6, snacksFed: 0, gamesPlayed: 0 }), // sombro
-      makePet({ stage: "teen", level: 10, careMistakes: 5, careScoreSum: 40, snacksFed: 8, gamesPlayed: 0 }), // mapache
+      makePet({ stage: "teen", speciesId: "chispa", level: 10, careMistakes: 0, careScoreSum: 95, gamesPlayed: 10, gamesWon: 8 }), // drako
+      makePet({ stage: "teen", speciesId: "chispa", level: 10, careMistakes: 2, careScoreSum: 65, gamesPlayed: 10, gamesWon: 5 }), // ignis
+      makePet({ stage: "teen", speciesId: "nubea", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 5, poopsCleaned: 8 }), // axol
+      makePet({ stage: "teen", speciesId: "nubea", level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 10, poopsCleaned: 2 }), // nimbo
+      makePet({ stage: "teen", speciesId: "nubea", level: 10, careMistakes: 2, careScoreSum: 65, mealsFed: 10, gamesPlayed: 0 }), // buhos
+      makePet({ stage: "teen", speciesId: "bubu", level: 10, careMistakes: 0, careScoreSum: 90, snacksFed: 10, gamesPlayed: 0 }), // slime_rey
+      makePet({ stage: "teen", speciesId: "umbra", level: 10, careMistakes: 5, careScoreSum: 40, mealsFed: 6, snacksFed: 0, gamesPlayed: 0 }), // sombro
+      makePet({ stage: "teen", speciesId: "umbra", level: 10, careMistakes: 5, careScoreSum: 40, snacksFed: 8, gamesPlayed: 0 }), // mapache
     ];
     for (const p of adultCases) {
       const next = computeNextEvolution(p, 30);
       if (next) reachable.add(next);
     }
 
+    // 4 Animal Lineages: aves, conejos, roedores, cachorros
+    const animalLineages = [
+      { baby: "pollito", child: "pato", teen: "gallina" },
+      { baby: "gazapo", child: "conejo_miel", teen: "conejo_nieve" },
+      { baby: "ratoncito", child: "hamster", teen: "erizo" },
+      { baby: "cachorrito", child: "perrito_shiba", teen: "gatito_calico" },
+    ];
+    for (const { baby, child, teen } of animalLineages) {
+      const profiles: Partial<PetState>[] = [
+        { stage: "baby", speciesId: baby, level: 3, careMistakes: 0, careScoreSum: 95 },
+        { stage: "baby", speciesId: baby, level: 3, careMistakes: 5, careScoreSum: 40 },
+        { stage: "child", speciesId: child, level: 6, gamesPlayed: 10, gamesWon: 6 },
+        { stage: "child", speciesId: child, level: 6, mealsFed: 10 },
+        { stage: "teen", speciesId: teen, level: 10, careMistakes: 0, careScoreSum: 95, gamesPlayed: 10, gamesWon: 8 },
+        { stage: "teen", speciesId: teen, level: 10, careMistakes: 0, careScoreSum: 95, mealsFed: 10 },
+        { stage: "teen", speciesId: teen, level: 10, careMistakes: 2, careScoreSum: 65, snacksFed: 10 },
+        { stage: "teen", speciesId: teen, level: 10, careMistakes: 2, careScoreSum: 65, mealsFed: 10 },
+        { stage: "teen", speciesId: teen, level: 10, careMistakes: 5, careScoreSum: 40, mealsFed: 10 },
+      ];
+      for (const p of profiles) {
+        const next = computeNextEvolution(makePet({ ...p, careScoreTicks: 1 }), 48);
+        if (next) reachable.add(next);
+      }
+    }
+
     for (const species of SPECIES_CATALOG) {
-      expect(reachable.has(species.id)).toBe(true);
+      expect(reachable.has(species.id), `${species.id} unreachable`).toBe(true);
     }
 
     const evoPet = makePet({
@@ -291,7 +332,7 @@ describe("simulation engine", () => {
       speciesId: "pipo",
       pendingEvolutionSpeciesId: "lumi",
     });
-    const confirmed = applyConfirmEvolution(evoPet, new Date("2026-05-02T12:00:00Z"));
+    const confirmed = applyConfirmEvolution(evoPet, now);
     expect(confirmed.ok).toBe(true);
     expect(confirmed.pet.stage).toBe("child");
     expect(confirmed.pet.speciesId).toBe("lumi");

@@ -5,7 +5,7 @@ import { CreatureSprite } from "./PixelSprite";
 
 const ERROR_MESSAGES: Record<string, string> = {
   google_not_configured:
-    "Google OAuth aún no está configurado en el servidor (.env).",
+    "El acceso con Google aún no está disponible. Inténtalo más tarde.",
   oauth_state: "La sesión de inicio con Google expiró. Intenta de nuevo.",
   oauth_token: "No se pudo validar el acceso con Google.",
   oauth_profile: "No se pudo leer tu perfil de Google.",
@@ -45,7 +45,7 @@ export function LoginScreen({
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6">
       <div
-        className="tamago-shell-frame rounded-[clamp(2.4rem,9cqw,4.6rem)] p-[clamp(1.25rem,5cqw,2.5rem)] shell-3d border-4 flex flex-col items-center text-center"
+        className="tamago-shell-frame rounded-[clamp(2.4rem,calc(var(--u)*9),4.6rem)] p-[clamp(1.25rem,calc(var(--u)*5),2.5rem)] shell-3d border-4 flex flex-col items-center text-center"
         style={{
           background:
             "linear-gradient(155deg, #ffb6d2 0%, #ff85b3 45%, #e65c96 100%)",
@@ -53,39 +53,39 @@ export function LoginScreen({
         }}
       >
         <div className="mb-3 flex flex-col items-center">
-          <div className="w-[clamp(2.25rem,8cqw,3.5rem)] h-[clamp(2.25rem,8cqw,3.5rem)] rounded-full border-4 border-[#b83b72]/70 bg-white/40 mb-2 shadow-inner" />
-          <h1 className="font-pixel text-[clamp(1.75rem,7.5cqw,3rem)] tracking-wider text-[#6e173f] drop-shadow-sm">
+          <div className="w-[clamp(2.25rem,calc(var(--u)*8),3.5rem)] h-[clamp(2.25rem,calc(var(--u)*8),3.5rem)] rounded-full border-4 border-[#b83b72]/70 bg-white/40 mb-2 shadow-inner" />
+          <h1 className="font-pixel text-[clamp(1.75rem,calc(var(--u)*7.5),3rem)] tracking-wider text-[#4a0a28]">
             TAMAGO
           </h1>
-          <p className="text-[clamp(0.7rem,2.7cqw,0.95rem)] font-extrabold uppercase tracking-widest text-[#7d1f4b]/85 mt-1">
-            Mascota Virtual Pixel Art
+          <p className="text-[clamp(0.7rem,calc(var(--u)*2.7),0.95rem)] font-extrabold uppercase tracking-widest text-[#4a0a28] mt-1">
+            Mascota virtual pixel art
           </p>
         </div>
 
-        <div className="w-full rounded-[clamp(1.5rem,5cqw,2.25rem)] p-[clamp(0.75rem,3cqw,1.25rem)] bg-[#fff1f6] border-4 border-[#d14f88] shadow-inner mb-5">
-          <div className="lcd-screen rounded-2xl p-[clamp(1.25rem,5cqw,2.25rem)] flex flex-col items-center justify-center overflow-hidden">
+        <div className="w-full rounded-[clamp(1.5rem,calc(var(--u)*5),2.25rem)] p-[clamp(0.75rem,calc(var(--u)*3),1.25rem)] bg-[#fff1f6] border-4 border-[#d14f88] shadow-inner mb-5">
+          <div className="lcd-screen rounded-2xl p-[clamp(1.25rem,calc(var(--u)*5),2.25rem)] flex flex-col items-center justify-center overflow-hidden">
             <div className="lcd-scanlines absolute inset-0 rounded-2xl" />
             <div className="relative z-10 flex flex-col items-center">
               <div className="animate-egg-wobble">
                 <CreatureSprite
                   speciesId="egg"
                   size={116}
-                  className="w-[clamp(116px,32cqw,230px)] h-[clamp(116px,32cqw,230px)]"
+                  className="w-[clamp(116px,calc(var(--u)*32),230px)] h-[clamp(116px,calc(var(--u)*32),230px)]"
                   label="Huevo Tamago"
                 />
               </div>
-              <p className="font-pixel text-[clamp(0.7rem,2.8cqw,1.1rem)] text-[#2a4230] mt-2 tracking-wide">
+              <p className="font-pixel text-[clamp(0.7rem,calc(var(--u)*2.8),1.1rem)] text-[#2a4230] mt-2 tracking-wide">
                 ¡UN HUEVO TE ESPERA!
               </p>
-              <p className="text-[clamp(0.75rem,2.9cqw,1rem)] font-bold text-[#35543c] mt-1 max-w-[340px]">
-                Cuídalo, límpialo, juega minijuegos y descubre las 16 evoluciones.
+              <p className="text-[clamp(0.75rem,calc(var(--u)*2.9),1rem)] font-bold text-[#35543c] mt-1 max-w-[340px]">
+                Cuídalo, límpialo, juega minijuegos y descubre 48 animales y criaturas en 5 líneas evolutivas.
               </p>
             </div>
           </div>
         </div>
 
         {displayError && (
-          <div className="w-full mb-4 rounded-xl bg-white/95 border-2 border-rose-400 px-3 py-2 text-xs font-bold text-rose-700">
+          <div role="alert" className="w-full mb-4 rounded-xl bg-white border-2 border-rose-400 px-3 py-2 text-xs font-bold text-rose-700">
             {displayError}
           </div>
         )}
@@ -128,8 +128,8 @@ export function LoginScreen({
           )}
         </div>
 
-        <p className="mt-5 text-[11px] font-bold text-[#6e173f]/80">
-          Sincronizado en la nube · PWA instalable · Web Push
+        <p className="mt-5 text-xs font-bold text-[#4a0a28]">
+          Se guarda en tu cuenta, se instala en tu móvil y te avisa si te necesita.
         </p>
       </div>
     </main>

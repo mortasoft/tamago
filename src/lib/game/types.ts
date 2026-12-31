@@ -1,5 +1,9 @@
 export type Stage = "egg" | "baby" | "child" | "teen" | "adult";
 
+export type LineageId = "aves" | "conejos" | "roedores" | "cachorros" | "clasica";
+
+export type EggLineageChoice = "random" | LineageId;
+
 export type PetStatus = "alive" | "paused" | "dead";
 
 export type ShellTheme =
@@ -137,6 +141,7 @@ export interface SpeciesDef {
   id: string;
   name: string;
   stage: Stage;
+  lineage: LineageId;
   title: string;
   description: string;
   hint: string;

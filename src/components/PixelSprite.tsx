@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { applyMood, type Mood } from "@/lib/game/mood";
 import { getCreatureSprite, ICON_SPRITES, type PixelMatrix } from "@/lib/game/sprites";
 
 interface PixelGridProps {
@@ -44,6 +45,7 @@ function PixelGrid({
       className={`pixel-render select-none ${className}`}
       role={label ? "img" : undefined}
       aria-label={label}
+      aria-hidden={label ? undefined : true}
     >
       {rects.map((r, i) => (
         <rect key={i} x={r.x} y={r.y} width="1" height="1" fill={r.fill} />
@@ -57,10 +59,12 @@ export function CreatureSprite({
   frame = 0,
   size = 112,
   silhouette = false,
+  mood = "neutral",
   className = "",
   label,
 }: {
   speciesId: string;
+  mood?: Mood;
   frame?: 0 | 1;
   size?: number;
   silhouette?: boolean;
@@ -68,11 +72,14 @@ export function CreatureSprite({
   label?: string;
 }) {
   const def = getCreatureSprite(speciesId);
-  const matrix = def.frames[frame] ?? def.frames[0];
+  const { matrix, palette } = useMemo(
+    () => applyMood(def.frames[frame] ?? def.frames[0], def.palette, mood),
+    [def, frame, mood]
+  );
   return (
     <PixelGrid
       matrix={matrix}
-      palette={def.palette}
+      palette={palette}
       size={size}
       silhouette={silhouette}
       className={className}

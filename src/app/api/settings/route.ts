@@ -6,8 +6,17 @@ import { users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { rowToUserPublic, VALID_SHELL_THEMES } from "@/lib/game/mapper";
 
+function isValidTimezone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("es", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const settingsSchema = z.object({
-  timezone: z.string().min(1).max(64).optional(),
+  timezone: z.string().min(1).max(64).refine(isValidTimezone).optional(),
   sleepStartHour: z.number().int().min(0).max(23).optional(),
   sleepEndHour: z.number().int().min(0).max(23).optional(),
   shellTheme: z
