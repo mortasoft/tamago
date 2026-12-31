@@ -110,11 +110,6 @@ export function TravelModal({
             </button>
           );
         })}
-        <button type="button" aria-pressed={current === "casa"} onClick={() => onTravel("casa")} className="island-choice" data-island="casa">
-          <IslandPortrait id="casa" className="w-full aspect-square -my-3" />
-          <span className="font-display text-sm">Casa</span>
-          <span className="text-xs font-bold px-2 text-center">Decórala a tu gusto</span>
-        </button>
       </div>
 
       {/* Tarjeta de detalle de la isla enfocada */}
@@ -152,6 +147,17 @@ export function TravelModal({
           className="archipelago-go shrink-0"
         >
           {isHere ? "Estás aquí" : `Viajar a ${selected.name}`}
+        </button>
+      </div>
+
+      <div className="archipelago-card archipelago-home mt-2" data-island="casa">
+        <IslandPortrait id="casa" className="w-14 h-14 -my-2 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-lg leading-tight">Tu casa</h3>
+          <p className="text-xs font-bold opacity-85">Decórala a tu gusto</p>
+        </div>
+        <button type="button" disabled={current === "casa"} onClick={() => onTravel("casa")} className="archipelago-go shrink-0">
+          {current === "casa" ? "Estás aquí" : "Entrar"}
         </button>
       </div>
     </GameDialog>

@@ -2151,6 +2151,9 @@ button.item-tile:disabled > :first-child {
   background: #f5f7fc;
   color: #1f2438;
 }
+.archipelago-home {
+  background: #ffe9c7;
+}
 .archipelago-chip {
   display: inline-flex;
   align-items: center;
@@ -2278,6 +2281,13 @@ input {
 /* Móvil bajo en vertical: el cuarto acceso necesita ese sitio y el zoom ya se hace pellizcando. */
 @media (max-height: 640px) and (max-aspect-ratio: 1/1) {
   .zoom-button:not(.world-ball-button, .zoom-reset) {
+    display: none;
+  }
+}
+
+/* En pantallas estrechas los controles de cámara taparían el botón de activar avisos. */
+@media (max-width: 720px) {
+  .hud:has(.push-prompt-card) .zoom-controls {
     display: none;
   }
 }
