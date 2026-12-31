@@ -5,7 +5,7 @@ import { type Bus, Mixer, Player } from "./mixer";
 import type { TrackId } from "./music";
 import { type Out, rand } from "./synth";
 import type { TraitId } from "../game/personality";
-import { croon, speak, type VoiceMood } from "./voices";
+import { croon, songLength, speak, type VoiceMood } from "./voices";
 
 export type { SoundEffect } from "./effects";
 export type { VoiceMood } from "./voices";
@@ -51,6 +51,7 @@ const TICK = 200;
 const AHEAD = 1.2;
 /** Mismo sonido dos veces seguidas en menos de esto: se oye una. */
 const GAP = 0.03;
+const SOFT = new Set<SoundEffect>(["step", "land", "jump", "peck", "shake", "tap"]);
 
 export function readVolumes(): Volumes {
   try {
@@ -75,7 +76,7 @@ class GameAudio {
   private enabled = false;
   private scene: Soundscape | null = null;
   private lastTouch = 0;
-  /** Último sonido propio: el micrófono no debe confundirlo con quien juega. */
+  /** Hasta cuándo suena algo que el micrófono podría tomar por quien juega. Los pasos y golpecitos no cuentan. */
   soundedAt = -9999;
   private readonly last = new Map<string, number>();
 
@@ -161,7 +162,6 @@ class GameAudio {
     const t = ctx.currentTime;
     if (t - (this.last.get(name) ?? -9) < gap) return null;
     this.last.set(name, t);
-    this.soundedAt = performance.now();
     const out = mixer.out("effects");
     if (!pan) return { out, t: t + 0.005 };
     const node = ctx.createStereoPanner();
@@ -175,17 +175,22 @@ class GameAudio {
     const ch = this.channel(effect, GAP, pan);
     if (!ch) return;
     // Un pelín distinto cada vez: así las repeticiones no cansan.
+    if (!SOFT.has(effect)) this.soundedAt = performance.now();
     EFFECTS[effect](ch.out, ch.t, { rate: rate * rand(0.98, 1.02), force, length, island: this.scene?.island ?? "pradera" });
   }
 
   say(speciesId: string, stage: Stage, mood: VoiceMood, pan = 0) {
     const ch = this.channel(`voz:${speciesId}`, 0.45, pan);
-    if (ch) speak(ch.out, ch.t, speciesId, stage, mood);
+    if (!ch) return;
+    this.soundedAt = performance.now() + 400;
+    speak(ch.out, ch.t, speciesId, stage, mood);
   }
 
   sing(speciesId: string, stage: Stage, trait: TraitId, skill: number, pan = 0) {
     const ch = this.channel(`canto:${speciesId}`, 0.45, pan);
-    if (ch) croon(ch.out, ch.t, speciesId, stage, trait, skill);
+    if (!ch) return;
+    this.soundedAt = performance.now() + songLength(trait) * 1000;
+    croon(ch.out, ch.t, speciesId, stage, trait, skill);
   }
 }
 

@@ -1892,3 +1892,10 @@ input {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Móvil bajo en vertical: el cuarto acceso necesita ese sitio y el zoom ya se hace pellizcando. */
+@media (max-height: 640px) and (max-aspect-ratio: 1/1) {
+  .zoom-button:not(.world-ball-button, .zoom-reset) {
+    display: none;
+  }
+}

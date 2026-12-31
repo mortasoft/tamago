@@ -44,7 +44,8 @@ export function useSenses({ onHeard, onFelt, onTilt }: { onHeard: (what: Heard) 
     }
     starting.current = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      // Sin supresión de ruido: el navegador toma una nota sostenida por un zumbido y la borra.
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
       if (!alive.current || document.hidden) {
         stream.getTracks().forEach((t) => t.stop());
         return;
@@ -59,9 +60,14 @@ export function useSenses({ onHeard, onFelt, onTilt }: { onHeard: (what: Heard) 
       let deafUntil = 0;
       const id = window.setInterval(() => {
         const now = performance.now();
-        if (now < deafUntil || quietFor() < OWN_SOUND) return ear.reset();
-        analyser.getFloatTimeDomainData(samples);
-        const heard = ear.push(samples, ctx.sampleRate, now);
+        if (now < deafUntil) return ear.reset();
+        let heard: Heard | null;
+        // Si el juego hace ruido, deja de escuchar y se queda con lo que ya había oído.
+        if (quietFor() < OWN_SOUND) heard = ear.flush();
+        else {
+          analyser.getFloatTimeDomainData(samples);
+          heard = ear.push(samples, ctx.sampleRate, now);
+        }
         if (!heard) return;
         deafUntil = now + REST;
         handlers.current.onHeard(heard);
@@ -95,7 +101,7 @@ export function useSenses({ onHeard, onFelt, onTilt }: { onHeard: (what: Heard) 
     try {
       // Solo iPhone y iPad lo preguntan, y tiene que ser al tocar un botón.
       if (Motion.requestPermission && (await Motion.requestPermission()) !== "granted") {
-        setProblem({ sense: "motion", text: "El sensor está bloqueado. Cierra Tamago, ábrelo de nuevo y permite el movimiento." });
+        setProblem({ sense: "motion", text: "El navegador no da acceso al movimiento. Si lo bloqueaste, cierra Tamago, ábrelo de nuevo y permítelo." });
         return;
       }
       setMotion(true);

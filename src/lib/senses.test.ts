@@ -43,6 +43,13 @@ describe("oído", () => {
     expect(listen((t) => (between(t, 0.5, 1) ? 0.9 * tone(300, t) : 0), 2)).toEqual(["grito"]);
   });
 
+  it("conserva lo oído si la mascota la interrumpe", () => {
+    const ear = new Ear();
+    expect(listen((t) => 0.15 * tone(262, t), 1.4, ear)).toEqual([]);
+    expect(ear.flush()).toBe("canto");
+    expect(ear.flush()).toBeNull();
+  });
+
   it("necesita dos palmadas seguidas", () => {
     const clap = (t: number, at: number) => (between(t, at, at + 0.07) ? noise() * 0.6 * Math.exp(-(t - at) * 45) : 0);
     expect(listen((t) => clap(t, 0.5), 2)).toEqual([]);

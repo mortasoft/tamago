@@ -59,6 +59,11 @@ export class Ear {
     this.clapAt = -9999;
   }
 
+  /** Da por terminado lo que estuviera oyendo. */
+  flush(): Heard | null {
+    return this.start < 0 ? null : this.finish();
+  }
+
   push(samples: Float32Array, rate: number, now: number): Heard | null {
     let sum = 0;
     for (const s of samples) sum += s * s;

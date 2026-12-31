@@ -1383,7 +1383,7 @@ export class World {
   }
 
   private particleMesh(name: string, size: number) {
-    if (name === "heart" || name === "star" || name === "zzz") return this.prop(name, size);
+    if (name === "heart" || name === "star" || name === "zzz" || name === "nota") return this.prop(name, size);
     let shared = this.props.get(name);
     if (!shared) {
       shared = {
