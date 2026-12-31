@@ -1,4 +1,5 @@
 import {
+  customType,
   boolean,
   datetime,
   double,
@@ -24,6 +25,7 @@ export const users = mysqlTable("users", {
   sleepEndHour: tinyint("sleep_end_hour").notNull().default(7),
   shellTheme: varchar("shell_theme", { length: 32 }).notNull().default("sakura"),
   soundEnabled: boolean("sound_enabled").notNull().default(true),
+  coins: int("coins").notNull().default(40),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
@@ -72,6 +74,7 @@ export const pets = mysqlTable(
     careMistakes: int("care_mistakes").notNull().default(0),
     mealsFed: int("meals_fed").notNull().default(0),
     snacksFed: int("snacks_fed").notNull().default(0),
+    snackStreak: tinyint("snack_streak").notNull().default(0),
     gamesPlayed: int("games_played").notNull().default(0),
     gamesWon: int("games_won").notNull().default(0),
     poopsCleaned: int("poops_cleaned").notNull().default(0),
@@ -87,6 +90,26 @@ export const pets = mysqlTable(
     totalPausedSeconds: int("total_paused_seconds").notNull().default(0),
     diedAt: datetime("died_at", { mode: "date" }),
     deathCause: varchar("death_cause", { length: 120 }),
+    stageActiveMinutes: int("stage_active_minutes").notNull().default(0),
+    bond: double("bond").notNull().default(0),
+    bondToday: double("bond_today").notNull().default(0),
+    bondDay: varchar("bond_day", { length: 10 }).notNull().default(""),
+    // Vacío en mascotas anteriores: su carácter sale del id al leerlas.
+    trait: varchar("trait", { length: 20 }).notNull().default(""),
+    favoriteFood: varchar("favorite_food", { length: 40 }).notNull().default(""),
+    dislikedFood: varchar("disliked_food", { length: 40 }).notNull().default(""),
+    favoriteIsland: varchar("favorite_island", { length: 20 }).notNull().default(""),
+    discoveries: varchar("discoveries", { length: 80 }).notNull().default(""),
+    palette: varchar("palette", { length: 20 }).notNull().default("normal"),
+    island: varchar("island", { length: 20 }),
+    hat: varchar("hat", { length: 40 }),
+    // Va antes que eggs_laid: al guardar se comparan los dos (ver persistPetState).
+    nestEgg: boolean("nest_egg").notNull().default(false),
+    eggsLaid: tinyint("eggs_laid").notNull().default(0),
+    lastEggMinutes: int("last_egg_minutes").notNull().default(0),
+    generation: int("generation").notNull().default(1),
+    parentName: varchar("parent_name", { length: 40 }),
+    graduatedAt: datetime("graduated_at", { mode: "date" }),
   },
   (table) => [index("pets_user_status_idx").on(table.userId, table.status)]
 );
@@ -138,7 +161,93 @@ export const pushAlertLogs = mysqlTable(
   ]
 );
 
+const ownerId = () =>
+  varchar("user_id", { length: 36 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+export const inventoryItems = mysqlTable(
+  "inventory_items",
+  {
+    userId: ownerId(),
+    itemId: varchar("item_id", { length: 40 }).notNull(),
+    qty: int("qty").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.itemId] })]
+);
+
+/** Huevos guardados. Los genes vacíos se deciden al empezar a incubar. */
+export const storedEggs = mysqlTable(
+  "stored_eggs",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: ownerId(),
+    speciesId: varchar("species_id", { length: 40 }).notNull(),
+    palette: varchar("palette", { length: 20 }).notNull().default("normal"),
+    trait: varchar("trait", { length: 20 }),
+    favoriteFood: varchar("favorite_food", { length: 40 }),
+    favoriteIsland: varchar("favorite_island", { length: 20 }),
+    origin: varchar("origin", { length: 20 }).notNull(),
+    parentName: varchar("parent_name", { length: 40 }),
+    generation: int("generation").notNull().default(1),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+  },
+  (table) => [index("stored_eggs_user_idx").on(table.userId, table.createdAt)]
+);
+
+export const islandDecor = mysqlTable(
+  "island_decor",
+  {
+    userId: ownerId(),
+    island: varchar("island", { length: 20 }).notNull(),
+    slot: tinyint("slot").notNull(),
+    itemId: varchar("item_id", { length: 40 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.island, table.slot] })]
+);
+
+/** Contadores de por vida ("feed") y del día ("d:2026-12-31:feed"). */
+export const userCounters = mysqlTable(
+  "user_counters",
+  {
+    userId: ownerId(),
+    key: varchar("counter_key", { length: 60 }).notNull(),
+    value: int("value").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })]
+);
+
+/** Premios ya cobrados. La clave única impide cobrar dos veces. */
+export const userClaims = mysqlTable(
+  "user_claims",
+  {
+    userId: ownerId(),
+    key: varchar("claim_key", { length: 60 }).notNull(),
+    claimedAt: datetime("claimed_at", { mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })]
+);
+
+const mediumblob = customType<{ data: Buffer }>({ dataType: () => "mediumblob" });
+
+export const albumEntries = mysqlTable(
+  "album_entries",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: ownerId(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    petName: varchar("pet_name", { length: 40 }).notNull(),
+    speciesId: varchar("species_id", { length: 40 }).notNull(),
+    palette: varchar("palette", { length: 20 }).notNull().default("normal"),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    imageType: varchar("image_type", { length: 20 }),
+    image: mediumblob("image"),
+  },
+  (table) => [index("album_user_idx").on(table.userId, table.createdAt)]
+);
+
 export type UserRow = typeof users.$inferSelect;
+export type StoredEggRow = typeof storedEggs.$inferSelect;
 export type PetRow = typeof pets.$inferSelect;
 export type BestiaryUnlockRow = typeof bestiaryUnlocks.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;

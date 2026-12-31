@@ -1,8 +1,13 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/game/mood";
-import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
-import type { Stage } from "@/lib/game/types";
+import { ICON_SPRITES } from "@/lib/game/sprites";
+import { getEvent, getSeason, getWeather } from "@/lib/game/calendar";
+import type { PaletteId } from "@/lib/game/personality";
+import { getSpecies } from "@/lib/game/species";
+import type { DecorDTO, ResidentDTO, Stage } from "@/lib/game/types";
+import { buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
+import { WeatherFx } from "./weather";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
 import { buildAngelKit, buildFlowers, buildTombstone, DeathFx } from "./death-fx";
@@ -28,9 +33,18 @@ export interface WorldState {
   dying?: boolean;
   /** Hora local, para la luz del día. */
   hour: number;
+  /** Día local "AAAA-MM-DD": decide el tiempo, la estación y las fiestas. */
+  day?: string;
+  palette?: PaletteId;
+  hat?: string | null;
+  /** Linaje del huevo que espera en el nido, si lo hay. */
+  nestEgg?: string | null;
+  decor?: DecorDTO[];
+  /** Graduadas que viven en esta isla. */
+  residents?: Array<Pick<ResidentDTO, "id" | "speciesId" | "palette">>;
 }
 
-export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm";
+export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}`;
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
@@ -47,12 +61,28 @@ export interface WorldHandlers {
   onEvolve?: (phase: EvolvePhase) => void;
   onDeath?: (phase: DeathPhase) => void;
   onZoom?: (zoom: number) => void;
+  onNest?: () => void;
+  onResident?: (id: string) => void;
+  onGraduated?: () => void;
+  /** true mientras corre una animación de cuidado que no debe solaparse. */
+  onBusy?: (busy: boolean) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 const isEgg = (s: WorldState) => s.stage === "egg" || (s.speciesId !== null && isEggSpecies(s.speciesId));
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 4;
 const GRAVE_AT = new THREE.Vector3(-1.4, 0, 0.45);
+const NEST_AT = new THREE.Vector3(1.02, 0, -0.95);
+const MAX_RESIDENTS = 3;
+/** Dónde caben los muebles en cada isla: izquierda, fondo y derecha. */
+const DECOR_SPOTS: Record<IslandId, Array<[number, number, number]>> = {
+  pradera: [[-2.1, 1.0, 0.5], [-0.25, -1.75, 0], [2.3, -0.35, -0.7]],
+  playa: [[-2.05, 1.15, 0.6], [-0.35, -1.6, 0], [2.25, -0.15, -0.7]],
+  bosque: [[-0.95, 2.05, 0.3], [0.1, -1.55, 0], [2.0, 1.2, -0.6]],
+  nieve: [[-2.0, 1.15, 0.5], [0.1, -1.6, 0], [0.85, 2.15, -0.3]],
+  luna: [[-1.5, 1.7, 0.5], [0.3, -1.75, 0], [2.15, 0.2, -0.8]],
+  guarderia: [],
+};
 const POOP_SPOTS: Array<[number, number]> = [[1.35, 1.15], [-1.4, 1.25], [0.15, 1.95], [1.9, 0.1], [-1.95, 0.35]];
 
 const Z_ICON = {
@@ -137,6 +167,15 @@ export class World {
   private bed: THREE.Group | null = null;
   private state: WorldState | null = null;
   private busy = false;
+  private fx: WeatherFx | null = null;
+  private party: LiveModel | null = null;
+  private climate = "";
+  private season = "";
+  private readonly decor = new Map<number, { itemId: string; live: LiveModel }>();
+  private readonly residents = new Map<string, Creature>();
+  private nest: EggModel | null = null;
+  private photo = false;
+  private graduating = false;
 
   private night = 0;
   /** 0 = luz encendida, 1 = recién apagada. */
@@ -153,6 +192,7 @@ export class World {
   private readonly lamp = new THREE.PointLight("#ffb765", 0, 7, 1.6);
   private readonly lampShade = new THREE.MeshStandardMaterial({ color: "#ffe3b0", emissive: "#ffb04a", emissiveIntensity: 0, roughness: 0.6 });
   private golden = 0;
+  private gloom = 0;
   private zzz = 1;
   private frame = 0;
   private last = 0;
@@ -232,6 +272,10 @@ export class World {
     this.state = next;
     const travelled = this.islandId !== next.island;
     if (travelled) this.travel(next.island, prev !== null);
+    this.syncClimate(next);
+    this.syncDecor(travelled ? [] : (next.decor ?? []));
+    if (travelled) this.syncDecor(next.decor ?? []);
+    this.syncResidents(next.residents ?? []);
     if (next.dying) {
       if (!this.death && !this.evo) this.die(next);
       return;
@@ -246,6 +290,8 @@ export class World {
       else if (sameLife && prev?.speciesId && next.speciesId) this.evolve(next);
       else this.spawn(next, prev !== null);
     }
+    if (!this.graduating) this.pet?.setHat(next.hat ?? null);
+    this.syncNest(next.nestEgg ?? null);
     this.applyMood();
     this.syncPoops(isEgg(next) || !next.speciesId ? 0 : next.poops);
     this.syncGrave(next.grave);
@@ -274,7 +320,7 @@ export class World {
     this.egg = null;
     if (!s.speciesId) return;
     if (isEgg(s)) {
-      this.egg = new EggModel(s.speciesId, this.calm);
+      this.egg = new EggModel(s.speciesId, this.calm, s.palette);
       this.stage.add(this.egg.root);
       if (animate) this.pop(this.egg.root, 1);
       return;
@@ -288,21 +334,27 @@ export class World {
     }
   }
 
-  private makePet(speciesId: string, stage: Stage) {
+  private makePet(speciesId: string, stage: Stage, palette = this.state?.palette ?? "normal") {
     const pet = new Creature(speciesId, stage, this.calm, {
       onLand: (force) => {
         if (force > 0.5) this.dust(pet.position, 5);
       },
-    });
+    }, palette);
     pet.gravity = this.island?.gravity ?? 11;
     this.stage.add(pet.root);
     return pet;
   }
 
+  private setBusy(next: boolean) {
+    if (this.busy === next) return;
+    this.busy = next;
+    this.handlers.onBusy?.(next);
+  }
+
   private hatch(s: WorldState) {
     const egg = this.egg;
     if (!egg) return this.spawn(s, true);
-    this.busy = true;
+    this.setBusy(true);
     egg.shaking = 2.2;
     this.later(this.calm ? 50 : 900, () => {
       this.shakeAmount = 0.12;
@@ -315,7 +367,7 @@ export class World {
       this.applyMood();
       this.later(500, () => this.pet?.cheer(3));
       this.tween(1.5, (t) => egg.fly(t), () => disposeTree(egg.root));
-      this.busy = false;
+      this.setBusy(false);
     });
   }
 
@@ -328,7 +380,7 @@ export class World {
       this.later(1800, () => this.handlers.onEvolve?.("end"));
       return;
     }
-    this.busy = true;
+    this.setBusy(true);
     const at = old.position.clone().setY(0);
     const next = this.makePet(s.speciesId!, s.stage);
     next.position.copy(at);
@@ -384,7 +436,7 @@ export class World {
       this.evo = null;
       this.evoDark = 0;
       this.focus.goal = 0;
-      this.busy = false;
+      this.setBusy(false);
       // Si entretanto cambió de vida o de especie, manda el estado actual.
       const current = this.state;
       if (this.pet === old && current?.speciesId === s.speciesId && current?.stage === s.stage) {
@@ -404,7 +456,7 @@ export class World {
     if (!this.pet) this.spawn({ ...s, asleep: false }, false);
     const pet = this.pet;
     if (!pet) return;
-    this.busy = true;
+    this.setBusy(true);
     this.syncPoops(0);
     this.syncBed(false);
     pet.asleep = false;
@@ -517,13 +569,15 @@ export class World {
     this.death = null;
     this.evoDark = 0;
     this.focus.goal = 0;
-    this.busy = false;
+    this.setBusy(false);
     this.syncGrave(false);
   }
 
   private travel(id: IslandId, animate: boolean) {
     const old = this.islandHolder;
-    const next = buildIsland(id);
+    const day = this.state?.day;
+    const next = buildIsland(id, day ? getSeason(day) : undefined);
+    this.season = day ? getSeason(day) : "";
     const holder = new THREE.Group();
     holder.add(next.group);
     this.scene.add(holder);
@@ -547,6 +601,86 @@ export class World {
       holder.position.set(16 * (1 - e), -1.5 * (1 - e), 0);
       holder.rotation.set(0, (1 - e) * -1.2, (1 - e) * -0.15);
     }, () => disposeTree(old));
+  }
+
+  /** Tiempo, estación y fiesta del día. */
+  private syncClimate(s: WorldState) {
+    const day = s.day ?? "";
+    const key = `${day}:${s.island}`;
+    if (key === this.climate) return;
+    this.climate = key;
+    if (this.fx) disposeTree(this.fx.root);
+    if (this.party) disposeTree(this.party.root);
+    this.fx = null;
+    this.party = null;
+    if (!day) return;
+    const season = getSeason(day);
+    if (season !== this.season) this.travel(s.island, false);
+    this.fx = new WeatherFx(getWeather(day, s.island), season, s.island, this.calm);
+    this.stage.add(this.fx.root);
+    const event = getEvent(day);
+    if (event && s.island !== "guarderia") {
+      this.party = buildParty(event.id);
+      this.stage.add(this.party.root);
+    }
+  }
+
+  private syncDecor(list: DecorDTO[]) {
+    const spots = DECOR_SPOTS[this.islandId!];
+    const wanted = new Map(list.map((d) => [d.slot, d.itemId]));
+    for (const [slot, item] of this.decor)
+      if (wanted.get(slot) !== item.itemId) {
+        disposeTree(item.live.root);
+        this.decor.delete(slot);
+      }
+    for (const [slot, itemId] of wanted) {
+      const spot = spots[slot];
+      if (this.decor.has(slot) || !spot) continue;
+      const live = buildDecor(itemId);
+      if (!live) continue;
+      live.root.position.set(spot[0], 0, spot[1]);
+      live.root.rotation.y = spot[2];
+      this.stage.add(live.root);
+      this.pop(live.root, 0.85);
+      if (this.calm) live.root.scale.setScalar(0.85);
+      this.decor.set(slot, { itemId, live });
+    }
+  }
+
+  private syncResidents(list: NonNullable<WorldState["residents"]>) {
+    const wanted = list.slice(0, MAX_RESIDENTS);
+    for (const [id, pet] of this.residents)
+      if (!wanted.some((r) => r.id === id)) {
+        pet.dispose();
+        this.residents.delete(id);
+      }
+    wanted.forEach((r, i) => {
+      if (this.residents.has(r.id)) return;
+      const pet = this.makePet(r.speciesId, getSpecies(r.speciesId).stage, r.palette);
+      pet.setHat("birrete");
+      pet.home.set([-1.75, 1.75, 0][i], 0, [-0.35, 0.55, -1.25][i]);
+      pet.roam = 0.55;
+      pet.position.copy(pet.home);
+      pet.resize(0.72);
+      this.residents.set(r.id, pet);
+    });
+  }
+
+  private syncNest(speciesId: string | null) {
+    if (Boolean(speciesId) === Boolean(this.nest)) return;
+    if (!speciesId) {
+      const nest = this.nest!;
+      this.nest = null;
+      this.tween(0.4, (t) => nest.root.scale.setScalar(Math.max(0.001, 0.55 * (1 - t))), () => disposeTree(nest.root));
+      return;
+    }
+    this.nest = new EggModel(speciesId, this.calm);
+    this.nest.progress = 40;
+    this.nest.root.position.copy(NEST_AT);
+    this.nest.root.scale.setScalar(0.55);
+    this.stage.add(this.nest.root);
+    this.pop(this.nest.root, 0.55);
+    this.sparkle(NEST_AT.clone().setY(0.8), 10, ["heart", "star"]);
   }
 
   private syncPoops(count: number) {
@@ -619,6 +753,7 @@ export class World {
   // ── Acciones ────────────────────────────────────────────
 
   act(action: WorldAction) {
+    if (action === "graduate") return this.graduate();
     if (action === "warm") {
       if (!this.egg) return;
       this.egg.shaking = 0.7;
@@ -628,14 +763,25 @@ export class World {
     const pet = this.pet;
     if (!pet || this.busy) return;
     if (action === "feed_meal" || action === "feed_snack") return this.serve(action === "feed_meal" ? "meal" : "snack");
+    if (action.startsWith("item:")) return this.serve(action);
+    if (action === "pose_wave") return pet.gesture("wave", 3);
+    if (action === "pose_cheer") return pet.gesture("cheer");
+    if (action === "pose_look") return pet.gesture("look", 3);
     const at = pet.position.clone().setY(pet.height * 0.6);
-    if (action === "happy") {
+    if (action === "refuse") {
+      this.setBusy(true);
+      pet.refuse(0.9);
+      this.later(this.calm ? 250 : 900, () => this.setBusy(false));
+    } else if (action === "happy") {
       pet.cheer(3);
       this.sparkle(at, 8, ["heart", "star"]);
     } else if (action === "clean") {
+      this.setBusy(true);
       pet.shake(1.7);
       for (let i = 0; i < 26; i += 1) this.emit("bubble", at, { delay: i * 0.05, up: 0.9, spread: 1.2, gravity: 0.5, size: 0.06 + Math.random() * 0.13, life: 1.5 });
+      this.later(this.calm ? 350 : 1700, () => this.setBusy(false));
     } else if (action === "heal") {
+      this.setBusy(true);
       const potion = this.prop("medicine", 0.5);
       pet.healing = pet.top > pet.height;
       this.stage.add(potion);
@@ -649,12 +795,21 @@ export class World {
         pet.healing = false;
         pet.cheer(2);
         this.sparkle(pet.position.clone().setY(pet.height * 0.6), 12, ["star", "heart"]);
+        this.setBusy(false);
       });
     }
   }
 
-  private serve(kind: "meal" | "snack") {
+  private serve(kind: string) {
     const pet = this.pet!;
+    this.setBusy(true);
+    let released = false;
+    const finish = () => {
+      food.removeFromParent();
+      if (released) return;
+      released = true;
+      this.setBusy(false);
+    };
     const food = this.prop(kind, 0.5);
     const side = pet.position.x > 0 ? -1 : 1;
     const x = THREE.MathUtils.clamp(pet.position.x + side * 0.95, -1.3, 1.3);
@@ -668,12 +823,13 @@ export class World {
       this.tween(0.3, (t) => food.scale.set(0.5 * (1 + 0.3 * Math.sin(t * Math.PI)), 0.5 * (1 - 0.35 * Math.sin(t * Math.PI)), 0.5));
     });
     this.later(drop * 1000 + 80, () => {
-      if (this.pet !== pet) return food.removeFromParent();
+      if (this.pet !== pet) return finish();
       const reach = 0.72;
       const dx = pet.position.x - x;
       const dz = pet.position.z - z;
       const d = Math.hypot(dx, dz) || 1;
       pet.walkTo(x + (dx / d) * reach, z + (dz / d) * reach - 0.05, () => {
+        if (this.pet !== pet) return finish();
         pet.eat(1.9);
         let bites = 0;
         this.tween(1.8, (t) => {
@@ -684,20 +840,93 @@ export class World {
           }
           food.scale.setScalar(0.5 * (1 - bites * 0.3));
         }, () => {
-          food.removeFromParent();
+          finish();
           pet.cheer(1);
           this.sparkle(pet.position.clone().setY(pet.height), 4, ["heart"]);
         });
       });
     });
-    // Si algo interrumpe el paseo, el plato no se queda para siempre.
-    this.later(9000, () => food.removeFromParent());
+    // Si algo interrumpe el paseo, el plato no se queda para siempre ni bloquea el dock.
+    this.later(9000, finish);
+  }
+
+  // ── Graduación ──────────────────────────────────────────
+
+  /** Birrete, confeti y un paseo en globo hacia el Santuario. */
+  graduate() {
+    const pet = this.pet;
+    if (!pet || this.graduating) {
+      this.handlers.onGraduated?.();
+      return;
+    }
+    this.graduating = true;
+    this.setBusy(true);
+    pet.asleep = false;
+    pet.setHat("birrete");
+    const at = pet.position.clone().setY(0);
+    const height = pet.height;
+    const balloons = buildDecor("globos")!.root;
+    balloons.children[0].visible = false;
+    balloons.scale.setScalar(0.001);
+    this.stage.add(balloons);
+    this.focus.at.set(at.x, height * 0.6, at.z);
+    this.focus.goal = 0.8;
+    pet.gesture("cheer");
+    this.confetti(at.clone().setY(height), 46);
+    this.later(1700, () => pet.gesture("wave", 8));
+    const total = this.calm ? 2.6 : 7.2;
+    this.tween(total, (k) => {
+      const t = k * total;
+      const lift = this.calm ? 0 : clamp01((t - 3.2) / 4) ** 2 * 6.5;
+      pet.lift = lift;
+      balloons.scale.setScalar(0.9 * easeOut((t - 1.9) / 0.8) + 0.001);
+      balloons.position.set(pet.position.x, height * 0.72 + lift, pet.position.z - 0.12);
+      balloons.rotation.z = Math.sin(t * 1.6) * 0.08;
+      this.focus.at.y = height * 0.6 + lift * 0.55;
+    }, () => {
+      disposeTree(balloons);
+      this.focus.goal = 0;
+      this.graduating = false;
+      this.setBusy(false);
+      this.handlers.onGraduated?.();
+    });
+  }
+
+  private confetti(at: THREE.Vector3, count: number) {
+    if (this.calm) return;
+    for (let i = 0; i < count; i += 1)
+      this.emit(`confeti${i % 4}`, at, { up: 4.2, spread: 2.4, gravity: 4.2, size: 0.07, life: 2.2, delay: (i % 6) * 0.07, spin: 9 });
+  }
+
+  // ── Foto ────────────────────────────────────────────────
+
+  /** Encuadra a la mascota de cerca. */
+  setPhoto(on: boolean) {
+    this.photo = on;
+    this.focus.goal = on ? 0.55 : 0;
+  }
+
+  /** Imagen de lo que se ve, reducida para el álbum. */
+  capture(max = 900): string {
+    this.renderer.render(this.scene, this.camera);
+    const { width, height } = this.canvas;
+    const k = Math.min(1, max / Math.max(width, height));
+    const out = document.createElement("canvas");
+    out.width = Math.round(width * k);
+    out.height = Math.round(height * k);
+    out.getContext("2d")!.drawImage(this.canvas, 0, 0, out.width, out.height);
+    return out.toDataURL("image/jpeg", 0.85);
   }
 
   // ── Piezas ──────────────────────────────────────────────
 
   private prop(name: string, size: number) {
     let shared = this.props.get(name);
+    if (!shared && name.startsWith("item:")) {
+      const mesh = buildSmall(name.slice(5));
+      shared = { geometry: mesh.geometry, material: mesh.material as THREE.Material };
+      this.props.set(name, shared);
+    }
     if (!shared) {
       const def = name === "zzz" ? Z_ICON : ICON_SPRITES[name];
       const small = name === "heart" || name === "star" || name === "zzz";
@@ -716,10 +945,12 @@ export class World {
     let shared = this.props.get(name);
     if (!shared) {
       shared = {
-        geometry: new THREE.SphereGeometry(1, 14, 10),
+        geometry: name.startsWith("confeti") ? new THREE.BoxGeometry(1.2, 0.2, 0.8) : new THREE.SphereGeometry(1, 14, 10),
         material:
           name === "bubble"
             ? new THREE.MeshPhysicalMaterial({ color: "#d9f6ff", transparent: true, opacity: 0.55, roughness: 0.05, clearcoat: 1 })
+            : name.startsWith("confeti")
+            ? new THREE.MeshStandardMaterial({ color: ["#ff5c8a", "#ffd23f", "#4cc9f0", "#7ed36a"][Number(name.slice(7))], roughness: 0.6 })
             : new THREE.MeshStandardMaterial({ color: name === "dust" ? "#ffffff" : "#d99252", roughness: 1, transparent: true, opacity: name === "dust" ? 0.7 : 1 }),
       };
       this.props.set(name, shared);
@@ -956,6 +1187,18 @@ export class World {
       this.handlers.onPet?.();
       return;
     }
+    if (this.nest && hits(NEST_AT.clone().setY(0.45), 0.5)) {
+      this.nest.shaking = 0.6;
+      this.handlers.onNest?.();
+      return;
+    }
+    for (const [id, friend] of this.residents)
+      if (hits(friend.position.clone().setY(friend.position.y + friend.height * 0.36), friend.height * 0.42)) {
+        friend.gesture("wave", 2.4);
+        this.sparkle(friend.position.clone().setY(friend.height * 0.75), 3, ["heart"]);
+        this.handlers.onResident?.(id);
+        return;
+      }
     // Tocar el suelo: va a mirar qué hay.
     const point = new THREE.Vector3();
     if (this.pet && !this.pet.asleep && !this.busy && !this.state?.paused && ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) {
@@ -1082,8 +1325,21 @@ export class World {
       } else if (!this.busy && this.pet.glow > 0 && this.pet.glow < 0.4) this.pet.glow = 0;
     }
     this.egg?.update(dt, time);
+    this.nest?.update(dt, time);
+    const away = Boolean(this.evo || this.death);
+    for (const friend of this.residents.values()) {
+      friend.root.visible = !away;
+      friend.asleep = Boolean(state?.asleep);
+      friend.viewYaw = this.yaw;
+      friend.gravity = this.island?.gravity ?? 11;
+      friend.update(dt, time);
+    }
+    if (this.photo && this.pet) this.focus.at.lerp(TMP.copy(this.pet.position).setY(this.pet.height * 0.55), Math.min(1, dt * 5));
     if (!visible) return;
     this.light(dt);
+    this.fx?.update(time, this.night);
+    this.party?.update(time, this.night);
+    for (const d of this.decor.values()) d.live.update(time, this.night * (1 - this.dark));
     this.islandHolder?.userData.update(time, dt, this.night, Math.max(this.dark, this.evoDark));
     this.frameCamera(dt);
     for (const c of this.clouds) {
@@ -1120,11 +1376,15 @@ export class World {
     mixed("top", "top");
     mixed("mid", "mid");
     mixed("low", "low");
+    const gloom = this.fx?.gloom ?? 0;
+    this.gloom += (gloom - this.gloom) * k;
+    const grey = B.set("#a9b6ca").lerp(A.set("#39415f"), this.night);
+    for (const name of ["top", "mid", "low"]) (this.sky.uniforms[name].value as THREE.Color).lerp(grey, this.gloom * 0.5 * k);
     const space = this.islandId === "luna" ? 1 : 0;
     this.sky.uniforms.stars.value = Math.max(this.night, space);
-    this.sky.uniforms.disc.value += ((space ? 0 : 1) - this.sky.uniforms.disc.value) * k;
+    this.sky.uniforms.disc.value += ((space ? 0 : 1 - this.gloom) - this.sky.uniforms.disc.value) * k;
     this.sun.color.set("#fff1d6").lerp(A.set("#ffc592"), this.golden).lerp(A.set("#c3cbff"), this.night);
-    this.sun.intensity = (3.3 - this.golden * 0.2 - this.night * 1.05) * lit;
+    this.sun.intensity = (3.3 - this.golden * 0.2 - this.night * 1.05) * lit * (1 - this.gloom * 0.35);
     this.sky.uniforms.dim.value = (1 - lit) * (0.88 + this.evoDark * 0.06);
     const glow = this.night * (1 - Math.max(this.dark, this.evoDark));
     this.lamp.intensity = glow * 9;
@@ -1193,6 +1453,7 @@ export class World {
     this.pet?.dispose();
     this.evo?.next.dispose();
     this.death?.ghost.dispose();
+    this.residents.forEach((r) => r.dispose());
     disposeTree(this.scene);
     this.props.forEach((p) => {
       p.geometry.dispose();

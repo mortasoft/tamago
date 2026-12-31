@@ -30,6 +30,12 @@ interface WorldViewProps {
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
   onDeath?: (phase: DeathPhase) => void;
+  onBusy?: (busy: boolean) => void;
+  onNest?: () => void;
+  onResident?: (id: string) => void;
+  onGraduated?: () => void;
+  /** Acceso directo al mundo para la cámara de fotos. */
+  worldRef?: RefObject<World | null>;
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
@@ -45,15 +51,20 @@ export function WorldView({
   onDark,
   onEvolve,
   onDeath,
+  onBusy,
+  onNest,
+  onResident,
+  onGraduated,
+  worldRef: outerRef,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, onDeath, paused });
+  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, onDark, onEvolve, onDeath, paused };
+    latest.current = { state, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, paused };
   });
 
   useEffect(() => {
@@ -68,6 +79,10 @@ export function WorldView({
           onDark: (dark) => latest.current.onDark?.(dark),
           onEvolve: (phase) => latest.current.onEvolve?.(phase),
           onDeath: (phase) => latest.current.onDeath?.(phase),
+          onBusy: (busy) => latest.current.onBusy?.(busy),
+          onNest: () => latest.current.onNest?.(),
+          onResident: (id) => latest.current.onResident?.(id),
+          onGraduated: () => latest.current.onGraduated?.(),
           onZoom: (next) => setZoom(next),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
@@ -79,6 +94,7 @@ export function WorldView({
           },
         });
         worldRef.current = world;
+        if (outerRef) outerRef.current = world;
         world.setState(latest.current.state);
         if (latest.current.paused) world.setRunning(false);
         setStatus("ready");
@@ -88,8 +104,9 @@ export function WorldView({
       alive = false;
       worldRef.current?.dispose();
       worldRef.current = null;
+      if (outerRef) outerRef.current = null;
     };
-  }, [bubbleRef]);
+  }, [bubbleRef, outerRef]);
 
   useEffect(() => {
     worldRef.current?.setState(state);
@@ -145,6 +162,11 @@ export function WorldView({
   }, [status, state.asleep]);
 
   useEffect(() => {
+    if (pulse?.action === "graduate" && !worldRef.current) {
+      // Sin 3D la despedida es solo el mensaje.
+      const id = window.setTimeout(() => latest.current.onGraduated?.(), 1200);
+      return () => window.clearTimeout(id);
+    }
     if (pulse) worldRef.current?.act(pulse.action);
   }, [pulse]);
 
@@ -154,7 +176,7 @@ export function WorldView({
     <div className="world" role="img" aria-label={label}>
       {status === "flat" ? (
         <div className="absolute inset-0 grid place-items-center">
-          {state.speciesId && <CreatureSprite speciesId={state.speciesId} size={180} />}
+          {state.speciesId && <CreatureSprite speciesId={state.speciesId} palette={state.palette} hat={state.hat} size={180} />}
         </div>
       ) : (
         <canvas ref={canvasRef} className={`world-canvas ${status === "ready" ? "opacity-100" : "opacity-0"}`} />

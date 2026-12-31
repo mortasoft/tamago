@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Season } from "@/lib/game/calendar";
 import type { IslandId } from "./island-list";
+import { ball, box, cone, cyl, Kit, pill, type V3 } from "./kit";
 
 export type { IslandId } from "./island-list";
 
@@ -19,16 +20,6 @@ export interface Island {
 }
 
 const R = 3;
-type V3 = [number, number, number];
-
-interface Placement {
-  p?: V3;
-  r?: V3;
-  s?: V3 | number;
-  /** Color de la parte alta: da el degradado de aerógrafo. */
-  top?: string;
-}
-
 function seeded(seed: number) {
   let s = seed;
   return () => {
@@ -36,57 +27,6 @@ function seeded(seed: number) {
     return s / 2147483647;
   };
 }
-
-/** Junta piezas de colores en una sola malla para dibujar cada isla con pocas llamadas. */
-class Kit {
-  private parts: THREE.BufferGeometry[] = [];
-
-  add(source: THREE.BufferGeometry, color: string, { p = [0, 0, 0], r = [0, 0, 0], s = 1, top }: Placement = {}) {
-    const g = source.index ? source.toNonIndexed() : source.clone();
-    source.dispose();
-    g.deleteAttribute("uv");
-    g.computeBoundingBox();
-    const { min, max } = g.boundingBox!;
-    const position = g.getAttribute("position");
-    const a = new THREE.Color(color);
-    const b = new THREE.Color(top ?? color);
-    const colors = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i += 1) {
-      const t = (position.getY(i) - min.y) / Math.max(1e-5, max.y - min.y);
-      colors[i * 3] = a.r + (b.r - a.r) * t;
-      colors[i * 3 + 1] = a.g + (b.g - a.g) * t;
-      colors[i * 3 + 2] = a.b + (b.b - a.b) * t;
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    const scale = typeof s === "number" ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s);
-    g.applyMatrix4(
-      new THREE.Matrix4().compose(
-        new THREE.Vector3(...p),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)),
-        scale
-      )
-    );
-    this.parts.push(g);
-    return this;
-  }
-
-  build(options: THREE.MeshStandardMaterialParameters = {}) {
-    const mesh = new THREE.Mesh(
-      mergeGeometries(this.parts),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, ...options })
-    );
-    this.parts.forEach((g) => g.dispose());
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
-  }
-}
-
-const ball = (r = 1, w = 22, h = 16) => new THREE.SphereGeometry(r, w, h);
-const cyl = (a: number, b: number, h: number, seg = 18) => new THREE.CylinderGeometry(a, b, h, seg);
-const cone = (r: number, h: number, seg = 20) => new THREE.ConeGeometry(r, h, seg);
-const box = (x: number, y: number, z: number, r = 0.06) => new RoundedBoxGeometry(x, y, z, 3, r);
-const pill = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 6, 14);
 
 /** Hoja de palmera: una lámina que se arquea y se estrecha. */
 function frond() {
@@ -577,12 +517,36 @@ const SKIES: Record<IslandId, Island["sky"]> = {
   },
 };
 
-export function buildIsland(id: IslandId): Island {
+/** Viste los verdes de la isla con la estación. */
+function paintSeason(group: THREE.Group, season: Season) {
+  if (season === "verano") return;
+  const c = new THREE.Color();
+  const hsl = { h: 0, s: 0, l: 0 };
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const color = o.geometry.getAttribute("color");
+    const pos = o.geometry.getAttribute("position");
+    if (!color) return;
+    for (let i = 0; i < color.count; i += 1) {
+      c.fromBufferAttribute(color, i).getHSL(hsl, THREE.SRGBColorSpace);
+      if (hsl.h < 0.19 || hsl.h > 0.47 || hsl.s < 0.18) continue;
+      const patch = Math.sin(pos.getX(i) * 4.1) * Math.cos(pos.getZ(i) * 3.7);
+      if (season === "otono") c.setHSL(0.085 + patch * 0.035, Math.min(0.85, hsl.s + 0.2), hsl.l * 0.98 + 0.02, THREE.SRGBColorSpace);
+      else if (season === "invierno") c.setHSL(0.56, 0.35, Math.min(0.97, 0.5 + hsl.l * 0.72), THREE.SRGBColorSpace);
+      else if (pos.getY(i) > 0.75) c.setHSL(0.93 + patch * 0.02, 0.8, Math.min(0.88, hsl.l + 0.28), THREE.SRGBColorSpace);
+      else c.setHSL(hsl.h, Math.min(1, hsl.s + 0.08), Math.min(0.85, hsl.l + 0.05), THREE.SRGBColorSpace);
+      color.setXYZ(i, c.r, c.g, c.b);
+    }
+  });
+}
+
+export function buildIsland(id: IslandId, season: Season = "verano"): Island {
   const group = new THREE.Group();
   const kit = new Kit();
   const rnd = seeded(id.length * 977 + id.charCodeAt(0));
   const update = BUILDERS[id](group, kit, rnd);
   group.add(kit.build());
+  if (id === "pradera" || id === "bosque") paintSeason(group, season);
   update(0.4, 0, 0, 0);
   return { group, sky: SKIES[id], gravity: id === "luna" ? 3.4 : 11, update };
 }

@@ -49,6 +49,12 @@ services:
       - /app/.next
     networks:
       - tamago-dev
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
 
   push-worker:
     build:
@@ -58,7 +64,8 @@ services:
     container_name: tamago-push-worker-dev
     restart: unless-stopped
     depends_on:
-      mariadb:
+      # La app aplica las migraciones al arrancar: el worker espera a que termine.
+      app:
         condition: service_healthy
     command: ["pnpm", "worker:dev"]
     environment:

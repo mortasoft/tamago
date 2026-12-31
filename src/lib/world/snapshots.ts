@@ -3,11 +3,13 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { getSpecies } from "@/lib/game/species";
 import { ICON_SPRITES } from "@/lib/game/sprites";
 import { buildFigure } from "./figure";
-import { buildCreature, figureMaterial } from "./creature";
+import type { PaletteId } from "@/lib/game/personality";
+import { buildItem } from "./items";
+import { buildCreature, figureMaterial, putHat } from "./creature";
 import { buildEgg, isEggSpecies } from "./egg";
 import { buildIsland, type IslandId } from "./islands";
 
-export type SnapshotKey = `creature:${string}:${number}` | `icon:${string}` | `island:${IslandId}`;
+export type SnapshotKey = `creature:${string}:${number}:${string}:${string}` | `item:${string}` | `icon:${string}` | `island:${IslandId}`;
 
 const cache = new Map<string, Promise<string>>();
 let queue: Promise<unknown> = Promise.resolve();
@@ -39,7 +41,7 @@ function shoot(key: SnapshotKey): string {
   }
   studio ??= createStudio();
   const { renderer, scene, camera } = studio;
-  const [kind, id, yaw] = key.split(":");
+  const [kind, id, yaw, palette, hat] = key.split(":");
   const holder = new THREE.Group();
   let size = 176;
   if (kind === "island") {
@@ -51,13 +53,14 @@ function shoot(key: SnapshotKey): string {
     camera.position.set(0, 7.5 * back, 17 * back);
     camera.lookAt(0, 0.1, 0);
   } else if (kind === "creature" && isEggSpecies(id)) {
-    const egg = buildEgg(id);
+    const egg = buildEgg(id, palette as PaletteId);
     egg.rotation.set(0.12, Number(yaw) || 0, -0.12);
     holder.add(egg);
     camera.position.set(0, 0.5, 4.7);
     camera.lookAt(0, 0, 0);
   } else if (kind === "creature") {
-    const { anatomy } = buildCreature(id, getSpecies(id).stage);
+    const { anatomy } = buildCreature(id, getSpecies(id).stage, palette as PaletteId);
+    if (hat) putHat(anatomy, hat);
     const { root } = anatomy.joints;
     root.rotation.y = Number(yaw) || 0;
     holder.add(root);
@@ -67,6 +70,16 @@ function shoot(key: SnapshotKey): string {
     const center = box.getCenter(new THREE.Vector3());
     camera.position.set(center.x, center.y + reach * 0.3, reach * 2.75);
     camera.lookAt(center.x, center.y, 0);
+  } else if (kind === "item") {
+    const item = buildItem(id);
+    item.rotation.y = -0.5;
+    holder.add(item);
+    const box = new THREE.Box3().setFromObject(item);
+    const center = box.getCenter(new THREE.Vector3());
+    const extent = box.getSize(new THREE.Vector3());
+    const reach = Math.max(extent.y, extent.x, extent.z * 0.8) * 1.12;
+    camera.position.set(center.x, center.y + reach * 0.75, center.z + reach * 2.45);
+    camera.lookAt(center);
   } else {
     const def = ICON_SPRITES[id];
     const figure = buildFigure(def.matrix, def.palette, { detail: 3 });

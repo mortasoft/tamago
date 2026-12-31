@@ -101,9 +101,9 @@ const scarf = (color: string): Extra => (s, f) => {
 const comb = (color: string, size = 1): Extra => (s, f) => {
   for (let i = 0; i < 4; i += 1) {
     const z = 0.24 - i * 0.16;
-    s.blob("head", color, [0, top(f) + (0.03 + [0.03, 0.09, 0.07, 0][i]) * size, f.head.p[2] + z * size], [0.06 * size, [0.12, 0.17, 0.15, 0.11][i] * size, 0.1 * size]);
+    s.blob("hat", color, [0, top(f) + (0.03 + [0.03, 0.09, 0.07, 0][i]) * size, f.head.p[2] + z * size], [0.06 * size, [0.12, 0.17, 0.15, 0.11][i] * size, 0.1 * size]);
   }
-  both((side) => s.blob("head", color, [side * 0.055 * size, f.head.p[1] - f.head.r[1] * 0.62, f.head.p[2] + f.head.r[2] * 0.86], [0.055 * size, 0.12 * size, 0.045 * size], { taper: 0.4 }));
+  both((side) => s.blob("hat", color, [side * 0.055 * size, f.head.p[1] - f.head.r[1] * 0.62, f.head.p[2] + f.head.r[2] * 0.86], [0.055 * size, 0.12 * size, 0.045 * size], { taper: 0.4 }));
 };
 
 const spikesOnBack = (color: string): Extra => (s, f) => {

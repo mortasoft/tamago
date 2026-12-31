@@ -1,10 +1,14 @@
+import type { IslandId } from "@/lib/world/island-list";
+import type { EventId } from "./calendar";
+import type { DiscoveryId, PaletteId, TraitId } from "./personality";
+
 export type Stage = "egg" | "baby" | "child" | "teen" | "adult";
 
 export type LineageId = "aves" | "conejos" | "roedores" | "cachorros" | "clasica";
 
 export type EggLineageChoice = "random" | LineageId;
 
-export type PetStatus = "alive" | "paused" | "dead";
+export type PetStatus = "alive" | "paused" | "dead" | "graduated";
 
 export type ShellTheme =
   | "sakura"
@@ -19,9 +23,12 @@ export type AlertType =
   | "poop"
   | "sick"
   | "egg_ready"
-  | "evolution_ready";
+  | "evolution_ready"
+  | "nest_egg"
+  | "graduation_ready";
 
-export type MiniGameType = "direction" | "catch" | "rps";
+export type IslandGameType = "fruta" | "pesca" | "setas" | "trineo" | "luna";
+export type MiniGameType = "direction" | "catch" | "rps" | IslandGameType;
 
 export type PetActionType =
   | "warm_egg"
@@ -32,7 +39,13 @@ export type PetActionType =
   | "heal"
   | "toggle_lights"
   | "toggle_pause"
-  | "evolve";
+  | "evolve"
+  | "pet"
+  | "travel"
+  | "use_item"
+  | "equip"
+  | "collect_egg"
+  | "graduate";
 
 export interface UserSettings {
   timezone: string;
@@ -74,6 +87,7 @@ export interface PetState {
   careMistakes: number;
   mealsFed: number;
   snacksFed: number;
+  snackStreak: number;
   gamesPlayed: number;
   gamesWon: number;
   poopsCleaned: number;
@@ -89,6 +103,30 @@ export interface PetState {
   totalPausedSeconds: number;
   diedAt: Date | null;
   deathCause: string | null;
+  /** Minutos vividos en la etapa actual, sin contar la Guardería. */
+  stageActiveMinutes: number;
+  /** Cariño acumulado, de 0 a 100. */
+  bond: number;
+  bondToday: number;
+  bondDay: string;
+  trait: TraitId;
+  favoriteFood: string;
+  dislikedFood: string;
+  favoriteIsland: IslandId;
+  /** Gustos que el jugador ya ha descubierto. */
+  discoveries: DiscoveryId[];
+  palette: PaletteId;
+  /** Isla donde vive ahora; null si nunca ha viajado. */
+  island: IslandId | null;
+  hat: string | null;
+  eggsLaid: number;
+  /** Minuto de la etapa en que puso el último huevo. */
+  lastEggMinutes: number;
+  /** Hay un huevo en el nido esperando a que lo recojan. */
+  nestEgg: boolean;
+  generation: number;
+  parentName: string | null;
+  graduatedAt: Date | null;
 }
 
 export interface PetDTO {
@@ -117,6 +155,7 @@ export interface PetDTO {
   careMistakes: number;
   mealsFed: number;
   snacksFed: number;
+  snackStreak: number;
   gamesPlayed: number;
   gamesWon: number;
   poopsCleaned: number;
@@ -132,9 +171,94 @@ export interface PetDTO {
   totalPausedSeconds: number;
   diedAt: string | null;
   deathCause: string | null;
+  stageActiveMinutes: number;
+  bond: number;
+  /** Los gustos sin descubrir llegan como null. */
+  trait: TraitId | null;
+  favoriteFood: string | null;
+  dislikedFood: string | null;
+  favoriteIsland: IslandId | null;
+  palette: PaletteId;
+  island: IslandId | null;
+  hat: string | null;
+  eggsLaid: number;
+  nestEgg: boolean;
+  generation: number;
+  parentName: string | null;
+  graduation: Requirement[];
+  nextEgg: Requirement[];
   ageDays: number;
   careAverage: number;
   activeAlerts: AlertType[];
+}
+
+/** Condición con su avance, para que el jugador sepa qué falta. */
+export interface Requirement {
+  id: string;
+  label: string;
+  value: number;
+  goal: number;
+  done: boolean;
+}
+
+export interface MissionDTO {
+  id: string;
+  label: string;
+  goal: number;
+  progress: number;
+  coins: number;
+  claimed: boolean;
+}
+
+export interface StoredEggDTO {
+  id: string;
+  speciesId: string;
+  palette: PaletteId;
+  origin: "herencia" | "tienda";
+  parentName: string | null;
+  generation: number;
+}
+
+export interface ResidentDTO {
+  id: string;
+  name: string;
+  speciesId: string;
+  palette: PaletteId;
+  island: IslandId;
+  level: number;
+  generation: number;
+  bornAt: string;
+  graduatedAt: string;
+}
+
+export interface DecorDTO {
+  island: IslandId;
+  slot: number;
+  itemId: string;
+}
+
+/** Todo lo que pertenece al jugador y no a una mascota concreta. */
+export interface ProgressDTO {
+  coins: number;
+  day: string;
+  event: { id: EventId; name: string; gift: string; claimed: boolean } | null;
+  missions: MissionDTO[];
+  bonus: { coins: number; ready: boolean; claimed: boolean };
+  achievements: MissionDTO[];
+  inventory: Record<string, number>;
+  eggs: StoredEggDTO[];
+  decor: DecorDTO[];
+  residents: ResidentDTO[];
+}
+
+export interface AlbumEntryDTO {
+  id: string;
+  kind: "nacer" | "evolucionar" | "huevo" | "graduar" | "foto";
+  petName: string;
+  speciesId: string;
+  palette: PaletteId;
+  createdAt: string;
+  hasImage: boolean;
 }
 
 export interface SpeciesDef {

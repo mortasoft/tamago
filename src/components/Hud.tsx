@@ -1,10 +1,12 @@
 "use client";
 
-import { BookOpen, CircleHelp, Flower2, House, Map, Settings, type LucideIcon } from "lucide-react";
+import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, type LucideIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { getNeeds, LOW_STAT } from "@/lib/game/mood";
 import { getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, STAGE_LABELS } from "@/lib/game/species";
-import type { EggLineageChoice, MemorialEntryDTO, PetDTO } from "@/lib/game/types";
+import { PALETTES } from "@/lib/game/personality";
+import type { EggLineageChoice, PetDTO, StoredEggDTO } from "@/lib/game/types";
+import { Coins } from "./game-ui";
 import { CreatureSprite, IconSprite } from "./PixelSprite";
 
 // ── Ficha: quién es y cómo está ───────────────────────────
@@ -17,14 +19,22 @@ const VITALS = [
   { key: "energy", label: "Energía", icon: "moon", color: "#8a5cf0" },
 ] as const;
 
-export function PetCard({ pet }: { pet: PetDTO }) {
+export function PetCard({ pet, coins, onOpen }: { pet: PetDTO; coins: number; onOpen: () => void }) {
   const isEgg = pet.stage === "egg";
   const xp = Math.min(100, Math.round((pet.xp / Math.max(1, pet.xpForNextLevel)) * 100));
   return (
     <header className="hud-card">
       <div className="flex items-baseline justify-between gap-3">
         <h1 title={pet.name} className="font-display text-xl leading-tight truncate">
-          {pet.name}
+          {isEgg ? (
+            pet.name
+          ) : (
+            <button type="button" onClick={onOpen} className="name-button">
+              <span className="truncate">{pet.name}</span>
+              <ChevronRight className="w-5 h-5 shrink-0" strokeWidth={2.8} aria-hidden />
+              <span className="sr-only">Ver su ficha</span>
+            </button>
+          )}
         </h1>
         <p className="shrink-0 text-xs font-bold tabular-nums">
           {STAGE_LABELS[pet.stage]} · {pet.ageDays === 1 ? "1 día" : `${pet.ageDays} días`}
@@ -44,6 +54,14 @@ export function PetCard({ pet }: { pet: PetDTO }) {
             >
               <span style={{ width: `${xp}%`, background: "#f5b400" }} />
             </div>
+            <span className="shrink-0 inline-flex items-center gap-1 text-xs font-extrabold tabular-nums">
+              <Heart className="w-4 h-4 fill-[#ec4481] text-[#ec4481]" aria-hidden />
+              <span className="sr-only">Vínculo</span>
+              {Math.floor(pet.bond)}
+            </span>
+            <span className="shrink-0 text-xs font-extrabold">
+              <Coins amount={coins} />
+            </span>
           </div>
           <div className="grid grid-cols-5 gap-1.5 mt-2.5 short:mt-1.5">
             {VITALS.map((v) => {
@@ -77,18 +95,27 @@ export function PetCard({ pet }: { pet: PetDTO }) {
 
 // ── Accesos ───────────────────────────────────────────────
 
-export type RailId = "travel" | "bestiary" | "memorial" | "pause" | "settings" | "help";
+export type RailId = "travel" | "missions" | "bag" | "photo" | "pause" | "more";
 
 const RAIL: Array<{ id: RailId; label: string; icon: LucideIcon; side: "left" | "right" }> = [
   { id: "travel", label: "Viajar", icon: Map, side: "left" },
-  { id: "bestiary", label: "Bestiario", icon: BookOpen, side: "left" },
-  { id: "memorial", label: "Memorial", icon: Flower2, side: "left" },
+  { id: "missions", label: "Misiones", icon: ListChecks, side: "left" },
+  { id: "bag", label: "Mochila", icon: Backpack, side: "left" },
+  { id: "photo", label: "Foto", icon: Camera, side: "right" },
   { id: "pause", label: "Guardería", icon: House, side: "right" },
-  { id: "settings", label: "Ajustes", icon: Settings, side: "right" },
-  { id: "help", label: "Ayuda", icon: CircleHelp, side: "right" },
+  { id: "more", label: "Más", icon: Ellipsis, side: "right" },
 ];
 
-export function Rail({ hidden, onOpen }: { hidden: RailId[]; onOpen: (id: RailId) => void }) {
+export function Rail({
+  hidden,
+  badges,
+  onOpen,
+}: {
+  hidden: RailId[];
+  /** Cosas por recoger en cada acceso. */
+  badges: Partial<Record<RailId, number>>;
+  onOpen: (id: RailId) => void;
+}) {
   return (
     <nav aria-label="Menú" className="rail">
       {(["left", "right"] as const).map((side) => (
@@ -97,6 +124,12 @@ export function Rail({ hidden, onOpen }: { hidden: RailId[]; onOpen: (id: RailId
             <button key={id} type="button" onClick={() => onOpen(id)} className="rail-button">
               <Icon className="w-5 h-5" strokeWidth={2.4} aria-hidden />
               <span>{label}</span>
+              {badges[id] ? (
+                <b className="rail-badge">
+                  <span aria-hidden>{badges[id]}</span>
+                  <i className="sr-only">{badges[id]} por recoger</i>
+                </b>
+              ) : null}
             </button>
           ))}
         </div>
@@ -174,7 +207,7 @@ export function CareDock({ pet, isBusy, onAct }: { pet: PetDTO; isBusy: boolean;
           <button
             key={it.id}
             type="button"
-            disabled={it.off}
+            disabled={it.off || isBusy}
             aria-busy={isBusy || undefined}
             onClick={() => onAct(it.id)}
             data-care={it.id}
@@ -222,17 +255,26 @@ const EGGS: Array<{ id: EggLineageChoice; label: string; sprite: string }> = [
 ];
 
 export function NewEggSheet({
-  farewell,
+  title,
+  text,
+  eggs,
+  eggId,
+  onEgg,
   lineage,
   error,
   onLineage,
   onCreate,
 }: {
-  farewell: Pick<MemorialEntryDTO, "name" | "deathCause"> | null;
+  title: string;
+  text?: string;
+  /** Huevos guardados en la mochila. */
+  eggs: StoredEggDTO[];
+  eggId: string | null;
+  onEgg: (id: string | null) => void;
   lineage: EggLineageChoice;
   error: { text: string } | null;
   onLineage: (l: EggLineageChoice) => void;
-  onCreate: (name: string, lineage: EggLineageChoice) => Promise<boolean>;
+  onCreate: (name: string) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -242,7 +284,7 @@ export function NewEggSheet({
     if (!name.trim() || creating) return;
     setCreating(true);
     try {
-      if (await onCreate(name.trim(), lineage)) setName("");
+      if (await onCreate(name.trim())) setName("");
     } finally {
       setCreating(false);
     }
@@ -252,22 +294,36 @@ export function NewEggSheet({
     <form onSubmit={submit} className="sheet">
       <div>
         <h1 className="font-display text-xl leading-tight">
-          {farewell ? `${farewell.name} nos dejó` : "Elige tu huevo"}
+          {title}
         </h1>
-        {farewell && (
-          <p className="text-sm font-bold">{farewell.deathCause}. Puedes cuidar un huevo nuevo.</p>
-        )}
+        {text && <p className="text-sm font-bold">{text}</p>}
       </div>
+      {eggs.length > 0 && (
+        <fieldset className="stored-eggs">
+          <legend className="text-sm font-extrabold">De tu mochila</legend>
+          {eggs.map((egg) => (
+            <label key={egg.id} className="egg-choice">
+              <input type="radio" name="lineage" value={egg.id} checked={eggId === egg.id} onChange={() => onEgg(egg.id)} className="sr-only" />
+              <CreatureSprite speciesId={egg.speciesId} palette={egg.palette} size={44} className="h-10 w-10 short:h-8 short:w-8" />
+              <span className="max-w-full truncate">{egg.parentName ? `De ${egg.parentName}` : "Brillante"}</span>
+              {egg.palette !== "normal" && <span className="max-w-full truncate">{PALETTES[egg.palette].name}</span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <fieldset className="grid grid-cols-6 gap-1">
-        <legend className="sr-only">Tipo de huevo</legend>
+        <legend className={eggs.length ? "text-sm font-extrabold" : "sr-only"}>{eggs.length ? "Huevos nuevos" : "Tipo de huevo"}</legend>
         {EGGS.map((egg) => (
           <label key={egg.id} className="egg-choice" title={egg.label}>
             <input
               type="radio"
               name="lineage"
               value={egg.id}
-              checked={lineage === egg.id}
-              onChange={() => onLineage(egg.id)}
+              checked={!eggId && lineage === egg.id}
+              onChange={() => {
+                onEgg(null);
+                onLineage(egg.id);
+              }}
               className="sr-only"
             />
             <CreatureSprite speciesId={egg.sprite} size={44} className="h-10 w-10 short:h-8 short:w-8" />

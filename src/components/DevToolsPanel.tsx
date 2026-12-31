@@ -18,7 +18,10 @@ export type DevSimMode =
   | "make_sick"
   | "force_evo"
   | "kill"
-  | "set_species";
+  | "set_species"
+  | "add_coins"
+  | "nest_egg"
+  | "ready_graduate";
 
 const ALL_SELECTABLE = [
   ...Object.values(EGG_SPECIES_BY_ID),
@@ -101,6 +104,16 @@ export function DevToolsPanel({
           >
             Probar muerte
           </button>
+          {([["add_coins", "+200 monedas"], ["nest_egg", "Poner huevo"], ["ready_graduate", "Lista graduar"]] as const).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onSimulate(mode)}
+              className="rounded-lg bg-slate-700 hover:bg-slate-600 px-2 min-h-11"
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         <div className="pt-2 border-t border-slate-700 space-y-2 text-xs">

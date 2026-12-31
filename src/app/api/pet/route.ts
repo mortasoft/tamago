@@ -6,6 +6,7 @@ import { bestiaryUnlocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { petStateToDTO } from "@/lib/game/mapper";
 import { SPECIES_CATALOG } from "@/lib/game/species";
+import { GameError, getProgress, incubateStoredEgg } from "@/lib/progress-service";
 import {
   createNewEgg,
   getLatestMemorial,
@@ -21,6 +22,8 @@ const createPetSchema = z.object({
   eggLineage: z
     .enum(["random", "aves", "conejos", "roedores", "cachorros", "clasica"])
     .optional(),
+  /** Huevo guardado en la mochila. */
+  eggId: z.string().uuid().optional(),
 });
 
 export async function GET() {
@@ -73,13 +76,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const pet = await createNewEgg(
-    user.id,
-    parsed.data.name,
-    parsed.data.eggLineage ?? "random"
-  );
+  let pet;
+  try {
+    pet = parsed.data.eggId
+      ? await incubateStoredEgg(user, parsed.data.eggId, parsed.data.name)
+      : await createNewEgg(user.id, parsed.data.name, parsed.data.eggLineage ?? "random");
+  } catch (error) {
+    if (!(error instanceof GameError)) throw error;
+    return NextResponse.json({ error: error.message }, { status: 409 });
+  }
   return NextResponse.json(
-    { pet: petStateToDTO(pet), message: `¡Un nuevo huevo llamado ${pet.name} está listo!` },
+    { pet: petStateToDTO(pet), progress: await getProgress(user), message: `¡Un nuevo huevo llamado ${pet.name} está listo!` },
     { status: 201 }
   );
 }

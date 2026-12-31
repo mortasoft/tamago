@@ -1,18 +1,23 @@
 import crypto from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   bestiaryUnlocks,
   pets,
+  type StoredEggRow,
   type UserRow,
 } from "@/db/schema";
 import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
+import { isTrait, makePersonality } from "@/lib/game/personality";
 import { simulatePet } from "@/lib/game/simulation";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import type { EggLineageChoice, MemorialEntryDTO, PetState } from "@/lib/game/types";
+import { isIsland } from "@/lib/world/island-list";
 
-export async function persistPetState(pet: PetState): Promise<void> {
-  const db = getDb();
+export async function persistPetState(
+  pet: PetState,
+  db: Pick<ReturnType<typeof getDb>, "update"> = getDb()
+): Promise<void> {
   await db
     .update(pets)
     .set({
@@ -37,6 +42,7 @@ export async function persistPetState(pet: PetState): Promise<void> {
       careMistakes: pet.careMistakes,
       mealsFed: pet.mealsFed,
       snacksFed: pet.snacksFed,
+      snackStreak: pet.snackStreak,
       gamesPlayed: pet.gamesPlayed,
       gamesWon: pet.gamesWon,
       poopsCleaned: pet.poopsCleaned,
@@ -51,8 +57,26 @@ export async function persistPetState(pet: PetState): Promise<void> {
       totalPausedSeconds: pet.totalPausedSeconds,
       diedAt: pet.diedAt,
       deathCause: pet.deathCause,
+      stageActiveMinutes: pet.stageActiveMinutes,
+      bond: pet.bond,
+      bondToday: pet.bondToday,
+      bondDay: pet.bondDay,
+      trait: pet.trait,
+      favoriteFood: pet.favoriteFood,
+      dislikedFood: pet.dislikedFood,
+      favoriteIsland: pet.favoriteIsland,
+      discoveries: pet.discoveries.join(","),
+      palette: pet.palette,
+      island: pet.island,
+      hat: pet.hat,
+      eggsLaid: pet.eggsLaid,
+      lastEggMinutes: pet.lastEggMinutes,
+      // Un guardado atrasado no puede devolver al nido un huevo ya recogido.
+      nestEgg: sql`IF(${pets.eggsLaid} < ${pet.eggsLaid}, 1, ${pet.nestEgg ? pets.nestEgg : 0})`,
+      graduatedAt: pet.graduatedAt,
     })
-    .where(eq(pets.id, pet.id));
+    // Una revisión en segundo plano no puede deshacer una graduación.
+    .where(and(eq(pets.id, pet.id), ne(pets.status, "graduated")));
 }
 
 export async function getSimulatedActivePet(
@@ -84,13 +108,19 @@ export async function getSimulatedActivePet(
 export async function createNewEgg(
   userId: string,
   name: string,
-  eggLineage: EggLineageChoice = "random"
+  egg: EggLineageChoice | StoredEggRow = "random",
+  db: Pick<ReturnType<typeof getDb>, "insert" | "select"> = getDb()
 ): Promise<PetState> {
-  const db = getDb();
   const now = new Date();
   const id = crypto.randomUUID();
   const trimmedName = name.trim().slice(0, 40) || "Tamago";
-  const speciesId = getEggSpeciesIdForLineage(eggLineage);
+  const stored = typeof egg === "string" ? null : egg;
+  const speciesId = typeof egg === "string" ? getEggSpeciesIdForLineage(egg) : egg.speciesId;
+  const character = makePersonality(id, {
+    trait: isTrait(stored?.trait) ? stored.trait : undefined,
+    favoriteFood: stored?.favoriteFood ?? undefined,
+    favoriteIsland: isIsland(stored?.favoriteIsland) ? stored.favoriteIsland : undefined,
+  });
 
   await db.insert(pets).values({
     id,
@@ -114,6 +144,7 @@ export async function createNewEgg(
     careMistakes: 0,
     mealsFed: 0,
     snacksFed: 0,
+    snackStreak: 0,
     gamesPlayed: 0,
     gamesWon: 0,
     poopsCleaned: 0,
@@ -125,6 +156,10 @@ export async function createNewEgg(
     lastSimulatedAt: now,
     lastPoopAt: now,
     totalPausedSeconds: 0,
+    ...character,
+    palette: stored?.palette ?? "normal",
+    generation: stored?.generation ?? 1,
+    parentName: stored?.parentName ?? null,
   });
 
   const [created] = await db
@@ -189,6 +224,14 @@ export async function getLatestMemorial(
 
   const row = rows[0];
   if (!row || !row.diedAt) return null;
+  // Si la última mascota se graduó, no hay despedida pendiente.
+  const [graduate] = await db
+    .select({ at: pets.graduatedAt })
+    .from(pets)
+    .where(and(eq(pets.userId, userId), eq(pets.status, "graduated")))
+    .orderBy(desc(pets.graduatedAt))
+    .limit(1);
+  if (graduate?.at && graduate.at > row.diedAt) return null;
 
   const species = getSpecies(row.speciesId);
   const activeMs = Math.max(

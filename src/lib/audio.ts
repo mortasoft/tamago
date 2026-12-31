@@ -35,6 +35,9 @@ export type SoundEffect =
   | "collapse"
   | "soul"
   | "bell"
+  | "coin"
+  | "shutter"
+  | "graduate"
   | "alert";
 
 function playTone(
@@ -159,6 +162,18 @@ export function playSound(effect: SoundEffect, enabled: boolean): void {
       case "bell":
         playTone(ctx, 60, 0.5, 0.35, "sine", 0.3);
         [196, 392, 523.3, 784].forEach((f, i) => playTone(ctx, f, 0.62, 2.4 - i * 0.4, "sine", 0.09 / (i + 1)));
+        break;
+      case "coin":
+        playTone(ctx, 988, 0, 0.07, "square", 0.05);
+        playTone(ctx, 1319, 0.07, 0.24, "square", 0.05);
+        break;
+      case "shutter":
+        playTone(ctx, 1900, 0, 0.025, "square", 0.05);
+        playTone(ctx, 1100, 0.07, 0.035, "square", 0.05);
+        break;
+      case "graduate":
+        [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => playTone(ctx, f, i * 0.19, 0.24, "triangle", 0.09));
+        [523, 659, 784, 1046].forEach((f) => playTone(ctx, f, 1.4, 1.4, "triangle", 0.05));
         break;
       case "alert":
         playTone(ctx, 920, 0, 0.08, "square", 0.05);

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { getCreatureSprite } from "@/lib/game/sprites";
+import type { PaletteId } from "@/lib/game/personality";
+import { tint } from "./palette";
 import { figureMaterial } from "./creature";
 
 /** Media altura del huevo. */
@@ -17,7 +19,7 @@ export const eggRadius = (y: number) => EGG_WIDTH * Math.sqrt(Math.max(0, 1 - y 
 type Paint = (dir: THREE.Vector3, out: THREE.Color) => void;
 
 /** Cáscara moteada con los colores de su linaje. */
-function eggPaint(speciesId: string): Paint {
+function eggPaint(speciesId: string, rare: PaletteId = "normal"): Paint {
   const { palette } = getCreatureSprite(speciesId);
   const base = new THREE.Color(palette.W);
   const shade = new THREE.Color(palette.S);
@@ -34,6 +36,7 @@ function eggPaint(speciesId: string): Paint {
       const w = THREE.MathUtils.smoothstep(d.size - dir.distanceTo(d.v), -0.015, 0.02);
       if (w > 0) out.lerp(d.color, w);
     }
+    tint(out, rare);
   };
 }
 
@@ -72,8 +75,8 @@ function shellGeometry(paint: Paint, from: number, to: number) {
 }
 
 /** Huevo entero, centrado en el origen, para los retratos. */
-export function buildEgg(speciesId: string) {
-  return new THREE.Mesh(shellGeometry(eggPaint(speciesId), 0, Math.PI), figureMaterial());
+export function buildEgg(speciesId: string, palette: PaletteId = "normal") {
+  return new THREE.Mesh(shellGeometry(eggPaint(speciesId, palette), 0, Math.PI), figureMaterial());
 }
 
 /** Huevo en dos mitades con borde de cáscara rota; tiembla más cuanto más calor tiene. */
@@ -86,10 +89,10 @@ export class EggModel {
   private readonly lower: THREE.Mesh;
   private readonly glow: THREE.Mesh;
 
-  constructor(speciesId: string, private readonly calm: boolean) {
+  constructor(speciesId: string, private readonly calm: boolean, palette: PaletteId = "normal") {
     const material = figureMaterial();
     material.side = THREE.DoubleSide;
-    const paint = eggPaint(speciesId);
+    const paint = eggPaint(speciesId, palette);
     const half = (top: boolean) => {
       const mesh = new THREE.Mesh(shellGeometry(paint, top ? 0 : CUT, top ? CUT : Math.PI), material);
       mesh.castShadow = true;
@@ -112,7 +115,7 @@ export class EggModel {
     const straw = new THREE.MeshStandardMaterial({ color: "#d9a35c", roughness: 0.95 });
     const nest = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.5, 4, 8), straw, 90);
     const m = new THREE.Matrix4();
-    const tint = new THREE.Color();
+    const straws = new THREE.Color();
     for (let i = 0; i < 90; i += 1) {
       const a = i * 2.4;
       const layer = (i % 3) * 0.075;
@@ -121,7 +124,7 @@ export class EggModel {
       m.copy(tangent.multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2 + Math.sin(i * 7) * 0.2)));
       m.setPosition(Math.cos(a) * r, 0.05 + layer, Math.sin(a) * r);
       nest.setMatrixAt(i, m);
-      nest.setColorAt(i, tint.set(["#e0ac62", "#c98d46", "#f0c67e"][i % 3]));
+      nest.setColorAt(i, straws.set(["#e0ac62", "#c98d46", "#f0c67e"][i % 3]));
     }
     nest.castShadow = nest.receiveShadow = true;
     this.root.add(nest, this.shell);

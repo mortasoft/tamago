@@ -6,6 +6,7 @@ import { bestiaryUnlocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { petStateToDTO, rowToUserPublic } from "@/lib/game/mapper";
 import { SPECIES_CATALOG } from "@/lib/game/species";
+import { getProgress } from "@/lib/progress-service";
 import { getLatestMemorial, getSimulatedActivePet } from "@/lib/pet-service";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export default async function HomePage({
     <TamagoApp
       initialUser={rowToUserPublic(user)}
       initialPet={pet ? petStateToDTO(pet, now) : null}
+      initialProgress={await getProgress(user, now)}
       initialLatestMemorial={latestMemorial}
       initialBestiarySummary={{
         unlockedCount: unlocks.length,

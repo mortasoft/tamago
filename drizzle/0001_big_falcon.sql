@@ -1,0 +1,1 @@
+ALTER TABLE `pets` ADD `snack_streak` tinyint DEFAULT 0 NOT NULL;

@@ -7,17 +7,21 @@ import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
-import { HOME_ISLAND, isIsland, type IslandId } from "@/lib/world/island-list";
+import { dayKey } from "@/lib/game/calendar";
+import { HOME_ISLAND, ISLANDS, type IslandId } from "@/lib/world/island-list";
 import type { DeathPhase } from "@/lib/world/death-timing";
-import type { EvolvePhase, WorldAction, WorldState } from "@/lib/world/world";
+import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import type {
   EggLineageChoice,
   MemorialEntryDTO,
   MiniGameType,
   PetActionType,
   PetDTO,
+  ProgressDTO,
   UserPublic,
 } from "@/lib/game/types";
+import { AlbumModal } from "./AlbumModal";
+import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
 import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
 import { HelpModal } from "./HelpModal";
@@ -34,6 +38,12 @@ import {
 } from "./Hud";
 import { MemorialModal } from "./MemorialModal";
 import { MiniGameModal } from "./minigames/MiniGameModal";
+import type { Send } from "./game-ui";
+import { MissionsModal } from "./MissionsModal";
+import { MoreModal } from "./MoreModal";
+import { PetModal } from "./PetModal";
+import { PhotoMode } from "./PhotoMode";
+import { SanctuaryModal } from "./SanctuaryModal";
 import { SettingsModal } from "./SettingsModal";
 import { TravelModal } from "./TravelModal";
 import { WorldView, type ActionPulse } from "./WorldView";
@@ -41,14 +51,35 @@ import { WorldView, type ActionPulse } from "./WorldView";
 interface TamagoAppProps {
   initialUser: UserPublic;
   initialPet: PetDTO | null;
+  initialProgress: ProgressDTO;
   initialLatestMemorial: MemorialEntryDTO | null;
   initialBestiarySummary: { unlockedCount: number; totalCount: number };
   isDev: boolean;
 }
 
-type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings" | "help" | "travel";
+type ActiveModal =
+  | "none"
+  | "minigame"
+  | "travel"
+  | "missions"
+  | "bag"
+  | "pet"
+  | "more"
+  | "sanctuary"
+  | "album"
+  | "bestiary"
+  | "memorial"
+  | "settings"
+  | "help";
 
-const ISLAND_KEY = "tamago-island";
+/** Datos que acompañan a algunas acciones. */
+interface ActionExtra {
+  itemId?: string;
+  island?: IslandId;
+}
+
+/** Tiempo mínimo entre mimos que cuentan: el resto son solo cosquillas. */
+const PETTING_MS = 4000;
 
 /** Hora de la última muerte ya despedida en este dispositivo. */
 const MOURNED_KEY = "tamago-mourned";
@@ -69,6 +100,7 @@ async function requestJson(url: string, method: string, body: unknown) {
 export function TamagoApp({
   initialUser,
   initialPet,
+  initialProgress,
   initialLatestMemorial,
   initialBestiarySummary,
   isDev,
@@ -85,10 +117,20 @@ export function TamagoApp({
   const [offline, setOffline] = useState(false);
   const [pulse, setPulse] = useState<ActionPulse | null>(null);
   const [lineage, setLineage] = useState<EggLineageChoice>("random");
-  const [chosenIsland, setChosenIsland] = useState<IslandId | null>(null);
+  const [progress, setProgress] = useState<ProgressDTO>(initialProgress);
+  const [eggId, setEggId] = useState<string | null>(null);
+  const [photo, setPhoto] = useState(false);
+  const [graduating, setGraduating] = useState(false);
+  /** Mientras dura la fiesta, la mascota sigue en pantalla aunque ya no sea la activa. */
+  const holdRef = useRef(false);
+  const afterParty = useRef<ProgressDTO | null>(null);
+  const lastPetting = useRef(0);
+  const worldRef = useRef<World | null>(null);
   const [hour, setHour] = useState(12);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [sceneBusy, setSceneBusy] = useState(false);
+  const actionBusy = isBusy || sceneBusy;
   const msgTimerRef = useRef<number | null>(null);
 
   const showMessage = useCallback((msg: string) => {
@@ -102,21 +144,46 @@ export function TamagoApp({
     setPulse((prev) => ({ id: (prev?.id ?? 0) + 1, action }));
   }, []);
 
-  // La isla elegida se recuerda en este dispositivo; la luz sigue la hora del jugador.
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(ISLAND_KEY);
-      if (isIsland(saved)) setChosenIsland(saved);
-    } catch {
-      // Sin almacenamiento, cada mascota usa su isla natal.
-    }
+  /** Actualiza la partida con lo que haya devuelto el servidor. */
+  const absorb = useCallback((data: { pet?: PetDTO | null; progress?: ProgressDTO }) => {
+    if (data.progress) setProgress(data.progress);
+    if (data.pet !== undefined && !holdRef.current) setPet(data.pet);
   }, []);
+
+  const send = useCallback<Send>(
+    async (url, body) => {
+      try {
+        const { ok, data } = await requestJson(url, "POST", body);
+        absorb(data);
+        setOffline(false);
+        const done = ok && data.ok !== false;
+        playSound(done ? "coin" : "cancel", user.soundEnabled);
+        return { ok: done, message: data.message ?? data.error ?? (done ? "" : "No se pudo completar. Inténtalo de nuevo.") };
+      } catch {
+        setOffline(true);
+        playSound("cancel", user.soundEnabled);
+        return { ok: false, message: NETWORK_ERROR };
+      }
+    },
+    [absorb, user.soundEnabled]
+  );
+
+  // La luz sigue la hora del jugador; con el día nuevo cambian misiones, tiempo y fiestas.
+  const progressDay = progress.day;
   useEffect(() => {
-    const tick = () => setHour(getLocalHour(new Date(), user.timezone));
+    const tick = () => {
+      const now = new Date();
+      setHour(getLocalHour(now, user.timezone));
+      if (dayKey(now, user.timezone) === progressDay) return;
+      void fetch("/api/progress", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => data && absorb(data))
+        .catch(() => {});
+    };
     tick();
     const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
-  }, [user.timezone]);
+  }, [absorb, progressDay, user.timezone]);
 
   const refreshPet = useCallback(async () => {
     try {
@@ -131,6 +198,7 @@ export function TamagoApp({
       }
       setOffline(false);
       const data = await res.json();
+      if (holdRef.current) return;
       setPet(data.pet ?? null);
       setLatestMemorial(data.latestMemorial ?? null);
       if (data.bestiarySummary) {
@@ -195,26 +263,35 @@ export function TamagoApp({
   }, [pet, refreshPet]);
 
   // Reintentar debe usar la versión vigente, no la que falló.
-  const performActionRef = useRef<(action: PetActionType) => Promise<void>>(async () => {});
+  const performActionRef = useRef<(action: PetActionType, extra?: ActionExtra) => Promise<void>>(async () => {});
 
   const performAction = useCallback(
-    async (action: PetActionType) => {
-      if (isBusy) return;
+    async (action: PetActionType, extra: ActionExtra = {}) => {
+      if (actionBusy) return;
       setIsBusy(true);
       vibrate(14);
       try {
-        const { ok, data } = await requestJson("/api/pet/action", "POST", { action });
+        const { ok, data } = await requestJson("/api/pet/action", "POST", { action, ...extra });
         if (!ok) {
           playSound("cancel", user.soundEnabled);
           setError({
             text: data.error ?? "No se pudo completar la acción.",
-            retry: () => void performActionRef.current(action),
+            retry: () => void performActionRef.current(action, extra),
           });
           return;
         }
         setOffline(false);
         setError(null);
-        if (data.pet) setPet(data.pet);
+        if (data.ok && action === "graduate") {
+          holdRef.current = true;
+          setGraduating(true);
+          // Ya es residente: si se mostrara ahora, saldría dos veces.
+          afterParty.current = data.progress ?? null;
+          playSound("graduate", user.soundEnabled);
+          animate("graduate");
+          return;
+        }
+        absorb(data);
         // La evolución se cuenta sola, al ritmo de la escena.
         if (data.message && !(data.ok && action === "evolve")) showMessage(data.message);
 
@@ -228,6 +305,10 @@ export function TamagoApp({
           } else if (action === "clean") {
             playSound("clean", user.soundEnabled);
             animate("clean");
+          } else if (action === "use_item" && extra.itemId) {
+            const potion = extra.itemId === "vitaminas";
+            playSound(potion ? "heal" : "feed", user.soundEnabled);
+            animate(potion ? "heal" : extra.itemId === "peluche" ? "happy" : `item:${extra.itemId}`);
           } else if (action === "heal") {
             playSound("heal", user.soundEnabled);
             animate("heal");
@@ -242,16 +323,23 @@ export function TamagoApp({
           }
         } else {
           playSound("cancel", user.soundEnabled);
+          if (
+            (action === "feed_meal" || action === "feed_snack" || action === "use_item") &&
+            data.pet?.status === "alive" &&
+            !data.pet?.isSleeping
+          ) {
+            animate("refuse");
+          }
         }
       } catch {
         playSound("cancel", user.soundEnabled);
         setOffline(true);
-        setError({ text: NETWORK_ERROR, retry: () => void performActionRef.current(action) });
+        setError({ text: NETWORK_ERROR, retry: () => void performActionRef.current(action, extra) });
       } finally {
         setIsBusy(false);
       }
     },
-    [animate, isBusy, refreshPet, showMessage, user.soundEnabled]
+    [absorb, actionBusy, animate, refreshPet, showMessage, user.soundEnabled]
   );
 
   useEffect(() => {
@@ -259,12 +347,13 @@ export function TamagoApp({
   }, [performAction]);
 
   const handleCreateEgg = useCallback(
-    async (name: string, eggLineage: EggLineageChoice): Promise<boolean> => {
+    async (name: string): Promise<boolean> => {
       setError(null);
       try {
-        const { ok, data } = await requestJson("/api/pet", "POST", { name, eggLineage });
+        const { ok, data } = await requestJson("/api/pet", "POST", eggId ? { name, eggId } : { name, eggLineage: lineage });
         if (ok && data.pet) {
-          setPet(data.pet);
+          absorb(data);
+          setEggId(null);
           setLatestMemorial(null);
           playSound("hatch", user.soundEnabled);
           showMessage(data.message ?? "¡Nuevo huevo listo!");
@@ -276,7 +365,7 @@ export function TamagoApp({
       }
       return false;
     },
-    [showMessage, user.soundEnabled]
+    [absorb, eggId, lineage, showMessage, user.soundEnabled]
   );
 
   const handleMinigameComplete = useCallback(
@@ -293,7 +382,7 @@ export function TamagoApp({
           }
           setOffline(false);
           setError(null);
-          if (data.pet) setPet(data.pet);
+          absorb(data);
           if (data.message) showMessage(data.message);
           playSound(won ? "win" : "lose", user.soundEnabled);
           if (won) animate("happy");
@@ -307,7 +396,7 @@ export function TamagoApp({
       };
       await save();
     },
-    [animate, showMessage, user.soundEnabled]
+    [absorb, animate, showMessage, user.soundEnabled]
   );
 
   const handleUpdateUser = useCallback(
@@ -343,11 +432,11 @@ export function TamagoApp({
       }).catch(() => ({
         data: { message: NETWORK_ERROR } as Record<string, never> & { message: string },
       }));
-      if (data.pet) setPet(data.pet);
+      absorb(data);
       if (data.message) showMessage(data.message);
       if (mode === "set_species") void refreshPet();
     },
-    [refreshPet, showMessage]
+    [absorb, refreshPet, showMessage]
   );
 
   const handleCare = useCallback(
@@ -380,20 +469,14 @@ export function TamagoApp({
   const handleRail = useCallback(
     (id: RailId) => {
       if (id === "pause") void performAction("toggle_pause");
+      else if (id === "photo") {
+        playSound("beep", user.soundEnabled);
+        setPhoto(true);
+      }
       else openModal(id);
     },
-    [openModal, performAction]
+    [openModal, performAction, user.soundEnabled]
   );
-
-  const travel = useCallback((id: IslandId) => {
-    setChosenIsland(id);
-    setActiveModal("none");
-    try {
-      window.localStorage.setItem(ISLAND_KEY, id);
-    } catch {
-      // La visita dura hasta recargar.
-    }
-  }, []);
 
   const alive = pet && pet.status !== "dead" ? pet : null;
   const isPaused = alive?.status === "paused";
@@ -446,21 +529,33 @@ export function TamagoApp({
     playSound(sounds[phase], user.soundEnabled);
     if (phase === "still") vibrate(120);
   };
+  const storedEgg = alive ? null : (progress.eggs.find((e) => e.id === eggId) ?? null);
   const homeIsland: IslandId = departed
     ? HOME_ISLAND[getSpecies(departed.speciesId).lineage]
     : alive
     ? alive.speciesId === "egg"
       ? "pradera"
       : HOME_ISLAND[getSpecies(alive.speciesId).lineage]
-    : lineage === "random"
-      ? "pradera"
-      : HOME_ISLAND[lineage];
-  const island: IslandId = isPaused ? "guarderia" : alive || departed ? (chosenIsland ?? homeIsland) : homeIsland;
+    : storedEgg
+      ? HOME_ISLAND[getSpecies(storedEgg.speciesId).lineage]
+      : lineage === "random"
+        ? "pradera"
+        : HOME_ISLAND[lineage];
+  const island: IslandId = isPaused ? "guarderia" : (alive?.island ?? homeIsland);
   const hasFarewell = Boolean(farewell);
   const lostSpecies = departed?.speciesId;
   const lostStage = departed?.stage;
   const lostSick = departed?.deathCause === "Enfermedad sin tratar";
 
+  const { decor, residents } = progress;
+  const surroundings = useMemo(
+    () => ({
+      day: progressDay,
+      decor: decor.filter((d) => d.island === island),
+      residents: residents.filter((r) => r.island === island),
+    }),
+    [decor, island, progressDay, residents]
+  );
   const world = useMemo<WorldState>(
     () => lostSpecies && lostStage ? {
       island,
@@ -476,10 +571,14 @@ export function TamagoApp({
       grave: false,
       dying: true,
       hour,
+      ...surroundings,
     } : ({
       island,
-      petId: alive?.id ?? `nuevo-${lineage}`,
-      speciesId: alive?.speciesId ?? (lineage === "random" ? "egg" : getEggSpeciesIdForLineage(lineage)),
+      petId: alive?.id ?? `nuevo-${storedEgg?.id ?? lineage}`,
+      palette: alive?.palette ?? storedEgg?.palette ?? "normal",
+      hat: alive?.hat ?? null,
+      nestEgg: alive?.nestEgg && !isPaused ? getEggSpeciesIdForLineage(getSpecies(alive.speciesId).lineage) : null,
+      speciesId: alive?.speciesId ?? storedEgg?.speciesId ?? (lineage === "random" ? "egg" : getEggSpeciesIdForLineage(lineage)),
       stage: alive?.stage ?? "egg",
       mood: alive ? getMood(alive) : "neutral",
       asleep: Boolean(alive?.isSleeping && !isPaused),
@@ -489,8 +588,9 @@ export function TamagoApp({
       poops: isPaused ? 0 : (alive?.poopCount ?? 0),
       grave: hasFarewell,
       hour,
+      ...surroundings,
     }),
-    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage, lostSick, lostSpecies, lostStage]
+    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage, lostSick, lostSpecies, lostStage, storedEgg, surroundings]
   );
 
   const [dark, setDark] = useState(false);
@@ -507,10 +607,10 @@ export function TamagoApp({
 
   // Atajos: del 1 al 6, en el orden de la barra.
   useEffect(() => {
-    if (!canCare || evolving) return;
+    if (!canCare || evolving || photo || graduating) return;
     const keys: CareId[] = ["meal", "snack", "play", "clean", "lights", "heal"];
     function onKey(e: KeyboardEvent) {
-      if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (activeModal !== "none" || actionBusy || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
       const id = keys[Number(e.key) - 1];
       if (!id || (pet?.isSleeping && (id === "meal" || id === "snack" || id === "play"))) return;
@@ -518,14 +618,53 @@ export function TamagoApp({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, canCare, evolving, handleCare, pet?.isSleeping]);
+  }, [actionBusy, activeModal, canCare, evolving, graduating, handleCare, pet?.isSleeping, photo]);
+
+  const travel = (id: IslandId) => {
+    setActiveModal("none");
+    if (id !== island) void performAction("travel", { island: id });
+  };
+
+  /** Tocarla siempre hace gracia; de vez en cuando además suma vínculo. */
+  const handlePetting = () => {
+    vibrate(12);
+    playSound("beep", user.soundEnabled);
+    const now = Date.now();
+    if (!canCare || pet?.isSleeping || photo || now - lastPetting.current < PETTING_MS) return;
+    lastPetting.current = now;
+    void requestJson("/api/pet/action", "POST", { action: "pet" })
+      .then(({ ok, data }) => ok && absorb(data))
+      .catch(() => {});
+  };
+
+  const handleGraduated = () => {
+    holdRef.current = false;
+    setGraduating(false);
+    if (afterParty.current) setProgress(afterParty.current);
+    setLatestMemorial(null);
+    setPet(null);
+  };
+
+  const badges = {
+    missions:
+      progress.missions.filter((m) => m.progress >= m.goal && !m.claimed).length +
+      progress.achievements.filter((m) => m.progress >= m.goal && !m.claimed).length +
+      Number(progress.bonus.ready && !progress.bonus.claimed) +
+      Number(Boolean(progress.event && !progress.event.claimed)),
+  };
+  const canGraduate = Boolean(canCare && alive?.activeAlerts.includes("graduation_ready"));
+  const lastGraduate = residents[0];
+  const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
+  const close = () => setActiveModal("none");
 
   const theme = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
 
   return (
     <main
       className="hud"
-      data-evolving={evolving ?? undefined}
+      data-evolving={graduating ? "graduate" : (evolving ?? undefined)}
+      data-photo={photo ? "" : undefined}
+      data-sheet={!alive || isEgg || isPaused ? "" : undefined}
       data-dying={departed ? (deathPhase ?? "fall") : undefined}
       data-dark={dark && world.asleep ? "" : undefined}
       style={
@@ -552,14 +691,19 @@ export function TamagoApp({
               ? `Despedida de ${departed.name}`
               : "Un huevo espera en su nido"
         }
-        onPet={() => {
-          vibrate(12);
-          playSound("beep", user.soundEnabled);
+        worldRef={worldRef}
+        onPet={handlePetting}
+        onNest={() => canCare && !photo && !actionBusy && void performAction("collect_egg")}
+        onResident={(id) => {
+          const friend = residents.find((r) => r.id === id);
+          if (friend) showMessage(`${friend.name} se alegra de verte.`);
         }}
+        onGraduated={handleGraduated}
         onDark={setDark}
         onEvolve={handleEvolve}
         onDeath={handleDeath}
-        onPoop={() => canCare && !evolving && void performAction("clean")}
+        onBusy={setSceneBusy}
+        onPoop={() => canCare && !evolving && !photo && !actionBusy && void performAction("clean")}
       />
 
       <Bubble
@@ -569,7 +713,8 @@ export function TamagoApp({
         tags={tags}
       />
 
-      <p role="status" className={evolving ? "evolve-caption" : "sr-only"}>
+      <p role="status" className={evolving || graduating ? "evolve-caption" : "sr-only"}>
+        {graduating && alive && `¡${alive.name} se ha graduado! Se muda al Santuario.`}
         {evolving === "start" && `¡Atención! ${alive?.name} está evolucionando…`}
         {evolving === "reveal" && alive && `¡${alive.name} ha evolucionado a ${getSpecies(alive.speciesId).name}!`}
       </p>
@@ -597,9 +742,10 @@ export function TamagoApp({
       )}
 
       <div className="hud-top">
-        {alive && <PetCard pet={alive} />}
+        {alive && <PetCard pet={alive} coins={progress.coins} onOpen={() => openModal("pet")} />}
         <Rail
-          hidden={alive ? (isPaused ? ["pause", "travel"] : []) : ["pause", "travel"]}
+          hidden={alive ? (isPaused ? ["pause", "travel", "photo"] : isEgg ? ["photo"] : []) : ["pause", "travel", "photo"]}
+          badges={badges}
           onOpen={handleRail}
         />
       </div>
@@ -611,9 +757,29 @@ export function TamagoApp({
             Evolucionar
           </button>
         )}
+        {canCare && !evoReady && alive?.nestEgg && (
+          <button type="button" disabled={actionBusy} onClick={() => void performAction("collect_egg")} className="cta cta-float">
+            Recoger el huevo
+          </button>
+        )}
+        {canGraduate && !evoReady && !alive?.nestEgg && (
+          <button type="button" onClick={() => openModal("pet")} className="hint-button">
+            {alive?.name} ya puede graduarse
+          </button>
+        )}
         {!alive && (departed || (unseen && mourned === null)) ? null : !alive ? (
           <NewEggSheet
-            farewell={farewell}
+            title={
+              farewell
+                ? `${farewell.name} nos dejó`
+                : lastGraduate
+                  ? `${lastGraduate.name} vive ahora en el Santuario`
+                  : "Elige tu huevo"
+            }
+            text={farewell ? `${farewell.deathCause}. Puedes cuidar un huevo nuevo.` : lastGraduate ? `Pasea por la isla ${islandName(lastGraduate.island)}. Elige el huevo de tu próxima mascota.` : undefined}
+            eggs={progress.eggs}
+            eggId={storedEgg?.id ?? null}
+            onEgg={setEggId}
             lineage={lineage}
             error={error}
             onLineage={setLineage}
@@ -629,12 +795,12 @@ export function TamagoApp({
         ) : isEgg ? (
           <EggDock
             pet={alive}
-            isBusy={isBusy}
+            isBusy={actionBusy}
             onWarm={() => void performAction("warm_egg")}
             onHatch={() => void performAction("hatch")}
           />
         ) : (
-          <CareDock pet={alive} isBusy={isBusy} onAct={handleCare} />
+          <CareDock pet={alive} isBusy={actionBusy} onAct={handleCare} />
         )}
       </div>
 
@@ -646,12 +812,64 @@ export function TamagoApp({
       )}
 
       {activeModal === "travel" && (
-        <TravelModal current={island} onTravel={travel} onClose={() => setActiveModal("none")} />
+        <TravelModal
+          current={island}
+          day={progressDay}
+          favorite={alive?.favoriteIsland ?? null}
+          residents={residents}
+          onTravel={travel}
+          onClose={close}
+        />
+      )}
+
+      {activeModal === "pet" && alive && !isEgg && (
+        <PetModal
+          pet={alive}
+          onGraduate={() => {
+            close();
+            void performAction("graduate");
+          }}
+          onClose={close}
+        />
+      )}
+
+      {activeModal === "missions" && <MissionsModal progress={progress} onSend={send} onClose={close} />}
+
+      {activeModal === "bag" && (
+        <BagModal
+          progress={progress}
+          pet={alive}
+          island={island}
+          onSend={send}
+          onUse={(itemId) => {
+            close();
+            void performAction("use_item", { itemId });
+          }}
+          onClose={close}
+        />
+      )}
+
+      {activeModal === "more" && <MoreModal onOpen={openModal} onClose={close} />}
+      {activeModal === "sanctuary" && <SanctuaryModal residents={residents} onClose={close} />}
+      {activeModal === "album" && <AlbumModal onClose={close} />}
+
+      {photo && alive && !isEgg && (
+        <PhotoMode
+          worldRef={worldRef}
+          petName={alive.name}
+          asleep={alive.isSleeping}
+          onPose={animate}
+          onShoot={() => playSound("shutter", user.soundEnabled)}
+          onSend={send}
+          onClose={() => setPhoto(false)}
+        />
       )}
 
       {activeModal === "minigame" && pet && (
         <MiniGameModal
-          speciesId={pet.speciesId}
+          pet={pet}
+          island={island}
+          soundEnabled={user.soundEnabled}
           onComplete={handleMinigameComplete}
           onClose={() => setActiveModal("none")}
         />

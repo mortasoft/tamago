@@ -4,12 +4,17 @@ Aplicación web y móvil responsiva inspirada en el clásico Tamagotchi, constru
 
 ## Características principales
 - **Mundo 3D (Three.js)** con 5 islas para viajar (pradera, playa, bosque de setas, nieve y luna) y una Guardería. La luz sigue la hora local y la isla se gira arrastrando.
-- **Mascotas con movimiento propio:** caminan, saltan, parpadean, te siguen con la mirada y reaccionan si las tocas. Las figuras se generan inflando los sprites de 16×16 (`src/lib/world/figure.ts`), así que una especie nueva solo necesita su sprite.
+- **Mascotas con movimiento propio:** caminan, saltan, parpadean, te siguen con la mirada y reaccionan si las tocas. Cada especie se esculpe con piezas articuladas a partir de su ficha en `src/lib/world/looks.ts`.
 - **6 colores para los mandos** (`Sakura`, `Cyber`, `Matcha`, `Medianoche`, `Solar`, `Cristal`). Sin WebGL se muestran los sprites originales.
 - **48 criaturas evolutivas en 5 linajes** y 5 etapas (`Huevo → Bebé → Niño → Adolescente → Adulto`): Fantasía (16) y Aves, Conejos, Roedores y Cachorros (8 cada uno).
 - **Indicadores completos:** Saciedad, Felicidad, Higiene (cacas acumulables), Energía/Sueño, Salud (enfermedad/medicina) y XP/Nivel.
 - **Ciclo de sueño inteligente + Guardería (Pausa):** duerme automáticamente en tu horario nocturno (por defecto 22:00–07:00) para no morir mientras duermes; el botón de Pausa congela tiempo y alertas sin límite.
-- **3 minijuegos:** *Adivina la dirección*, *Atrapa estrellas* y *Piedra, Papel o Tijera*.
+- **8 minijuegos:** tres clásicos y uno 3D por isla (fruta, pesca, setas, trineo y saltos lunares). Las reglas están en `src/lib/world/games/logic.ts`.
+- **Carácter y vínculo:** rasgo, comida favorita, comida que rechaza e isla preferida, que se descubren jugando y cambian el cuidado.
+- **Huevos y graduación:** una adulta feliz y sana puede poner hasta 2 huevos heredados (color raro en 1 de cada 4). Tras 3 días de vida adulta con buen vínculo, el jugador decide cuándo se gradúa y se muda al **Santuario**. Reglas en `src/lib/game/lifecycle.ts`.
+- **Monedas, mochila y tienda:** comidas, útiles, sombreros, muebles y huevos (`src/lib/game/items.ts`). Se ganan con juegos, 3 misiones diarias y 17 logros.
+- **Tiempo, estaciones y fiestas** inventados por el juego (`src/lib/game/calendar.ts`), sin pedir ubicación.
+- **Cámara y álbum:** hasta 24 fotos por jugador guardadas en MariaDB, más los momentos clave de cada vida.
 - **Bestiario y Memorial persistentes** entre generaciones.
 - **PWA instalable**, efectos **chiptune retro (Web Audio API)** con botón de silencio y vibración háptica en móvil.
 - **Web Push real en segundo plano** mediante un worker dedicado con cooldown de 2 horas.
@@ -41,7 +46,7 @@ Aplicación web y móvil responsiva inspirada en el clásico Tamagotchi, constru
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
    ```
-   Al iniciar, `tamago-app` espera a que MariaDB esté saludable y ejecuta automáticamente las migraciones de Drizzle (`dist/migrate.mjs`).
+   Al iniciar, `tamago-app` espera a que MariaDB esté saludable y ejecuta automáticamente las migraciones de Drizzle (`dist/migrate.mjs`). El worker no arranca hasta que la app está lista. En desarrollo con Docker ocurre lo mismo: no hace falta lanzar `pnpm db:migrate`.
 
 5. Configura el **Proxy Host** en **Nginx Proxy Manager**:
    - Domain Name: `tamago.tu-dominio.com`

@@ -1,4 +1,7 @@
 import type { PetRow, UserRow } from "@/db/schema";
+import { isIsland } from "@/lib/world/island-list";
+import { graduationRequirements, nestRequirements } from "./lifecycle";
+import { isPalette, isTrait, makePersonality, type DiscoveryId } from "./personality";
 import {
   evaluatePushAlerts,
   getCareAverage,
@@ -24,6 +27,8 @@ export const VALID_SHELL_THEMES: ShellTheme[] = [
 ];
 
 export function rowToPetState(row: PetRow): PetState {
+  // Las mascotas creadas antes de tener carácter lo reciben de su propio id.
+  const born = makePersonality(row.id);
   return {
     id: row.id,
     userId: row.userId,
@@ -49,6 +54,7 @@ export function rowToPetState(row: PetRow): PetState {
     careMistakes: row.careMistakes,
     mealsFed: row.mealsFed,
     snacksFed: row.snacksFed,
+    snackStreak: row.snackStreak,
     gamesPlayed: row.gamesPlayed,
     gamesWon: row.gamesWon,
     poopsCleaned: row.poopsCleaned,
@@ -64,11 +70,30 @@ export function rowToPetState(row: PetRow): PetState {
     totalPausedSeconds: row.totalPausedSeconds,
     diedAt: row.diedAt ? new Date(row.diedAt) : null,
     deathCause: row.deathCause ?? null,
+    stageActiveMinutes: row.stageActiveMinutes,
+    bond: row.bond,
+    bondToday: row.bondToday,
+    bondDay: row.bondDay,
+    trait: isTrait(row.trait) ? row.trait : born.trait,
+    favoriteFood: row.favoriteFood || born.favoriteFood,
+    dislikedFood: row.dislikedFood || born.dislikedFood,
+    favoriteIsland: isIsland(row.favoriteIsland) ? row.favoriteIsland : born.favoriteIsland,
+    discoveries: row.discoveries ? (row.discoveries.split(",") as DiscoveryId[]) : [],
+    palette: isPalette(row.palette) ? row.palette : "normal",
+    island: isIsland(row.island) ? row.island : null,
+    hat: row.hat,
+    eggsLaid: row.eggsLaid,
+    lastEggMinutes: row.lastEggMinutes,
+    nestEgg: row.nestEgg,
+    generation: row.generation,
+    parentName: row.parentName,
+    graduatedAt: row.graduatedAt ? new Date(row.graduatedAt) : null,
   };
 }
 
 export function petStateToDTO(pet: PetState, now = new Date()): PetDTO {
-  const endRef = pet.diedAt ?? now;
+  const known = (what: DiscoveryId) => pet.discoveries.includes(what);
+  const endRef = pet.diedAt ?? pet.graduatedAt ?? now;
   const activeMs = Math.max(
     0,
     endRef.getTime() - pet.bornAt.getTime() - pet.totalPausedSeconds * 1000
@@ -101,6 +126,7 @@ export function petStateToDTO(pet: PetState, now = new Date()): PetDTO {
     careMistakes: pet.careMistakes,
     mealsFed: pet.mealsFed,
     snacksFed: pet.snacksFed,
+    snackStreak: pet.snackStreak,
     gamesPlayed: pet.gamesPlayed,
     gamesWon: pet.gamesWon,
     poopsCleaned: pet.poopsCleaned,
@@ -116,6 +142,21 @@ export function petStateToDTO(pet: PetState, now = new Date()): PetDTO {
     totalPausedSeconds: pet.totalPausedSeconds,
     diedAt: pet.diedAt ? pet.diedAt.toISOString() : null,
     deathCause: pet.deathCause,
+    stageActiveMinutes: pet.stageActiveMinutes,
+    bond: pet.bond,
+    trait: known("trait") ? pet.trait : null,
+    favoriteFood: known("food") ? pet.favoriteFood : null,
+    dislikedFood: known("dislike") ? pet.dislikedFood : null,
+    favoriteIsland: known("island") ? pet.favoriteIsland : null,
+    palette: pet.palette,
+    island: pet.island,
+    hat: pet.hat,
+    eggsLaid: pet.eggsLaid,
+    nestEgg: pet.nestEgg,
+    generation: pet.generation,
+    parentName: pet.parentName,
+    graduation: graduationRequirements(pet),
+    nextEgg: nestRequirements(pet),
     ageDays,
     careAverage: Math.round(getCareAverage(pet)),
     activeAlerts: evaluatePushAlerts(pet),

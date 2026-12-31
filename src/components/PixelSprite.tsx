@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getCreatureSprite, ICON_SPRITES, type PixelMatrix } from "@/lib/game/sprites";
+import type { PaletteId } from "@/lib/game/personality";
 import type { SnapshotKey } from "@/lib/world/snapshots";
 
 /** Dibujo plano de reserva para navegadores sin WebGL. */
@@ -73,6 +74,8 @@ function Portrait({
 export function CreatureSprite({
   speciesId,
   turn = -0.3,
+  palette = "normal",
+  hat = null,
   size = 112,
   silhouette = false,
   className = "",
@@ -81,6 +84,8 @@ export function CreatureSprite({
   speciesId: string;
   /** Giro en radianes: negativo mira a la izquierda. */
   turn?: number;
+  palette?: PaletteId;
+  hat?: string | null;
   size?: number;
   silhouette?: boolean;
   className?: string;
@@ -89,7 +94,7 @@ export function CreatureSprite({
   const def = getCreatureSprite(speciesId);
   return (
     <Portrait
-      snapshot={`creature:${speciesId}:${turn}`}
+      snapshot={`creature:${speciesId}:${turn}:${palette}:${hat ?? ""}`}
       fallback={{ matrix: def.frames[0], palette: def.palette }}
       size={size}
       silhouette={silhouette}
@@ -113,6 +118,12 @@ export function IconSprite({
   const def = ICON_SPRITES[name];
   if (!def) return null;
   return <Portrait snapshot={`icon:${name}`} fallback={def} size={size} className={className} label={label} />;
+}
+
+/** Objeto de la mochila o la tienda. Sin 3D se muestra solo su nombre, que siempre va al lado. */
+export function ItemSprite({ id, size = 64, className = "" }: { id: string; size?: number; className?: string }) {
+  if (id === "huevo_brillante") return <CreatureSprite speciesId="egg" palette="dorado" size={size} className={className} />;
+  return <Portrait snapshot={`item:${id}`} size={size} className={className} />;
 }
 
 export function IslandPortrait({ id, className = "" }: { id: string; className?: string }) {

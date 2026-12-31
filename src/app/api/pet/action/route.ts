@@ -6,18 +6,34 @@ import {
   applyCleanPoop,
   applyConfirmEvolution,
   applyFeed,
+  applyGraduate,
   applyHatchEgg,
   applyHeal,
+  applyItem,
+  applyPetting,
   applyToggleLights,
   applyTogglePause,
+  applyTravel,
   applyWarmEgg,
 } from "@/lib/game/simulation";
+import { ITEMS_BY_ID } from "@/lib/game/items";
+import type { Deed } from "@/lib/game/missions";
 import { getSpecies } from "@/lib/game/species";
 import {
   getSimulatedActivePet,
   persistPetState,
   unlockBestiarySpecies,
 } from "@/lib/pet-service";
+import {
+  addMoment,
+  collectNestEgg,
+  GameError,
+  getProgress,
+  ownsHat,
+  saveGraduation,
+  spendItem,
+  track,
+} from "@/lib/progress-service";
 
 const actionSchema = z.object({
   action: z.enum([
@@ -30,7 +46,15 @@ const actionSchema = z.object({
     "toggle_lights",
     "toggle_pause",
     "evolve",
+    "pet",
+    "travel",
+    "use_item",
+    "equip",
+    "collect_egg",
+    "graduate",
   ]),
+  itemId: z.string().max(40).nullish(),
+  island: z.string().max(20).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -63,22 +87,34 @@ export async function POST(request: NextRequest) {
   }
 
   const settings = rowToUserSettings(user);
+  const itemId = parsed.data.itemId ?? null;
+  const deeds: Deed[] = [];
   let result;
+  let saved = false;
+  try {
   switch (parsed.data.action) {
     case "warm_egg":
       result = applyWarmEgg(pet, now);
       break;
     case "hatch":
       result = applyHatchEgg(pet, now);
+      if (result.ok) {
+        deeds.push("hatch");
+        if (pet.palette !== "normal") deeds.push("rare");
+        await addMoment(result.pet, "nacer", now);
+      }
       break;
     case "feed_meal":
       result = applyFeed(pet, "meal", now);
+      if (result.ok) deeds.push("feed");
       break;
     case "feed_snack":
       result = applyFeed(pet, "snack", now);
+      if (result.ok) deeds.push("feed");
       break;
     case "clean":
       result = applyCleanPoop(pet, now);
+      if (result.ok) deeds.push("clean");
       break;
     case "heal":
       result = applyHeal(pet, now);
@@ -91,11 +127,64 @@ export async function POST(request: NextRequest) {
       break;
     case "evolve":
       result = applyConfirmEvolution(pet, now);
+      if (result.ok) {
+        if (result.pet.stage === "adult") deeds.push("adult");
+        await addMoment(result.pet, "evolucionar", now);
+      }
+      break;
+    case "pet":
+      result = applyPetting(pet, now);
+      if (result.ok) deeds.push("pet");
+      break;
+    case "travel":
+      result = applyTravel(pet, parsed.data.island ?? "", now);
+      if (result.ok && pet.stage !== "egg") deeds.push("travel");
+      break;
+    case "use_item": {
+      result = applyItem(pet, itemId ?? "", now);
+      if (result.ok) {
+        await spendItem(user, itemId!, result.pet);
+        saved = true;
+        if (ITEMS_BY_ID[itemId!].kind === "food") deeds.push("feed", "special");
+        if (result.favorite) deeds.push("favorite");
+      } else await persistPetState(result.pet); // Recuerda lo que no le gusta.
+      break;
+    }
+    case "equip": {
+      const allowed = itemId === null || (await ownsHat(user.id, itemId));
+      result = {
+        pet: allowed ? { ...pet, hat: itemId } : pet,
+        ok: allowed,
+        message: allowed ? "" : "Ese sombrero no está en tu mochila.",
+      };
+      break;
+    }
+    case "collect_egg":
+      if (!pet.nestEgg) throw new GameError("El nido está vacío.");
+      await collectNestEgg(pet, now);
+      await addMoment(pet, "huevo", now);
+      result = { pet: { ...pet, nestEgg: false }, ok: true, message: "¡Huevo guardado en la mochila!" };
+      saved = true;
+      deeds.push("egg");
+      break;
+    case "graduate":
+      result = applyGraduate(pet, now);
+      if (result.ok) {
+        if (!(await saveGraduation(result.pet))) throw new GameError("No se pudo graduar. Inténtalo de nuevo.");
+        saved = true;
+        await addMoment(result.pet, "graduar", now);
+        deeds.push("graduate");
+      }
       break;
   }
 
-  if (result.ok) {
+  if (result.ok && !saved) {
     await persistPetState(result.pet);
+  }
+  await track(user, deeds, now);
+  } catch (error) {
+    if (!(error instanceof GameError)) throw error;
+    return NextResponse.json({ ok: false, message: error.message, pet: petStateToDTO(pet, now) });
   }
 
   let unlockedSpecies = null;
@@ -116,5 +205,7 @@ export async function POST(request: NextRequest) {
     message: result.message,
     pet: petStateToDTO(result.pet, now),
     unlockedSpecies,
+    // Los mimos son muy frecuentes: no hace falta releerlo todo cada vez.
+    progress: parsed.data.action === "pet" ? undefined : await getProgress(user, now),
   });
 }

@@ -1,0 +1,414 @@
+import crypto from "node:crypto";
+import { and, count, desc, eq, gte, inArray, isNotNull, like, notLike, sql } from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  albumEntries,
+  bestiaryUnlocks,
+  inventoryItems,
+  islandDecor,
+  pets,
+  storedEggs,
+  userClaims,
+  userCounters,
+  users,
+  type UserRow,
+} from "@/db/schema";
+import { HOME_ISLAND, isIsland, ISLANDS } from "@/lib/world/island-list";
+import { dayKey, eventClaimKey, getEvent } from "./game/calendar";
+import { coinsForGame, DECOR_SLOTS, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
+import { addBond } from "./game/lifecycle";
+import { ACHIEVEMENTS, getDailyMissions, MISSION_BOND, MISSION_BONUS, type Deed } from "./game/missions";
+import { inheritGenes, isPalette, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
+import { pick } from "./game/random";
+import { getEggSpeciesIdForLineage, getSpecies } from "./game/species";
+import type { AlbumEntryDTO, PetState, ProgressDTO, StoredEggDTO } from "./game/types";
+import { createNewEgg, getSimulatedActivePet, persistPetState } from "./pet-service";
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+export const MAX_PHOTOS = 24;
+export const MAX_PHOTO_BYTES = 400_000;
+
+/** Error que el jugador puede entender; se devuelve con código 400. */
+export class GameError extends Error {}
+
+const affected = (result: unknown) => (result as [{ affectedRows: number }])[0].affectedRows;
+const palette = (value: string) => (isPalette(value) ? value : "normal");
+
+async function bump(tx: Tx, userId: string, key: string, amount: number) {
+  await tx
+    .insert(userCounters)
+    .values({ userId, key, value: amount })
+    .onDuplicateKeyUpdate({ set: { value: sql`${userCounters.value} + ${amount}` } });
+}
+
+async function addItem(tx: Tx, userId: string, itemId: string, qty = 1) {
+  await tx
+    .insert(inventoryItems)
+    .values({ userId, itemId, qty })
+    .onDuplicateKeyUpdate({ set: { qty: sql`${inventoryItems.qty} + ${qty}` } });
+}
+
+async function takeItem(tx: Tx, userId: string, itemId: string) {
+  const done = await tx
+    .update(inventoryItems)
+    .set({ qty: sql`${inventoryItems.qty} - 1` })
+    .where(and(eq(inventoryItems.userId, userId), eq(inventoryItems.itemId, itemId), gte(inventoryItems.qty, 1)));
+  if (!affected(done)) throw new GameError("Ya no te queda ninguno en la mochila.");
+}
+
+async function pay(tx: Tx, userId: string, amount: number) {
+  await tx.update(users).set({ coins: sql`${users.coins} + ${amount}` }).where(eq(users.id, userId));
+}
+
+/** Suma lo que acaba de hacer el jugador a sus misiones y logros. */
+export async function track(user: UserRow, deeds: Deed[], now = new Date()) {
+  if (!deeds.length) return;
+  const today = `d:${dayKey(now, user.timezone)}:`;
+  await getDb().transaction(async (tx) => {
+    for (const deed of deeds) {
+      await bump(tx, user.id, deed, 1);
+      await bump(tx, user.id, today + deed, 1);
+    }
+  });
+}
+
+/** Monedas de un minijuego, con tope diario. Devuelve las que se cobraron. */
+export async function payForGame(user: UserRow, won: boolean, score: number, now = new Date()) {
+  const key = `d:${dayKey(now, user.timezone)}:coins`;
+  return getDb().transaction(async (tx) => {
+    await bump(tx, user.id, key, 0);
+    const [row] = await tx
+      .select({ value: userCounters.value })
+      .from(userCounters)
+      .where(and(eq(userCounters.userId, user.id), eq(userCounters.key, key)))
+      .for("update");
+    const coins = Math.max(0, Math.min(coinsForGame(won, score), GAME_COINS_PER_DAY - (row?.value ?? 0)));
+    if (coins) {
+      await bump(tx, user.id, key, coins);
+      await pay(tx, user.id, coins);
+    }
+    return coins;
+  });
+}
+
+export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = new Date()): Promise<ProgressDTO> {
+  const db = getDb();
+  const day = dayKey(now, user.timezone);
+  const today = `d:${day}:`;
+  const [account, counterRows, todayRows, claimRows, items, eggs, decor, graduates, unlocks] = await Promise.all([
+    db.select({ coins: users.coins }).from(users).where(eq(users.id, user.id)),
+    db.select().from(userCounters).where(and(eq(userCounters.userId, user.id), notLike(userCounters.key, "d:%"))),
+    db.select().from(userCounters).where(and(eq(userCounters.userId, user.id), like(userCounters.key, `${today}%`))),
+    db.select({ key: userClaims.key }).from(userClaims).where(eq(userClaims.userId, user.id)),
+    db.select().from(inventoryItems).where(and(eq(inventoryItems.userId, user.id), gte(inventoryItems.qty, 1))),
+    db.select().from(storedEggs).where(eq(storedEggs.userId, user.id)).orderBy(desc(storedEggs.createdAt)),
+    db.select().from(islandDecor).where(eq(islandDecor.userId, user.id)),
+    db
+      .select()
+      .from(pets)
+      .where(and(eq(pets.userId, user.id), eq(pets.status, "graduated")))
+      .orderBy(desc(pets.graduatedAt))
+      .limit(100),
+    db.select({ total: count() }).from(bestiaryUnlocks).where(eq(bestiaryUnlocks.userId, user.id)),
+  ]);
+
+  const counters: Record<string, number> = {};
+  for (const row of [...counterRows, ...todayRows]) counters[row.key] = row.value;
+  const claims = new Set(claimRows.map((c) => c.key));
+  const missions = getDailyMissions(user.id, day).map((m) => ({
+    id: m.id,
+    label: m.label,
+    goal: m.goal,
+    coins: m.coins,
+    progress: Math.min(m.goal, counters[today + m.deed] ?? 0),
+    claimed: claims.has(`mission:${day}:${m.id}`),
+  }));
+  const event = getEvent(day);
+  const known = unlocks[0]?.total ?? 0;
+
+  return {
+    coins: account[0]?.coins ?? 0,
+    day,
+    event: event && { id: event.id, name: event.name, gift: event.gift, claimed: claims.has(eventClaimKey(event, day)) },
+    missions,
+    bonus: { coins: MISSION_BONUS, ready: missions.every((m) => m.claimed), claimed: claims.has(`bonus:${day}`) },
+    achievements: ACHIEVEMENTS.map((a) => ({
+      id: a.id,
+      label: a.label,
+      goal: a.goal,
+      coins: a.coins,
+      progress: Math.min(a.goal, a.value(counters, known)),
+      claimed: claims.has(`logro:${a.id}`),
+    })),
+    inventory: Object.fromEntries(items.map((i) => [i.itemId, i.qty])),
+    eggs: eggs.map((e) => ({
+      id: e.id,
+      speciesId: e.speciesId,
+      palette: palette(e.palette),
+      origin: e.origin as StoredEggDTO["origin"],
+      parentName: e.parentName,
+      generation: e.generation,
+    })),
+    decor: decor.flatMap((d) => (isIsland(d.island) ? [{ island: d.island, slot: d.slot, itemId: d.itemId }] : [])),
+    residents: graduates.map((g) => ({
+      id: g.id,
+      name: g.name,
+      speciesId: g.speciesId,
+      palette: palette(g.palette),
+      island: isIsland(g.favoriteIsland) ? g.favoriteIsland : HOME_ISLAND[getSpecies(g.speciesId).lineage],
+      level: g.level,
+      generation: g.generation,
+      bornAt: g.bornAt.toISOString(),
+      graduatedAt: (g.graduatedAt ?? g.lastSimulatedAt).toISOString(),
+    })),
+  };
+}
+
+export async function buyItem(user: UserRow, itemId: string, now = new Date()): Promise<string> {
+  const item = ITEMS_BY_ID[itemId];
+  if (!item) throw new GameError("Eso no está en la tienda.");
+  if (item.event && getEvent(dayKey(now, user.timezone))?.id !== item.event)
+    throw new GameError(`${item.name} solo se vende durante su fiesta.`);
+
+  await getDb().transaction(async (tx) => {
+    const paid = await tx
+      .update(users)
+      .set({ coins: sql`${users.coins} - ${item.price}` })
+      .where(and(eq(users.id, user.id), gte(users.coins, item.price)));
+    if (!affected(paid)) throw new GameError("No tienes monedas suficientes.");
+    if (item.kind === "egg") {
+      await tx.insert(storedEggs).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        speciesId: getEggSpeciesIdForLineage("random"),
+        palette: Math.random() < SHOP_RARE_CHANCE ? pick(RARE_PALETTES, Math.random()) : "normal",
+        origin: "tienda",
+        createdAt: now,
+      });
+    } else await addItem(tx, user.id, item.id);
+  });
+  return item.kind === "egg" ? "¡Huevo brillante guardado en la mochila!" : `${item.name}: guardado en la mochila.`;
+}
+
+export type ClaimKind = "mission" | "bonus" | "achievement" | "event";
+
+export async function claimReward(user: UserRow, kind: ClaimKind, id: string, now = new Date()): Promise<string> {
+  const progress = await getProgress(user, now);
+  const day = progress.day;
+  let key: string;
+  let coins = 0;
+  let gift: string | null = null;
+
+  if (kind === "mission") {
+    const mission = progress.missions.find((m) => m.id === id);
+    if (!mission || mission.progress < mission.goal) throw new GameError("Esa misión aún no está completa.");
+    key = `mission:${day}:${id}`;
+    coins = mission.coins;
+  } else if (kind === "bonus") {
+    if (!progress.bonus.ready) throw new GameError("Cobra antes las tres misiones.");
+    key = `bonus:${day}`;
+    coins = progress.bonus.coins;
+  } else if (kind === "achievement") {
+    const achievement = progress.achievements.find((a) => a.id === id);
+    if (!achievement || achievement.progress < achievement.goal) throw new GameError("Ese logro aún no está completo.");
+    key = `logro:${id}`;
+    coins = achievement.coins;
+  } else {
+    const event = getEvent(day);
+    if (!event) throw new GameError("Hoy no hay ninguna fiesta.");
+    key = eventClaimKey(event, day);
+    gift = event.gift;
+  }
+
+  await getDb().transaction(async (tx) => {
+    const claimed = await tx.insert(userClaims).ignore().values({ userId: user.id, key, claimedAt: now });
+    if (!affected(claimed)) throw new GameError("Ya lo habías recogido.");
+    if (coins) await pay(tx, user.id, coins);
+    if (gift) await addItem(tx, user.id, gift);
+    if (kind === "mission") await bump(tx, user.id, "missions", 1);
+    // Los contadores de días pasados ya no sirven.
+    if (kind === "bonus")
+      await tx
+        .delete(userCounters)
+        .where(and(eq(userCounters.userId, user.id), like(userCounters.key, "d:%"), notLike(userCounters.key, `d:${day}:%`)));
+  });
+
+  if (kind === "mission") {
+    const pet = await getSimulatedActivePet(user, now);
+    if (pet && pet.status === "alive" && pet.stage !== "egg") await persistPetState(addBond(pet, MISSION_BOND, now));
+  }
+  return gift ? `Regalo recogido: ${ITEMS_BY_ID[gift].name}.` : `+${coins} monedas.`;
+}
+
+export async function placeDecor(user: UserRow, island: string, slot: number, itemId: string | null) {
+  if (!ISLANDS.some((i) => i.id === island) || slot < 0 || slot >= DECOR_SLOTS)
+    throw new GameError("Ese sitio no existe.");
+  const here = and(eq(islandDecor.userId, user.id), eq(islandDecor.island, island), eq(islandDecor.slot, slot));
+  await getDb().transaction(async (tx) => {
+    if (itemId === null) {
+      await tx.delete(islandDecor).where(here);
+      return;
+    }
+    if (ITEMS_BY_ID[itemId]?.kind !== "decor") throw new GameError("Eso no se puede colocar en la isla.");
+    const [owned] = await tx
+      .select({ qty: inventoryItems.qty })
+      .from(inventoryItems)
+      .where(and(eq(inventoryItems.userId, user.id), eq(inventoryItems.itemId, itemId)))
+      .for("update");
+    await tx.delete(islandDecor).where(here);
+    const used = await tx
+      .select({ total: count() })
+      .from(islandDecor)
+      .where(and(eq(islandDecor.userId, user.id), eq(islandDecor.itemId, itemId)));
+    if ((owned?.qty ?? 0) <= (used[0]?.total ?? 0)) throw new GameError("No te quedan más sin colocar.");
+    await tx.insert(islandDecor).values({ userId: user.id, island, slot, itemId });
+    await bump(tx, user.id, "decor", 1);
+  });
+}
+
+/** Gasta un objeto y guarda a la mascota a la vez: o pasan las dos cosas o ninguna. */
+export async function spendItem(user: UserRow, itemId: string, pet: PetState) {
+  await getDb().transaction(async (tx) => {
+    await takeItem(tx, user.id, itemId);
+    await persistPetState(pet, tx);
+  });
+}
+
+export async function ownsHat(userId: string, itemId: string): Promise<boolean> {
+  if (ITEMS_BY_ID[itemId]?.kind !== "hat") return false;
+  const [row] = await getDb()
+    .select({ qty: inventoryItems.qty })
+    .from(inventoryItems)
+    .where(and(eq(inventoryItems.userId, userId), eq(inventoryItems.itemId, itemId)));
+  return (row?.qty ?? 0) > 0;
+}
+
+/** Pasa el huevo del nido a la mochila. Solo si la mascota sigue viva. */
+export async function collectNestEgg(pet: PetState, now = new Date()): Promise<void> {
+  const genes = inheritGenes(pet);
+  await getDb().transaction(async (tx) => {
+    const taken = await tx
+      .update(pets)
+      .set({ nestEgg: false })
+      .where(and(eq(pets.id, pet.id), eq(pets.nestEgg, true), eq(pets.status, "alive")));
+    if (!affected(taken)) throw new GameError("El nido está vacío.");
+    await tx.insert(storedEggs).values({
+      id: crypto.randomUUID(),
+      userId: pet.userId,
+      speciesId: getEggSpeciesIdForLineage(getSpecies(pet.speciesId).lineage),
+      palette: genes.palette,
+      trait: genes.trait ?? null,
+      favoriteFood: genes.favoriteFood ?? null,
+      favoriteIsland: genes.favoriteIsland ?? null,
+      origin: "herencia",
+      parentName: pet.name,
+      generation: pet.generation + 1,
+      createdAt: now,
+    });
+  });
+}
+
+/** Saca un huevo de la mochila y lo pone en el nido. */
+export async function incubateStoredEgg(user: UserRow, eggId: string, name: string): Promise<PetState> {
+  return getDb().transaction(async (tx) => {
+    // Bloquea la cuenta: dos peticiones a la vez no pueden dejar dos mascotas.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+    const active = await tx
+      .select({ id: pets.id })
+      .from(pets)
+      .where(and(eq(pets.userId, user.id), inArray(pets.status, ["alive", "paused"])))
+      .limit(1);
+    if (active[0]) throw new GameError("Ya tienes una mascota activa.");
+    const [egg] = await tx
+      .select()
+      .from(storedEggs)
+      .where(and(eq(storedEggs.id, eggId), eq(storedEggs.userId, user.id)));
+    if (!egg) throw new GameError("Ese huevo ya no está en la mochila.");
+    await tx.delete(storedEggs).where(eq(storedEggs.id, egg.id));
+    return createNewEgg(user.id, name, egg, tx);
+  });
+}
+
+/** Cierra la crianza. Devuelve falso si otra petición ya la había cerrado. */
+export async function saveGraduation(pet: PetState): Promise<boolean> {
+  const done = await getDb()
+    .update(pets)
+    .set({ status: "graduated", graduatedAt: pet.graduatedAt, hat: null, favoriteIsland: pet.favoriteIsland })
+    .where(and(eq(pets.id, pet.id), eq(pets.status, "alive"), eq(pets.nestEgg, false)));
+  return affected(done) === 1;
+}
+
+// ── Álbum ─────────────────────────────────────────────────
+
+export async function addMoment(
+  pet: PetState,
+  kind: AlbumEntryDTO["kind"],
+  now = new Date(),
+  photo?: { type: string; data: Buffer }
+) {
+  await getDb().insert(albumEntries).values({
+    id: crypto.randomUUID(),
+    userId: pet.userId,
+    kind,
+    petName: pet.name,
+    speciesId: pet.speciesId,
+    palette: pet.palette,
+    createdAt: now,
+    imageType: photo?.type ?? null,
+    image: photo?.data ?? null,
+  });
+}
+
+export async function countPhotos(userId: string): Promise<number> {
+  const [row] = await getDb()
+    .select({ total: count() })
+    .from(albumEntries)
+    .where(and(eq(albumEntries.userId, userId), isNotNull(albumEntries.imageType)));
+  return row?.total ?? 0;
+}
+
+export async function getAlbum(userId: string): Promise<AlbumEntryDTO[]> {
+  const rows = await getDb()
+    .select({
+      id: albumEntries.id,
+      kind: albumEntries.kind,
+      petName: albumEntries.petName,
+      speciesId: albumEntries.speciesId,
+      palette: albumEntries.palette,
+      createdAt: albumEntries.createdAt,
+      imageType: albumEntries.imageType,
+    })
+    .from(albumEntries)
+    .where(eq(albumEntries.userId, userId))
+    .orderBy(desc(albumEntries.createdAt))
+    .limit(200);
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind as AlbumEntryDTO["kind"],
+    petName: r.petName,
+    speciesId: r.speciesId,
+    palette: palette(r.palette),
+    createdAt: r.createdAt.toISOString(),
+    hasImage: r.imageType !== null,
+  }));
+}
+
+/** Lee una foto en base64 y comprueba que de verdad sea una imagen. */
+export function parsePhoto(dataUrl: string): { type: string; data: Buffer } {
+  const match = /^data:image\/(jpeg|webp|png);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) throw new GameError("La foto no se pudo leer.");
+  const data = Buffer.from(match[2], "base64");
+  if (data.length > MAX_PHOTO_BYTES) throw new GameError("La foto pesa demasiado.");
+  const type =
+    data[0] === 0xff && data[1] === 0xd8
+      ? "image/jpeg"
+      : data.toString("latin1", 0, 4) === "RIFF" && data.toString("latin1", 8, 12) === "WEBP"
+        ? "image/webp"
+        : data.toString("latin1", 1, 4) === "PNG"
+          ? "image/png"
+          : null;
+  if (!type) throw new GameError("La foto no se pudo leer.");
+  return { type, data };
+}

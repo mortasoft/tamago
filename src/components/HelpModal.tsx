@@ -47,9 +47,34 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         <section>
           <h3 className="font-extrabold text-base mb-2">Su mundo</h3>
           <p>
-            Arrastra para girar la isla. Toca a tu mascota para hacerle cosquillas, el suelo para que
-            vaya hasta allí y las cacas para limpiarlas. Con Viajar cambias de isla. En el teclado,
-            las teclas del 1 al 6 son los cuidados de la barra.
+            Arrastra para girar la isla. Toca a tu mascota para mimarla, el suelo para que vaya hasta
+            allí y las cacas para limpiarlas. Con Viajar cambias de isla: cada una tiene su tiempo,
+            su minijuego y sitio para tres muebles. En el teclado, las teclas del 1 al 6 son los
+            cuidados de la barra.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Carácter y vínculo</h3>
+          <p>
+            Cada mascota tiene un carácter que cambia sus necesidades, una comida favorita, otra que
+            rechaza y una isla preferida. Se descubren jugando y quedan en su ficha: toca su nombre.
+            El vínculo crece un poco cada día con mimos, juegos y misiones.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Huevos y graduación</h3>
+          <p>
+            Una adulta feliz, sana y con buen vínculo puede poner hasta dos huevos. Recógelos: la cría
+            hereda la familia, un gusto y a veces un color raro. Si muere antes, el huevo del nido se
+            pierde. Tras varios días de buena vida adulta podrás graduarla cuando tú quieras, y se
+            mudará al Santuario.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">Monedas</h3>
+          <p>
+            Se ganan con minijuegos, misiones y logros, y se gastan en la tienda de la mochila. Las
+            monedas, los objetos y los huevos guardados son tuyos aunque cambies de mascota.
           </p>
         </section>
       </div>

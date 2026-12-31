@@ -56,7 +56,8 @@ services:
     container_name: tamago-push-worker
     restart: unless-stopped
     depends_on:
-      mariadb:
+      # La app aplica las migraciones al arrancar: el worker espera a que termine.
+      app:
         condition: service_healthy
     command: ["node", "dist/push-worker.mjs"]
     environment:

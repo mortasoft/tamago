@@ -3,6 +3,9 @@ import type { Mood } from "@/lib/game/mood";
 import { getSpecies } from "@/lib/game/species";
 import type { Stage } from "@/lib/game/types";
 import { buildSickKit, type SickKit } from "./sick-kit";
+import type { PaletteId } from "@/lib/game/personality";
+import { buildHat } from "./items";
+import { tintTree } from "./palette";
 import { buildAnatomy, type Anatomy } from "./anatomy";
 import { UNIT } from "./figure";
 import { getLook } from "./looks";
@@ -66,11 +69,32 @@ function skinMaterial() {
 }
 
 /** Figura completa de una especie en su etapa, sin vida todavía. */
-export function buildCreature(speciesId: string, stage: Stage) {
+export function buildCreature(speciesId: string, stage: Stage, palette: PaletteId = "normal") {
   const material = skinMaterial();
   const anatomy = buildAnatomy(getLook(speciesId), stage, material);
+  tintTree(anatomy.joints.root, palette, anatomy.joints.hat);
   const face = addFace(anatomy.joints.head, anatomy);
   return { material, anatomy, face };
+}
+
+/** Pone un sombrero en la coronilla. Oculta el que la especie trae de serie. */
+export function putHat(anatomy: Anatomy, id: string | null) {
+  const { head, hat } = anatomy.joints;
+  const old = head.getObjectByName("sombrero");
+  if (old instanceof THREE.Mesh) {
+    old.removeFromParent();
+    old.geometry.dispose();
+    (old.material as THREE.Material).dispose();
+  }
+  const node = id ? buildHat(id) : null;
+  if (hat) hat.visible = !node;
+  if (!node) return null;
+  node.name = "sombrero";
+  node.scale.setScalar(anatomy.headWidth);
+  node.position.copy(anatomy.crown.position);
+  node.position.y -= anatomy.headWidth * 0.03;
+  head.add(node);
+  return node;
 }
 
 type EyeLook = "open" | "closed" | "happy" | "half";
@@ -202,7 +226,7 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   return face;
 }
 
-type Act = "wave" | "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
+type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
 
 export interface CreatureEvents {
   onStep?: () => void;
@@ -226,6 +250,8 @@ export class Creature {
   private readonly figureHeight: number;
   private readonly halfWidth: number;
   private readonly winged: boolean;
+  /** Cuánto baja al sentarse. Un bebé no tiene piernas que doblar. */
+  private readonly seat: number;
   private readonly droop: boolean;
   private readonly tint = new THREE.Color("#ffffff");
 
@@ -234,6 +260,12 @@ export class Creature {
   resting = false;
   gravity = 11;
   roam = 1.25;
+  /** Centro de sus paseos. */
+  readonly home = new THREE.Vector3(0, 0, 0.25);
+  /** En un minijuego la mueve la partida: aquí solo anda y gira. */
+  private driven: { moving: number; yaw: number } | null = null;
+  /** Altura a la que la suben los globos. */
+  lift = 0;
   /** Punto que sigue con la mirada, en el plano de la cámara (-1..1). */
   gaze = new THREE.Vector2();
   /** Ángulo de la cámara: en reposo mira a quien juega aunque se gire la isla. */
@@ -272,10 +304,10 @@ export class Creature {
   /** 0 de pie, 1 sentada. */
   private sit = 0;
 
-  constructor(speciesId: string, stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}) {
+  constructor(speciesId: string, stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}, palette: PaletteId = "normal") {
     const species = getSpecies(speciesId);
     const look = getLook(speciesId);
-    const { material, anatomy, face } = buildCreature(speciesId, stage);
+    const { material, anatomy, face } = buildCreature(speciesId, stage, palette);
     this.anatomy = anatomy;
     this.material = material;
     this.face = face;
@@ -284,6 +316,7 @@ export class Creature {
     this.halfWidth = anatomy.halfWidth;
     this.height = anatomy.height * this.scale;
     this.hopper = species.lineage === "conejos" || species.id.startsWith("slime");
+    this.seat = stage === "baby" ? 0 : anatomy.pivotOf("legL").y * 0.72;
     this.floater = FLOATERS.has(speciesId);
     this.winged = look.arms === "wing" || look.arms === "flipper" || speciesId === "pollito";
     this.droop = look.ears === "lop" || look.ears === "floppy";
@@ -299,6 +332,23 @@ export class Creature {
 
   get width() {
     return this.halfWidth * 2;
+  }
+
+  private hat: THREE.Object3D | null = null;
+  private hatId: string | null = null;
+
+  setHat(id: string | null) {
+    if (id === this.hatId) return;
+    this.hatId = id;
+    this.hat = putHat(this.anatomy, id);
+  }
+
+  /** Un gesto a petición: para saludar, posar o reaccionar. */
+  gesture(act: "wave" | "cheer" | "look" | "idle", seconds = 2) {
+    if (this.asleep) return;
+    this.arrive = null;
+    if (act === "cheer") this.cheer(3);
+    else this.set(act, seconds);
   }
 
   /** Cuelga algo del cuerpo, en sus medidas sin escalar. */
@@ -343,6 +393,12 @@ export class Creature {
     if (!this.asleep) this.set("shake", seconds);
   }
 
+  refuse(seconds = 0.9) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.set("refuse", seconds);
+  }
+
   eat(seconds = 1.9) {
     this.set("eat", seconds);
   }
@@ -359,7 +415,15 @@ export class Creature {
     this.until = seconds;
   }
 
+  drive(moving: number, yaw: number) {
+    this.driven = { moving, yaw };
+  }
+
   private decide() {
+    if (this.driven) {
+      this.set("idle", 1);
+      return;
+    }
     if (this.asleep || this.resting) {
       this.set("sleep", 1);
       return;
@@ -369,7 +433,7 @@ export class Creature {
     if (this.act !== "walk" && roll < (low ? 0.3 : 0.62)) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random()) * this.roam;
-      this.walkTo(Math.cos(a) * r, Math.sin(a) * r * 0.7 + 0.25);
+      this.walkTo(this.home.x + Math.cos(a) * r, this.home.z + Math.sin(a) * r * 0.7);
       return;
     }
     if (low) this.set(roll < 0.7 ? "idle" : "look", rand(1.8, 3.4));
@@ -431,11 +495,16 @@ export class Creature {
         if (this.hopper && this.grounded && facing > 0.7) this.jump(low ? 1.7 : 2.5);
       }
     }
+    if (this.driven) {
+      heading = this.driven.yaw;
+      walking = this.driven.moving;
+    }
     this.moving += (walking - this.moving) * Math.min(1, dt * 9);
 
     // Orientación: hacia donde va; en reposo, hacia quien mira.
     let want = heading ?? this.viewYaw + (this.frozen ? 0 : this.gaze.x * 0.55);
     if (this.act === "look") want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
+    if (this.act === "refuse") want = this.viewYaw + Math.sin(this.clock * 22) * 0.48 * Math.max(0, 1 - this.clock / this.until);
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -510,7 +579,8 @@ export class Creature {
       y += Math.abs(Math.sin(this.topple)) * this.halfWidth * 0.68;
       x += Math.sin(this.topple) * this.figureHeight * 0.4;
     }
-    y -= this.sit * this.anatomy.pivotOf("legL").y * 0.72;
+    y -= this.sit * this.seat;
+    y += this.lift / this.scale;
     this.body.position.set(x, y, 0);
     this.body.rotation.set(pitch, 0, roll + this.topple);
     this.body.scale.set(1 + flat * 0.55 - breath * 0.5, 1 - flat + breath, 1 + flat * 0.55 - breath * 0.5);
@@ -571,7 +641,7 @@ export class Creature {
         ? this.faint >= 1 ? "flat" : "sad"
         : eating || this.act === "cheer" || (this.mood === "hungry" && this.act !== "sleep")
         ? "open"
-        : this.ill
+        : this.ill || this.act === "refuse"
           ? "flat"
           : this.mood === "sad"
           ? "sad"
@@ -675,6 +745,7 @@ export class Creature {
 
     // La bolsa de hielo ocupa el sitio de sombreros y coronas.
     if (joints.hat) joints.hat.scale.setScalar(Math.max(0.001, 1 - this.sickness));
+    if (this.hat) this.hat.scale.setScalar(this.anatomy.headWidth * Math.max(0.001, 1 - this.sickness));
   }
 
   dispose() {

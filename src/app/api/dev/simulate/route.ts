@@ -1,3 +1,4 @@
+import { eq, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -8,6 +9,10 @@ import {
   getActiveStageHours,
   simulatePet,
 } from "@/lib/game/simulation";
+import { GRADUATION } from "@/lib/game/lifecycle";
+import { getProgress } from "@/lib/progress-service";
+import { getDb } from "@/db";
+import { users } from "@/db/schema";
 import { SPECIES_BY_ID } from "@/lib/game/species";
 import {
   createNewEgg,
@@ -25,6 +30,9 @@ const devSimSchema = z.object({
     "force_evo",
     "kill",
     "set_species",
+    "add_coins",
+    "nest_egg",
+    "ready_graduate",
   ]),
   hours: z.number().min(0.1).max(168).optional(),
   xp: z.number().int().min(10).max(5000).optional(),
@@ -79,6 +87,7 @@ export async function POST(request: NextRequest) {
     pet.deathCause = null;
     pet.pendingEvolutionSpeciesId = null;
     pet.stageUpdatedAt = now;
+    pet.stageActiveMinutes = 0;
     pet.lastSimulatedAt = now;
 
     if (target.stage === "egg") {
@@ -120,7 +129,7 @@ export async function POST(request: NextRequest) {
     }
     case "add_xp": {
       pet = addXp(pet, parsed.data.xp ?? 200);
-      const next = computeNextEvolution(pet, Math.max(30, getActiveStageHours(pet, now)));
+      const next = computeNextEvolution(pet, Math.max(30, getActiveStageHours(pet)));
       if (next) pet.pendingEvolutionSpeciesId = next;
       break;
     }
@@ -143,6 +152,25 @@ export async function POST(request: NextRequest) {
       }
       break;
     }
+    case "add_coins": {
+      await getDb().update(users).set({ coins: sql`${users.coins} + 200` }).where(eq(users.id, user.id));
+      break;
+    }
+    case "nest_egg": {
+      if (pet.stage === "adult" && !pet.nestEgg) {
+        pet.nestEgg = true;
+        pet.eggsLaid += 1;
+      }
+      break;
+    }
+    case "ready_graduate": {
+      pet.stageActiveMinutes = Math.max(pet.stageActiveMinutes, GRADUATION.minutes);
+      pet.bond = 100;
+      pet.isSick = false;
+      pet.careScoreSum = 90;
+      pet.careScoreTicks = 1;
+      break;
+    }
     case "kill": {
       pet.status = "dead";
       pet.health = 0;
@@ -156,6 +184,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     pet: petStateToDTO(pet, now),
+    progress: await getProgress(user, now),
     message: `Simulación dev ejecutada: ${parsed.data.mode}`,
   });
 }

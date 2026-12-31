@@ -16,7 +16,13 @@ import {
   sendWebPushNotification,
 } from "@/lib/push";
 
-const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 horas
+const HOUR_MS = 60 * 60 * 1000;
+const COOLDOWN_MS = 2 * HOUR_MS;
+/** Avisos sin prisa: con uno de vez en cuando basta. */
+const SLOW_COOLDOWN_MS: Partial<Record<AlertType, number>> = {
+  nest_egg: 12 * HOUR_MS,
+  graduation_ready: 72 * HOUR_MS,
+};
 const INTERVAL_MS = Number.parseInt(
   process.env.PUSH_WORKER_INTERVAL_MS ?? "300000",
   10
@@ -42,6 +48,14 @@ const ALERT_COPY: Record<AlertType, (name: string) => { title: string; body: str
   evolution_ready: (name) => ({
     title: `¡${name} puede evolucionar!`,
     body: "Entra ahora para descubrir su nueva forma.",
+  }),
+  nest_egg: (name) => ({
+    title: `¡${name} ha puesto un huevo!`,
+    body: "Recógelo del nido para guardarlo en tu mochila.",
+  }),
+  graduation_ready: (name) => ({
+    title: `${name} ya puede graduarse`,
+    body: "No hay prisa: cuando quieras, puede mudarse al Santuario.",
   }),
 };
 
@@ -101,9 +115,9 @@ async function runOnce(): Promise<void> {
     if (alerts.length === 0) continue;
 
     const userSubs = subsByUser.get(userId) ?? [];
-    const cooldownSince = new Date(now.getTime() - COOLDOWN_MS);
 
     for (const alertType of alerts) {
+      const cooldownSince = new Date(now.getTime() - (SLOW_COOLDOWN_MS[alertType] ?? COOLDOWN_MS));
       const recent = await db
         .select({ id: pushAlertLogs.id })
         .from(pushAlertLogs)
