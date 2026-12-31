@@ -26,6 +26,25 @@ export interface PlayOptions extends Partial<Omit<Vary, "island">> {
 export type Volumes = Record<Bus, number>;
 
 const VOLUME_KEY = "tamago:volumen";
+const SOUND_KEY = "tamago:sonido";
+
+/** Última preferencia usada en este dispositivo: vale para antes de iniciar sesión. */
+export function readSoundOn(): boolean {
+  try {
+    return window.localStorage.getItem(SOUND_KEY) !== "no";
+  } catch {
+    return true;
+  }
+}
+
+export function rememberSoundOn(on: boolean) {
+  try {
+    window.localStorage.setItem(SOUND_KEY, on ? "si" : "no");
+  } catch {
+    // Sin almacenamiento se pregunta de nuevo la próxima vez.
+  }
+}
+
 export const DEFAULT_VOLUMES: Volumes = { music: 0.7, effects: 0.8, ambience: 0.7 };
 const TICK = 200;
 const AHEAD = 1.2;

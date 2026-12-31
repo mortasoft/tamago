@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { playSound } from "@/lib/audio";
+import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
 import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
@@ -415,8 +415,11 @@ export function TamagoApp({
 
   const handleLogout = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/logout", { method: "POST" });
-      if (!res.ok) return false;
+      const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+      const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
+      const { ok } = await requestJson("/api/auth/logout", "POST", { endpoint: subscription?.endpoint });
+      if (!ok) return false;
+      await subscription?.unsubscribe().catch(() => false);
       window.location.href = "/";
       return true;
     } catch {
@@ -651,6 +654,7 @@ export function TamagoApp({
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
   const close = () => setActiveModal("none");
 
+  useEffect(() => rememberSoundOn(user.soundEnabled), [user.soundEnabled]);
   const silent = Boolean(departed || evolving || graduating);
   useGameAudio({
     enabled: user.soundEnabled,

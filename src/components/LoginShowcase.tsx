@@ -1,9 +1,12 @@
 "use client";
 
+import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { readSoundOn, rememberSoundOn } from "@/lib/audio";
 import type { IslandId } from "@/lib/world/island-list";
 import type { WorldState } from "@/lib/world/world";
 import type { Stage } from "@/lib/game/types";
+import { useGameAudio } from "./useGameAudio";
 import { WorldView } from "./WorldView";
 
 const TOUR: Array<{ island: IslandId; speciesId: string; stage: Stage; hour: number }> = [
@@ -36,5 +39,40 @@ export function LoginShowcase() {
     }),
     [stop]
   );
-  return <WorldView state={state} label="Mascotas paseando por sus islas" />;
+  // null hasta leer la preferencia guardada en este dispositivo.
+  const [sound, setSound] = useState<boolean | null>(null);
+  useEffect(() => setSound(readSoundOn()), []);
+  useGameAudio({
+    enabled: sound === true,
+    // Una sola canción: cambiarla en cada isla la cortaría a medias.
+    track: "pradera",
+    island: TOUR[stop].island,
+    weather: "sol",
+    night: false,
+    asleep: false,
+    poops: 0,
+    covered: false,
+    prizes: 0,
+    evoReady: false,
+    need: null,
+  });
+
+  return (
+    <>
+      <WorldView state={state} zoomControls={false} label="Mascotas paseando por sus islas" />
+      {sound !== null && (
+        <button
+          type="button"
+          className="zoom-button login-sound"
+          aria-label={sound ? "Silenciar" : "Activar el sonido"}
+          onClick={() => {
+            rememberSoundOn(!sound);
+            setSound(!sound);
+          }}
+        >
+          {sound ? <Volume2 className="w-5 h-5" aria-hidden /> : <VolumeX className="w-5 h-5" aria-hidden />}
+        </button>
+      )}
+    </>
+  );
 }

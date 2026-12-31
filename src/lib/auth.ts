@@ -73,28 +73,20 @@ export async function deleteSessionByToken(token: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.id, id));
 }
 
+/** null solo si no hay sesión válida. Un fallo de la base de datos se propaga: no es lo mismo que haber salido. */
 export async function getCurrentUser(): Promise<UserRow | null> {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    if (!token) return null;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
 
-    const db = getDb();
-    const id = hashToken(token);
-    const now = new Date();
+  const rows = await getDb()
+    .select({ user: users })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .limit(1);
 
-    const rows = await db
-      .select({ user: users })
-      .from(sessions)
-      .innerJoin(users, eq(sessions.userId, users.id))
-      .where(and(eq(sessions.id, id), gt(sessions.expiresAt, now)))
-      .limit(1);
-
-    return rows[0]?.user ?? null;
-  } catch (error) {
-    console.error("[auth] Error obteniendo usuario actual:", error);
-    return null;
-  }
+  return rows[0]?.user ?? null;
 }
 
 export async function upsertGoogleUser(profile: {

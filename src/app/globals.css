@@ -64,6 +64,12 @@ body {
 .hud-login {
   justify-content: flex-end;
 }
+.login-sound {
+  position: absolute;
+  z-index: 3;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+}
 
 .world {
   position: absolute;
