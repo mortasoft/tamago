@@ -3,6 +3,7 @@ import type { Mood } from "@/lib/game/mood";
 import { getSpecies } from "@/lib/game/species";
 import { getCreatureSprite } from "@/lib/game/sprites";
 import type { Stage } from "@/lib/game/types";
+import { buildSickKit, type SickKit } from "./sick-kit";
 import { buildFigure, UNIT, type FaceAnchor, type Figure } from "./figure";
 
 const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 0.78, child: 0.9, teen: 1.02, adult: 1.16 };
@@ -24,16 +25,22 @@ export function figureMaterial(skin?: THREE.Texture) {
     sheenColor: new THREE.Color("#ffffff"),
   });
   if (skin) {
+    const sick = { value: 0 };
+    material.userData.sick = sick;
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.uSick = sick;
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aBack;\nvarying float vBack;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBack = aBack;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vBack;")
+        .replace("#include <common>", "#include <common>\nvarying float vBack;\nuniform float uSick;")
         .replace(
           "#include <map_fragment>",
           `vec2 skinUv = vec2(clamp(vMapUv.x, 0.01, 0.99) * 0.5, vMapUv.y);
-          diffuseColor *= mix(texture2D(map, skinUv), texture2D(map, skinUv + vec2(0.5, 0.0)), vBack);`
+          diffuseColor *= mix(texture2D(map, skinUv), texture2D(map, skinUv + vec2(0.5, 0.0)), vBack);
+          // Verde de mareo sobre cualquier color, sin perder las marcas de la piel.
+          float shade = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.03, 0.14, 0.02), vec3(0.24, 0.66, 0.09), sqrt(shade)), uSick);`
         );
     };
     material.customProgramCacheKey = () => "tamago-skin";
@@ -177,6 +184,9 @@ export class Creature {
   private readonly body = new THREE.Group();
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
   private readonly face: Face;
+  private readonly figure: Figure;
+  private kit: SickKit | null = null;
+  private sickness = 0;
   private readonly rest: Float32Array;
   private readonly scale: number;
   private readonly hopper: boolean;
@@ -197,6 +207,8 @@ export class Creature {
   glow = 0;
   /** Quieta y de frente, sin decidir nada: la usa la evolución. */
   frozen = false;
+  /** Sigue con fiebre hasta que la medicina le cae encima. */
+  healing = false;
   spin = 0;
 
   private act: Act = "idle";
@@ -224,6 +236,7 @@ export class Creature {
       detail: 3,
       beakKey: species.lineage === "aves" ? "A" : undefined,
     });
+    this.figure = figure;
     this.material = figureMaterial(figure.skin);
     this.scale = STAGE_SCALE[stage];
     this.figureHeight = figure.height;
@@ -246,6 +259,15 @@ export class Creature {
     return this.root.position;
   }
 
+  get ill() {
+    return this.mood === "sick" || this.healing;
+  }
+
+  /** Alto con la bolsa de hielo puesta. */
+  get top() {
+    return this.height + this.sickness * 0.3 * this.scale;
+  }
+
   get grounded() {
     return this.root.position.y <= 0.001;
   }
@@ -259,7 +281,8 @@ export class Creature {
   poke() {
     this.squashV += 9;
     this.swayV.x += rand(-6, 6);
-    if (!this.asleep) this.cheer(1);
+    if (this.ill) this.shake(0.7);
+    else if (!this.asleep) this.cheer(1);
   }
 
   cheer(times = 3) {
@@ -294,7 +317,7 @@ export class Creature {
       this.set("sleep", 1);
       return;
     }
-    const low = this.mood === "sick" || this.mood === "sad" || this.mood === "tired" || this.mood === "hungry";
+    const low = this.ill || this.mood === "sad" || this.mood === "tired" || this.mood === "hungry";
     const roll = Math.random();
     if (this.act !== "walk" && roll < (low ? 0.3 : 0.62)) {
       const a = Math.random() * Math.PI * 2;
@@ -323,7 +346,7 @@ export class Creature {
     }
     this.clock += dt;
     const p = this.root.position;
-    const low = this.mood === "sick" || this.mood === "sad" || this.mood === "tired";
+    const low = this.ill || this.mood === "sad" || this.mood === "tired";
     if (this.asleep && this.act !== "sleep" && this.act !== "walk") this.decide();
     if (!this.asleep && !this.resting && this.act === "sleep") this.cheer(1);
     if (this.clock > this.until) {
@@ -404,6 +427,7 @@ export class Creature {
 
     this.pose(time, low);
     this.express(dt, time);
+    this.nurse(dt, time);
     this.deform(time);
   }
 
@@ -423,7 +447,13 @@ export class Creature {
       flat += 0.05;
       pitch += 0.1;
     }
-    if (this.mood === "sick" && !this.asleep) x += Math.sin(time * 26) * 0.008 * calm;
+    if (this.ill) {
+      // Se tambalea mareada y le dan escalofríos a ratos.
+      const chill = Math.max(0, Math.sin(time * 1.3)) ** 6;
+      x += Math.sin(time * 38) * 0.022 * chill * calm;
+      if (!this.asleep) roll += Math.sin(time * 1.1) * 0.06 * calm;
+      flat += Math.sin(time * 38) * 0.006 * chill * calm;
+    }
     if (this.act === "eat") pitch += 0.2 + Math.abs(Math.sin(this.clock * 9)) * 0.12;
     if (this.act === "peck") pitch += Math.max(0, Math.sin(this.clock * 8.4)) * 0.38 * calm;
     if (this.act === "shake") roll += Math.sin(this.clock * 34) * 0.13 * calm * Math.max(0, 1 - this.clock / this.until);
@@ -431,13 +461,45 @@ export class Creature {
     this.body.rotation.set(pitch, 0, roll);
     this.body.scale.set(1 + flat * 0.55 - breath * 0.5, 1 - flat + breath, 1 + flat * 0.55 - breath * 0.5);
 
-    const targetTint = this.mood === "sick" ? "#c3dc94" : this.mood === "sad" ? "#c6d0f0" : "#ffffff";
+    const targetTint = !this.ill && this.mood === "sad" ? "#c6d0f0" : "#ffffff";
     this.tint.lerp(new THREE.Color(targetTint), 0.05);
     this.material.color.copy(this.tint);
+    this.material.userData.sick.value = this.sickness * (0.82 + Math.sin(time * 1.6) * 0.08);
     this.material.emissive.set(this.glow > 1.2 ? "#ffffff" : "#fff4d0");
     this.material.emissiveIntensity = this.glow;
     // Con tanta luz solo queda la silueta.
     this.face.group.visible = this.glow < 1.2;
+  }
+
+  private nurse(dt: number, time: number) {
+    if (!this.ill && this.sickness === 0) return;
+    this.kit ??= this.dress();
+    const goal = this.ill ? 1 : 0;
+    this.sickness += Math.sign(goal - this.sickness) * Math.min(Math.abs(goal - this.sickness), dt * 1.8);
+    this.kit.update(this.sickness, time, this.squash - this.sway.y * 0.3, this.act === "eat");
+  }
+
+  /** La bolsa se apoya donde acaba la cabeza de verdad, entre las orejas. */
+  private dress() {
+    const { figure, rest } = this;
+    const box = new THREE.Box3().setFromArray(rest);
+    let y = 0;
+    let z = 0;
+    for (let i = 0; i < rest.length; i += 3) {
+      if (Math.abs(rest[i]) < UNIT * 0.8 && rest[i + 1] > y) {
+        y = rest[i + 1];
+        z = rest[i + 2];
+      }
+    }
+    const place = (a: FaceAnchor) => {
+      const node = new THREE.Group();
+      node.position.copy(a.position);
+      this.face.group.add(node);
+      this.face.anchors.push({ node, rest: a.position.clone() });
+      return node;
+    };
+    const crown = { position: new THREE.Vector3(0, y + UNIT * 0.1, z), normal: new THREE.Vector3(0, 1, 0) };
+    return buildSickKit(place, crown, box.max.x - box.min.x, figure.beak?.anchor ?? (figure.eyes.length ? figure.mouth : null));
   }
 
   private express(dt: number, time: number) {
@@ -449,14 +511,16 @@ export class Creature {
         ? "closed"
         : this.act === "cheer" || eating
           ? "happy"
-          : this.mood === "tired" || this.mood === "sick"
+          : this.mood === "tired" || this.ill
             ? "half"
             : "open"
     );
     face.setMouth(
       eating || this.act === "cheer" || (this.mood === "hungry" && this.act !== "sleep")
         ? "open"
-        : this.mood === "sad" || this.mood === "sick"
+        : this.ill
+          ? "flat"
+          : this.mood === "sad"
           ? "sad"
           : this.mood === "tired" || this.act === "sleep"
             ? "flat"
@@ -489,6 +553,9 @@ export class Creature {
     let ox = x + tip * (this.sway.x * 0.16 + flutter);
     let oy = y + tip * Math.abs(x) * this.sway.y * 0.12;
     let oz = z - tip * this.sway.y * 0.07;
+    // Con fiebre se le caen las orejas.
+    ox += Math.sign(x) * Math.min(1, Math.abs(x) * 3) * tip * 0.1 * this.sickness;
+    oy -= tip * Math.min(1, Math.abs(x) * 2) * 0.16 * this.sickness;
     const foot = Math.max(0, 1 - y / (UNIT * 2.6));
     if (foot > 0 && this.moving > 0.02 && !this.hopper) {
       const s = Math.sin(this.phase + (x < 0 ? Math.PI : 0));

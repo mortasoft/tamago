@@ -480,14 +480,16 @@ export class World {
       for (let i = 0; i < 26; i += 1) this.emit("bubble", at, { delay: i * 0.05, up: 0.9, spread: 1.2, gravity: 0.5, size: 0.06 + Math.random() * 0.13, life: 1.5 });
     } else if (action === "heal") {
       const potion = this.prop("medicine", 0.5);
+      pet.healing = pet.top > pet.height;
       this.stage.add(potion);
       this.tween(this.calm ? 0.4 : 1.3, (t) => {
-        potion.position.set(pet.position.x, pet.position.y + pet.height + 0.9 - easeOut(t) * 0.55, pet.position.z + 0.1);
+        potion.position.set(pet.position.x, pet.position.y + pet.top + 0.9 - easeOut(t) * 0.55, pet.position.z + 0.1);
         potion.rotation.y = t * 7;
         potion.rotation.z = clamp01((t - 0.55) * 3) * 1.9;
         potion.scale.setScalar(0.5 * Math.min(1, t * 6) * (1 - clamp01((t - 0.88) * 8)));
       }, () => {
         potion.removeFromParent();
+        pet.healing = false;
         pet.cheer(2);
         this.sparkle(pet.position.clone().setY(pet.height * 0.6), 12, ["star", "heart"]);
       });
@@ -841,8 +843,11 @@ export class World {
         this.zzz = 1.3;
         this.emit("zzz", this.pet.position.clone().add(new THREE.Vector3(0.35, this.pet.height * 0.85, 0.3)), { up: 0.55, spread: 0.15, gravity: 0.2, size: 0.16, life: 2.4 });
       }
-      if (state?.mood === "sick" && !this.pet.asleep && Math.random() < dt * 1.2)
-        this.emit("bubble", this.pet.position.clone().setY(this.pet.height * 0.9), { up: 0.5, spread: 0.4, gravity: 0.4, size: 0.05, life: 1.2 });
+      // Vapor de fiebre a los lados de la bolsa.
+      if (this.pet.ill && !this.evo && Math.random() < dt * (this.calm ? 0.6 : 2.4)) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.emit("dust", this.pet.position.clone().add(new THREE.Vector3(side * (0.3 + Math.random() * 0.25), this.pet.height * 0.92, 0.1)), { up: 0.55, spread: 0.12, gravity: 0.3, size: 0.075, life: 1.5 });
+      }
       if (state?.evoReady && !this.busy) {
         this.pet.glow = 0.16 + Math.sin(time * 3) * 0.12;
         if (Math.random() < dt * 3) this.sparkle(this.pet.position.clone().setY(0.4), 1, ["star"]);
@@ -938,7 +943,7 @@ export class World {
   private reportBubble() {
     if (!this.handlers.onBubble) return;
     const base = this.pet ? this.pet.position : ZERO;
-    const h = this.pet ? this.pet.height : this.egg ? 1.55 : 1.2;
+    const h = this.pet ? this.pet.top : this.egg ? 1.55 : 1.2;
     TMP.set(base.x, base.y * 0.5 + h + 0.18, base.z).project(this.camera);
     this.handlers.onBubble(((TMP.x + 1) / 2) * this.canvas.clientWidth, ((1 - TMP.y) / 2) * this.canvas.clientHeight);
   }
