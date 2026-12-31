@@ -226,7 +226,7 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   return face;
 }
 
-export type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep";
+export type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep" | "petted" | "sit";
 
 export interface CreatureEvents {
   onStep?: () => void;
@@ -305,6 +305,7 @@ export class Creature {
   private wag = 0;
   /** 0 de pie, 1 sentada. */
   private sit = 0;
+  private faceTarget: { x: number; z: number } | null = null;
 
   constructor(readonly speciesId: string, readonly stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}, palette: PaletteId = "normal") {
     const species = getSpecies(speciesId);
@@ -408,6 +409,32 @@ export class Creature {
     this.set("refuse", seconds);
   }
 
+  petted(seconds = 0.55) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.faceTarget = null;
+    const prev = this.act;
+    this.act = "petted";
+    this.clock = 0;
+    this.until = seconds;
+    this.squashV += 2.2;
+    if (prev !== "petted") this.events.onAct?.("petted");
+  }
+
+  sitDown(seconds = 4) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.set("sit", seconds);
+  }
+
+  faceToward(x: number, z: number) {
+    this.faceTarget = { x, z };
+  }
+
+  get isIdle(): boolean {
+    return this.act === "idle" || this.act === "look";
+  }
+
   eat(seconds = 1.9) {
     this.set("eat", seconds);
   }
@@ -415,6 +442,7 @@ export class Creature {
   walkTo(x: number, z: number, done?: () => void) {
     this.target.set(x, 0, z);
     this.arrive = done ?? null;
+    this.faceTarget = null;
     this.set("walk", 6);
   }
 
@@ -430,6 +458,7 @@ export class Creature {
   }
 
   private decide() {
+    this.faceTarget = null;
     if (this.driven) {
       this.set("idle", 1);
       return;
@@ -513,7 +542,10 @@ export class Creature {
 
     // Orientación: hacia donde va; en reposo, hacia quien mira.
     let want = heading ?? this.viewYaw + (this.frozen ? 0 : this.gaze.x * 0.55);
-    if (this.act === "look") want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
+    if (this.faceTarget && (this.act === "sit" || this.act === "look" || this.act === "peck" || this.act === "wave" || this.act === "cheer")) {
+      want = Math.atan2(this.faceTarget.x - p.x, this.faceTarget.z - p.z);
+    }
+    if (this.act === "look" && !this.faceTarget) want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
     if (this.act === "refuse") want = this.viewYaw + Math.sin(this.clock * 22) * 0.48 * Math.max(0, 1 - this.clock / this.until);
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -588,6 +620,10 @@ export class Creature {
       roll += Math.sin(this.clock * 6.5) * 0.1 * calm;
       flat += Math.abs(Math.sin(this.clock * 6.5)) * 0.045 * calm;
     }
+    if (this.act === "petted") {
+      roll += Math.sin(time * 9) * 0.08 * calm;
+      flat += 0.06;
+    }
     if (this.topple) {
       // Al volcar se apoya en el costado, no se hunde.
       y += Math.abs(Math.sin(this.topple)) * this.halfWidth * 0.68;
@@ -642,11 +678,13 @@ export class Creature {
         ? "half"
         : this.act === "sleep"
         ? "closed"
-        : this.act === "cheer" || this.act === "bathe" || eating
+        : this.act === "cheer" || this.act === "bathe" || this.act === "petted" || eating
           ? "happy"
           : this.mood === "tired" || this.ill
             ? "half"
-            : "open"
+            : this.act === "sit" && this.mood === "happy"
+              ? "happy"
+              : "open"
     );
     face.setMouth(
       this.soul
@@ -698,12 +736,12 @@ export class Creature {
     const stride = Math.sin(this.phase);
     const asleep = act === "sleep" || this.faint >= 1;
     const cheering = act === "cheer";
-    this.sit += ((act === "sleep" ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
+    this.sit += ((act === "sleep" || act === "sit" ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
 
     // Cabeza: mira, asiente y va un pelín por detrás del cuerpo.
     const nod = act === "eat" ? 0.14 + Math.abs(Math.sin(clock * 9)) * 0.16 : act === "peck" ? Math.max(0, Math.sin(clock * 8.4)) * 0.55 * calm : 0;
-    const turn = act === "look" ? Math.sin(clock * 2.1) * 0.3 : THREE.MathUtils.clamp(this.lookYaw, -1, 1) * 0.3;
-    const tilt = act === "wave" ? 0.14 : cheering ? Math.sin(clock * 9) * 0.1 : Math.sin(time * 0.9) * 0.035;
+    const turn = act === "look" && !this.faceTarget ? Math.sin(clock * 2.1) * 0.3 : THREE.MathUtils.clamp(this.lookYaw, -1, 1) * 0.3;
+    const tilt = act === "wave" ? 0.14 : act === "petted" ? Math.sin(time * 7) * 0.16 : cheering ? Math.sin(clock * 9) * 0.1 : Math.sin(time * 0.9) * 0.035;
     ease("head", nod + (asleep ? 0.2 : low || this.faint ? 0.16 : -0.02) + moving * 0.04, this.soul ? 0 : turn, tilt * calm + (asleep ? 0.12 : 0) - this.sway.x * 0.12);
 
     for (const [tag, side] of [["L", -1], ["R", 1]] as const) {
@@ -752,7 +790,7 @@ export class Creature {
     }
 
     // Cola: cuanto más contenta, más rápido.
-    const joy = cheering ? 15 : this.mood === "happy" ? 9 : moving > 0.3 ? 7 : 2.6;
+    const joy = cheering ? 15 : act === "petted" ? 14 : this.mood === "happy" ? 9 : moving > 0.3 ? 7 : 2.6;
     this.wag += dt * joy;
     const swing = asleep || low ? 0.05 : cheering ? 0.4 : 0.2;
     ease("tail", low ? -0.2 : 0, Math.sin(this.wag) * swing * calm, Math.sin(this.wag) * swing * 0.35 * calm - this.sway.x * 0.2, Math.min(1, dt * 18));

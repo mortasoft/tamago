@@ -160,6 +160,14 @@ const SMALL: Record<string, Model> = {
     k.add(box(0.68, 0.26, 0.2, 0.06), "#ffd147", { p: [-0.24, 0.62, 0], top: "#fff2a8" });
     k.add(cone(0.36, 0.54, 16), "#ffc21f", { p: [0.34, 0.62, 0], r: [0, 0, -FLAT], top: "#fff2a8" });
   },
+  pelota: (k) => {
+    k.add(ball(0.45, 28, 20), "#ffffff", { p: [0, 0.45, 0] });
+    (["#ff5c8a", "#ffd23f", "#4cc9f0"] as const).forEach((color, i) => {
+      k.add(torus(0.445, 0.055), color, { p: [0, 0.45, 0], r: [0, (i * Math.PI) / 3, 0] });
+    });
+    k.add(ball(0.1, 14, 10), "#ff5c8a", { p: [0, 0.88, 0] });
+    k.add(ball(0.1, 14, 10), "#ff5c8a", { p: [0, 0.02, 0] });
+  },
 };
 
 function mushroom(k: Kit, low: string, high: string) {

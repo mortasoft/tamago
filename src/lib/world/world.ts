@@ -18,6 +18,17 @@ import { EvolutionFx } from "./evolution-fx";
 import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
 import { EggModel, isEggSpecies } from "./egg";
 import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
+import {
+  approachPoint,
+  createFetchBall,
+  DECOR_BEHAVIORS,
+  PET_HEART_INTERVAL,
+  PET_VOICE_INTERVAL,
+  pickDecorInteraction,
+  RUB_START_PX,
+  stepFetchBall,
+  type FetchBallState,
+} from "./interactions";
 import { SHOWER_CALM_TOTAL, SHOWER_TOTAL, ShowerFx } from "./shower-fx";
 
 export interface WorldState {
@@ -71,6 +82,8 @@ export interface WorldHandlers {
   onVoice?: (speciesId: string, stage: Stage, mood: VoiceMood, pan: number) => void;
   /** true mientras corre una animación de cuidado que no debe solaparse. */
   onBusy?: (busy: boolean) => void;
+  onBallCatch?: () => void;
+  onDecorInteract?: (itemId: string, text: string) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -210,12 +223,25 @@ export class World {
   private running = true;
   private slow = 0;
   private lowQuality = false;
+  private batterySaver = false;
   private yaw = 0;
   private yawGoal = 0;
   private pitch = 0;
   private pitchGoal = 0;
   private lastTouch = -10;
-  private drag: { x: number; y: number; moved: number } | null = null;
+  private drag: {
+    x: number;
+    y: number;
+    moved: number;
+    onPet: boolean;
+    petting: boolean;
+    rub: number;
+    heartCd: number;
+    voiceCd: number;
+  } | null = null;
+  private fetch: { state: FetchBallState; mesh: THREE.Mesh; chasingSent: boolean } | null = null;
+  private lastGroundTap = -10;
+  private decorTimer = 12;
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinchDist: number | null = null;
   private hadPinch = false;
@@ -318,7 +344,10 @@ export class World {
       const wasAsleep = this.pet.asleep;
       this.pet.mood = s.mood;
       this.pet.resting = s.paused;
-      if (s.asleep && !wasAsleep) this.pet.walkTo(0, 0.2, () => { if (this.pet) this.pet.asleep = Boolean(this.state?.asleep); });
+      if (s.asleep && !wasAsleep) {
+        this.cancelFetch();
+        this.pet.walkTo(0, 0.2, () => { if (this.pet) this.pet.asleep = Boolean(this.state?.asleep); });
+      }
       if (!s.asleep) this.pet.asleep = false;
     }
   }
@@ -433,6 +462,7 @@ export class World {
       return;
     }
     this.setBusy(true);
+    this.cancelFetch();
     const at = old.position.clone().setY(0);
     const next = this.makePet(s.speciesId!, s.stage);
     next.position.copy(at);
@@ -509,6 +539,7 @@ export class World {
     const pet = this.pet;
     if (!pet) return;
     this.setBusy(true);
+    this.cancelFetch();
     this.syncPoops(0);
     this.syncBed(false);
     pet.asleep = false;
@@ -626,6 +657,7 @@ export class World {
   }
 
   private travel(id: IslandId, animate: boolean) {
+    this.cancelFetch();
     const old = this.islandHolder;
     const day = this.state?.day;
     const next = buildIsland(id, day ? getSeason(day) : undefined);
@@ -826,6 +858,9 @@ export class World {
     }
     const pet = this.pet;
     if (!pet || this.busy) return;
+    if (action === "feed_meal" || action === "feed_snack" || action.startsWith("item:") || action === "clean" || action === "heal") {
+      this.cancelFetch();
+    }
     if (action === "feed_meal" || action === "feed_snack") return this.serve(action === "feed_meal" ? "meal" : "snack");
     if (action.startsWith("item:")) return this.serve(action);
     if (action === "pose_wave") return pet.gesture("wave", 3);
@@ -998,6 +1033,7 @@ export class World {
     }
     this.graduating = true;
     this.setBusy(true);
+    this.cancelFetch();
     pet.asleep = false;
     pet.setHat("birrete");
     const at = pet.position.clone().setY(0);
@@ -1095,8 +1131,74 @@ export class World {
     return new THREE.Mesh(shared.geometry, shared.material);
   }
 
+  // ── Pelota y muebles ────────────────────────────────────
+
+  setBatterySaver(on: boolean) {
+    if (this.batterySaver === on) return;
+    this.batterySaver = on;
+    this.renderer.shadowMap.enabled = !on;
+    this.sun.castShadow = !on;
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.resize();
+  }
+
+  private cancelFetch() {
+    if (!this.fetch) return;
+    disposeTree(this.fetch.mesh);
+    this.fetch = null;
+  }
+
+  throwBall(target?: { x: number; z: number }) {
+    const pet = this.pet;
+    if (!pet || pet.asleep || this.busy || this.evo || this.death || this.state?.paused || this.fetch) return;
+    let tx: number;
+    let tz: number;
+    if (target) {
+      tx = target.x;
+      tz = target.z;
+    } else {
+      const baseAngle = pet.position.x >= 0 ? Math.PI : 0;
+      const angle = baseAngle + (Math.random() - 0.5) * 1.4;
+      const r = 1.15 + Math.random() * 0.5;
+      tx = Math.cos(angle) * r;
+      tz = Math.sin(angle) * r * 0.7;
+    }
+    const mesh = buildSmall("pelota");
+    mesh.scale.setScalar(0.5);
+    mesh.castShadow = !this.batterySaver;
+    const state = createFetchBall({ x: pet.position.x * 0.4, y: 1.6, z: 2.2 }, { x: tx, z: tz }, this.island?.gravity ?? 11);
+    mesh.position.set(state.x, state.y, state.z);
+    this.stage.add(mesh);
+    this.fetch = { state, mesh, chasingSent: false };
+    this.sound("jump", undefined, { rate: 1.25 });
+  }
+
+  private interactWithDecor(slot: number, announce: boolean) {
+    const pet = this.pet;
+    const item = this.decor.get(slot);
+    const spot = this.islandId ? DECOR_SPOTS[this.islandId]?.[slot] : undefined;
+    if (!pet || !item || !spot || pet.asleep || this.busy || this.evo || this.death || this.state?.paused) return;
+    const behavior = DECOR_BEHAVIORS[item.itemId];
+    if (!behavior) return;
+    this.cancelFetch();
+    const target = approachPoint(spot[0], spot[1], behavior.offset);
+    if (announce) this.handlers.onDecorInteract?.(item.itemId, behavior.message);
+    pet.walkTo(target.x, target.z, () => {
+      if (this.pet !== pet || pet.asleep || this.busy) return;
+      pet.faceToward(spot[0], spot[1]);
+      if (behavior.act === "sit") pet.sitDown(behavior.duration);
+      else if (behavior.act === "cheer") pet.cheer(1);
+      else if (behavior.act === "wave") pet.gesture("wave", behavior.duration);
+      else pet.gesture("look", behavior.duration);
+      if (behavior.sparkle) {
+        this.sparkle(pet.position.clone().setY(pet.height * 0.85), 3, [behavior.sparkle]);
+      }
+    });
+  }
+
   private emit(name: string, from: THREE.Vector3, o: { up: number; spread: number; gravity: number; size: number; life: number; delay?: number; spin?: number }) {
-    if (this.particles.length > 120) return;
+    if (this.particles.length > (this.batterySaver ? 40 : 120)) return;
     const mesh = this.particleMesh(name, o.size);
     mesh.position.copy(from);
     mesh.scale.setScalar(0.0001);
@@ -1229,7 +1331,15 @@ export class World {
       this.aim(e);
       if (this.pointers.size === 1) {
         this.hadPinch = false;
-        this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
+        const canRub = Boolean(this.pet && !this.pet.asleep && !this.busy && !this.evo && !this.death && !this.state?.paused);
+        let onPet = false;
+        if (canRub && this.pet) {
+          const ray = new THREE.Raycaster();
+          ray.setFromCamera(this.pointer, this.camera);
+          const center = TMP.copy(this.pet.position).setY(this.pet.position.y + this.pet.height * 0.5);
+          onPet = ray.ray.distanceToPoint(center) < this.pet.height * 0.62;
+        }
+        this.drag = { x: e.clientX, y: e.clientY, moved: 0, onPet, petting: false, rub: 0, heartCd: 0, voiceCd: 0 };
       } else {
         this.hadPinch = true;
         this.drag = null;
@@ -1253,9 +1363,19 @@ export class World {
       if (!this.drag) return;
       const dx = e.clientX - this.drag.x;
       const dy = e.clientY - this.drag.y;
+      const step = Math.hypot(dx, dy);
       this.drag.moved += Math.abs(dx) + Math.abs(dy);
       this.drag.x = e.clientX;
       this.drag.y = e.clientY;
+      if (this.drag.onPet && this.pet && !this.pet.asleep && !this.busy && !this.state?.paused) {
+        this.drag.rub += step;
+        if (this.drag.rub >= RUB_START_PX) {
+          this.drag.petting = true;
+          this.pet.petted(0.55);
+          this.lastTouch = this.time;
+          return;
+        }
+      }
       this.yawGoal = THREE.MathUtils.clamp(this.yawGoal - dx * 0.008, -1.25, 1.25);
       this.pitchGoal = THREE.MathUtils.clamp(this.pitchGoal + dy * 0.004, -0.22, 0.5);
       this.lastTouch = this.time;
@@ -1269,11 +1389,11 @@ export class World {
       if (this.pointers.size === 1) {
         this.pinchDist = null;
         const [remaining] = Array.from(this.pointers.values());
-        this.drag = { x: remaining.x, y: remaining.y, moved: 999 };
+        this.drag = { x: remaining.x, y: remaining.y, moved: 999, onPet: false, petting: false, rub: 0, heartCd: 0, voiceCd: 0 };
         return;
       }
       this.pinchDist = null;
-      if (!this.hadPinch && this.drag && this.drag.moved < 8 && e.type === "pointerup") {
+      if (!this.hadPinch && this.drag && !this.drag.petting && this.drag.moved < 8 && e.type === "pointerup") {
         this.tap();
       }
       this.drag = null;
@@ -1340,12 +1460,28 @@ export class World {
         this.handlers.onResident?.(id);
         return;
       }
-    // Tocar el suelo: va a mirar qué hay.
+    if (this.pet && !this.pet.asleep && !this.busy && !this.state?.paused) {
+      const spots = this.islandId ? DECOR_SPOTS[this.islandId] : [];
+      for (const [slot, item] of this.decor) {
+        const spot = spots[slot];
+        if (spot && hits(TMP.set(spot[0], 0.55, spot[1]), 0.75) && item.itemId in DECOR_BEHAVIORS) {
+          this.interactWithDecor(slot, true);
+          return;
+        }
+      }
+    }
+    // Tocar el suelo: camina; doble toque: lanza la pelota.
     const point = new THREE.Vector3();
     if (this.pet && !this.pet.asleep && !this.busy && !this.state?.paused && ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) {
       if (point.length() < 2.6) {
         point.clampLength(0, 1.55);
-        this.pet.walkTo(point.x, point.z);
+        if (this.time - this.lastGroundTap < 0.35 && !this.fetch) {
+          this.lastGroundTap = -10;
+          this.throwBall({ x: point.x, z: point.z });
+        } else {
+          this.lastGroundTap = this.time;
+          this.pet.walkTo(point.x, point.z);
+        }
       }
     }
   }
@@ -1364,7 +1500,7 @@ export class World {
   private resize() {
     const w = Math.max(1, this.canvas.clientWidth);
     const h = Math.max(1, this.canvas.clientHeight);
-    this.renderer.setPixelRatio(this.lowQuality ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.lowQuality || this.batterySaver ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
     this.camera.aspect = aspect;
@@ -1377,6 +1513,7 @@ export class World {
   private readonly loop = (now: number) => {
     if (!this.running) return;
     this.frame = requestAnimationFrame(this.loop);
+    if (this.batterySaver && this.last && now - this.last < 33) return;
     const raw = this.last ? (now - this.last) / 1000 : 0.016;
     this.last = now;
     this.watchSpeed(raw);
@@ -1436,6 +1573,70 @@ export class World {
     if (this.bedtime > 4 && this.pet) this.pet.asleep = true;
 
     if (this.pet) {
+      if (this.drag?.petting && !this.pet.asleep && !this.busy && !this.state?.paused) {
+        this.drag.heartCd -= dt;
+        this.drag.voiceCd -= dt;
+        if (this.drag.heartCd <= 0) {
+          this.drag.heartCd = PET_HEART_INTERVAL;
+          this.sparkle(this.pet.position.clone().setY(this.pet.height * 0.92), 1, ["heart"]);
+        }
+        if (this.drag.voiceCd <= 0) {
+          this.drag.voiceCd = PET_VOICE_INTERVAL;
+          this.say(this.pet, "happy");
+          this.handlers.onPet?.();
+        }
+      }
+      if (this.fetch) {
+        const { state, mesh } = this.fetch;
+        const result = stepFetchBall(state, dt, { x: this.pet.position.x, z: this.pet.position.z }, this.island?.gravity ?? 11);
+        if (result.bounced) {
+          this.dust(TMP.set(state.x, 0.05, state.z), 4);
+          this.sound("land", undefined, { force: 0.4 });
+        }
+        if (state.phase === "chasing" && !this.fetch.chasingSent) {
+          this.fetch.chasingSent = true;
+          this.pet.walkTo(state.x, state.z);
+        }
+        if (result.pickedUp) {
+          this.sound("tap", this.pet);
+          this.pet.walkTo(0, 0.45);
+        }
+        if (state.phase === "returning") {
+          const facing = this.pet.root.rotation.y;
+          mesh.position.set(
+            this.pet.position.x + Math.sin(facing) * 0.42,
+            this.pet.position.y + this.pet.height * 0.45,
+            this.pet.position.z + Math.cos(facing) * 0.42
+          );
+        } else {
+          mesh.position.set(state.x, state.y, state.z);
+          mesh.rotation.x += dt * 4.5;
+          mesh.rotation.z += dt * 2.5;
+        }
+        if (result.delivered) {
+          const doneMesh = mesh;
+          this.fetch = null;
+          this.pet.cheer(2);
+          this.sparkle(this.pet.position.clone().setY(this.pet.height), 10, ["star", "heart"]);
+          this.say(this.pet, "happy");
+          this.handlers.onBallCatch?.();
+          this.tween(0.35, (t) => doneMesh.scale.setScalar(Math.max(0.001, 0.5 * (1 - t))), () => disposeTree(doneMesh));
+        }
+      }
+      if (!this.pet.asleep && !this.busy && !this.evo && !this.death && !this.fetch && !state?.paused && this.decor.size > 0) {
+        this.decorTimer -= dt;
+        if (this.decorTimer <= 0) {
+          this.decorTimer = 13 + Math.random() * 10;
+          if (this.pet.isIdle && this.islandId) {
+            const spots = DECOR_SPOTS[this.islandId] ?? [];
+            const placed = Array.from(this.decor.entries())
+              .filter(([slot]) => Boolean(spots[slot]))
+              .map(([slot, item]) => ({ slot, itemId: item.itemId, x: spots[slot][0], z: spots[slot][1] }));
+            const pick = pickDecorInteraction(placed);
+            if (pick) this.interactWithDecor(pick.slot, false);
+          }
+        }
+      }
       const px = this.pet.position;
       const head = TMP.copy(px).setY(px.y + this.pet.height * 0.6).project(this.camera);
       this.pet.gaze.set(this.pointer.x - head.x, this.pointer.y - head.y);
