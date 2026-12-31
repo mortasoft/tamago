@@ -1870,6 +1870,364 @@ button.item-tile:disabled > :first-child {
   color: #3d2600;
 }
 
+/* ── Bestiario 3D (Pokédex) ── */
+
+.bestiary-showcase {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, #fffdf8 0%, #eef4ff 100%);
+  box-shadow: inset 0 0 0 2px rgba(31, 36, 56, 0.08);
+}
+@media (min-width: 520px) {
+  .bestiary-showcase {
+    grid-template-columns: 11.5rem 1fr;
+  }
+}
+.bestiary-stage {
+  position: relative;
+  height: 11rem;
+  display: grid;
+  place-items: center;
+  border-radius: 1.15rem;
+  background: radial-gradient(circle at 50% 35%, #d6eaff 0%, #eef5ff 68%, #dde6f7 100%);
+  overflow: hidden;
+}
+.bestiary-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.bestiary-canvas:active {
+  cursor: grabbing;
+}
+.bestiary-drag-hint {
+  position: absolute;
+  bottom: 0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.12rem 0.5rem;
+  border-radius: 99px;
+  background: rgba(31, 36, 56, 0.72);
+  color: #ffffff;
+  font-size: 0.625rem;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bestiary-swatch {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 99px;
+  border: 2px solid rgba(31, 36, 56, 0.2);
+  transition: transform 160ms var(--out), border-color 160ms;
+}
+.bestiary-swatch.is-active {
+  border-color: #1f2438;
+  transform: scale(1.16);
+  box-shadow: 0 0 0 2px #fff;
+}
+.bestiary-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding-inline: 0.75rem;
+  border-radius: 99px;
+  background: #1f2438;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.evo-tree {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  overflow-x: auto;
+  padding: 0.5rem 0.6rem;
+  border-radius: 1rem;
+  background: #f3f6fc;
+  scrollbar-width: none;
+}
+.evo-tree::-webkit-scrollbar {
+  display: none;
+}
+.evo-col-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+.evo-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+.evo-stage-label {
+  font-size: 0.625rem;
+  font-weight: 800;
+  color: #4b5470;
+  text-transform: uppercase;
+}
+.evo-nodes {
+  display: flex;
+  gap: 0.25rem;
+}
+.evo-node {
+  display: grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 0.85rem;
+  background: #fff;
+  border: 2px solid rgba(31, 36, 56, 0.12);
+}
+.evo-node.is-active {
+  border-color: #f5b400;
+  background: #fff7d1;
+}
+
+/* ── Mapa del Archipiélago ── */
+
+.archipelago-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  min-height: 16rem;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(circle at 78% 18%, rgba(84, 52, 152, 0.55) 0%, transparent 38%),
+    radial-gradient(circle at 23% 24%, rgba(208, 232, 255, 0.55) 0%, transparent 36%),
+    linear-gradient(165deg, #4db4eb 0%, #3d98d9 52%, #2c78be 100%);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.archipelago-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.archipelago-svg line {
+  stroke-dasharray: 2.6 2.2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.archipelago-svg .route-idle {
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 2;
+}
+.archipelago-svg .route-active {
+  stroke: #ffe07a;
+  stroke-width: 3.5;
+}
+.archipelago-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  transition: transform 200ms var(--out);
+}
+.archipelago-node:hover {
+  transform: translate(-50%, -55%) scale(1.06);
+}
+.archipelago-node.is-selected {
+  transform: translate(-50%, -56%) scale(1.1);
+  z-index: 2;
+}
+.archipelago-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  padding: 0.15rem;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(4px);
+}
+.archipelago-node.is-selected .archipelago-thumb {
+  background: rgba(255, 224, 122, 0.45);
+  box-shadow: 0 0 0 3px #ffe07a, 0 10px 24px rgba(10, 20, 50, 0.35);
+}
+.archipelago-weather {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 99px;
+  background: #ffffff;
+  color: #1f2438;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.archipelago-here {
+  position: absolute;
+  bottom: -0.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.05rem 0.45rem;
+  border-radius: 99px;
+  background: #1f2438;
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+.archipelago-fav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.archipelago-res {
+  position: absolute;
+  bottom: 0;
+  right: -0.15rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 99px;
+  background: #ffd23f;
+  color: #3d2600;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+.archipelago-label {
+  padding: 0.12rem 0.55rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f2438;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(10, 20, 50, 0.22);
+}
+.archipelago-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 1.25rem;
+  background: #f5f7fc;
+  color: #1f2438;
+}
+.archipelago-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 99px;
+  background: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.archipelago-chip-fav {
+  background: #ffe3ee;
+  color: #a11c52;
+}
+.archipelago-go {
+  min-height: 2.75rem;
+  padding-inline: 1.15rem;
+  border-radius: 99px;
+  background: var(--cta);
+  color: var(--on-cta);
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+.archipelago-go:disabled {
+  background: #e1e5f0;
+  color: #545d7a;
+  cursor: default;
+}
+
+/* ── Visita a isla de amigo ── */
+
+.visit-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: max(0.85rem, env(safe-area-inset-top)) max(0.85rem, env(safe-area-inset-right)) 0 max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.visit-top > * {
+  pointer-events: auto;
+}
+.visit-pill {
+  max-width: min(22rem, 68vw);
+  padding: 0.55rem 0.95rem;
+  border-radius: 1.25rem;
+  background: rgba(255, 253, 248, 0.9);
+  color: #1f2438;
+  box-shadow: var(--lift);
+  backdrop-filter: blur(12px);
+}
+.visit-home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding-inline: 0.95rem;
+  border-radius: 99px;
+  background: #1f2438;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  box-shadow: var(--lift);
+}
+.visit-toast {
+  position: relative;
+  z-index: 3;
+  align-self: center;
+  margin-top: 0.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.95);
+  color: #1f2438;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+.visit-bottom {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding: 0 max(0.85rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.visit-bar {
+  width: min(26rem, 100%);
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.9);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+}
+
 :where(a, button, input, select, summary):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;

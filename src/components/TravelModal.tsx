@@ -1,11 +1,23 @@
 "use client";
 
-import { getWeather, WEATHER_LABELS } from "@/lib/game/calendar";
+import { Cloud, CloudRain, GraduationCap, Heart, Moon, Snowflake, Sun } from "lucide-react";
+import { useState } from "react";
+import { getWeather, WEATHER_LABELS, type Weather } from "@/lib/game/calendar";
 import type { ResidentDTO } from "@/lib/game/types";
-import { ISLAND_GAMES } from "@/lib/world/games/goals";
+import { ARCHIPELAGO_ROUTES, getMapNode } from "@/lib/world/archipelago";
+import { ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
 import { GameDialog } from "./GameDialog";
 import { IslandPortrait } from "./PixelSprite";
+
+function WeatherIcon({ weather }: { weather: Weather }) {
+  const cls = "w-3.5 h-3.5 shrink-0";
+  if (weather === "sol" || weather === "arcoiris") return <Sun className={cls} aria-hidden />;
+  if (weather === "nubes" || weather === "niebla") return <Cloud className={cls} aria-hidden />;
+  if (weather === "lluvia") return <CloudRain className={cls} aria-hidden />;
+  if (weather === "nevada") return <Snowflake className={cls} aria-hidden />;
+  return <Moon className={cls} aria-hidden />;
+}
 
 export function TravelModal({
   current,
@@ -23,32 +35,78 @@ export function TravelModal({
   onTravel: (id: IslandId) => void;
   onClose: () => void;
 }) {
+  const [focused, setFocused] = useState<IslandId>(
+    ISLANDS.some((i) => i.id === current) ? current : "pradera"
+  );
+
+  const selected = ISLANDS.find((i) => i.id === focused) ?? ISLANDS[0];
+  const selectedWeather = getWeather(day, selected.id);
+  const selectedGame = ISLAND_GAMES.find((g) => g.island === selected.id);
+  const selectedResidents = residents.filter((r) => r.island === selected.id);
+  const isHere = selected.id === current;
+
   return (
-    <GameDialog title="Viajar" subtitle="El tiempo cambia cada día" maxWidth={620} onClose={onClose}>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <GameDialog title="Archipiélago" subtitle="Elige una isla en el mapa · el clima cambia cada día" maxWidth={680} onClose={onClose}>
+      <div className="archipelago-map" role="group" aria-label="Mapa del archipiélago">
+        <svg className="archipelago-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {ARCHIPELAGO_ROUTES.map(([from, to]) => {
+            const a = getMapNode(from);
+            const b = getMapNode(to);
+            if (!a || !b) return null;
+            const hot = from === focused || to === focused;
+            return (
+              <line
+                key={`${from}-${to}`}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                className={hot ? "route-active" : "route-idle"}
+              />
+            );
+          })}
+        </svg>
+
         {ISLANDS.map((island) => {
-          const friends = residents.filter((r) => r.island === island.id).length;
+          const node = getMapNode(island.id)!;
+          const weather = getWeather(day, island.id);
+          const count = residents.filter((r) => r.island === island.id).length;
+          const isCurrent = island.id === current;
+          const isFav = island.id === favorite;
+          const isSelected = island.id === focused;
+
           return (
             <button
               key={island.id}
               type="button"
-              aria-pressed={island.id === current}
-              onClick={() => onTravel(island.id)}
-              className="island-choice"
+              aria-pressed={isSelected}
+              style={{ left: `${node.x}%`, top: `${node.y}%` }}
+              onClick={() => setFocused(island.id)}
+              onDoubleClick={() => {
+                if (!isCurrent) onTravel(island.id);
+              }}
+              className={`archipelago-node ${isSelected ? "is-selected" : ""}`}
               data-island={island.id}
             >
-              <IslandPortrait id={island.id} className="w-full aspect-square -my-3" />
-              <span className="font-display text-sm">{island.name}</span>
-              <span className="text-xs font-bold px-2 text-center">
-                {WEATHER_LABELS[getWeather(day, island.id)]} · {ISLAND_GAMES.find((g) => g.island === island.id)?.name}
-              </span>
-              {(island.id === favorite || friends > 0) && (
-                <span className="text-xs font-extrabold px-2 text-center">
-                  {[island.id === favorite && "Su preferida", friends > 0 && (friends === 1 ? "1 graduada" : `${friends} graduadas`)]
-                    .filter(Boolean)
-                    .join(" · ")}
+              <span className="archipelago-thumb">
+                <IslandPortrait id={island.id} className="w-16 h-16 sm:w-20 sm:h-20" />
+                <span className="archipelago-weather" title={WEATHER_LABELS[weather]}>
+                  <WeatherIcon weather={weather} />
                 </span>
-              )}
+                {isCurrent && <span className="archipelago-here">Aquí</span>}
+                {isFav && (
+                  <span className="archipelago-fav" title="Isla preferida">
+                    <Heart className="w-3.5 h-3.5 fill-[#ec4481] text-[#ec4481]" aria-hidden />
+                  </span>
+                )}
+                {count > 0 && (
+                  <span className="archipelago-res" title={`${count} graduada(s)`}>
+                    <GraduationCap className="w-3 h-3" aria-hidden />
+                    {count}
+                  </span>
+                )}
+              </span>
+              <span className="archipelago-label font-display">{island.name}</span>
             </button>
           );
         })}
@@ -56,6 +114,44 @@ export function TravelModal({
           <IslandPortrait id="casa" className="w-full aspect-square -my-3" />
           <span className="font-display text-sm">Casa</span>
           <span className="text-xs font-bold px-2 text-center">Decórala a tu gusto</span>
+        </button>
+      </div>
+
+      {/* Tarjeta de detalle de la isla enfocada */}
+      <div className="archipelago-card mt-3" data-island={selected.id}>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display text-lg leading-tight">{selected.name}</h3>
+            <span className="archipelago-chip">
+              <WeatherIcon weather={selectedWeather} />
+              {WEATHER_LABELS[selectedWeather]}
+            </span>
+            {selected.id === favorite && (
+              <span className="archipelago-chip archipelago-chip-fav">
+                <Heart className="w-3 h-3 fill-current" aria-hidden />
+                Favorita
+              </span>
+            )}
+          </div>
+          {selectedGame && (
+            <p className="text-xs font-bold mt-1 opacity-85">
+              Minijuego: <strong>{selectedGame.name}</strong> (meta: {ISLAND_GAME_GOALS[selectedGame.id]} pts)
+            </p>
+          )}
+          {selectedResidents.length > 0 && (
+            <p className="text-xs font-bold mt-0.5 opacity-80">
+              Viven aquí: {selectedResidents.map((r) => r.name).join(", ")}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={isHere}
+          onClick={() => onTravel(selected.id)}
+          className="archipelago-go shrink-0"
+        >
+          {isHere ? "Estás aquí" : `Viajar a ${selected.name}`}
         </button>
       </div>
     </GameDialog>

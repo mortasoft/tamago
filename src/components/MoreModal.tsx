@@ -1,11 +1,12 @@
 "use client";
 
-import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, Settings, Users, type LucideIcon } from "lucide-react";
 import { GameDialog } from "./GameDialog";
 
-export type MoreId = "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
+export type MoreId = "friends" | "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
 
 const LINKS: Array<{ id: MoreId; label: string; text: string; icon: LucideIcon }> = [
+  { id: "friends", label: "Amigos", text: "Comparte o visita una isla", icon: Users },
   { id: "sanctuary", label: "Santuario", text: "Mascotas graduadas", icon: GraduationCap },
   { id: "album", label: "Álbum", text: "Fotos y momentos", icon: Images },
   { id: "bestiary", label: "Bestiario", text: "Especies y pistas", icon: BookOpen },
