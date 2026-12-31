@@ -36,6 +36,7 @@ import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
 import { DaycareIntroModal } from "./DaycareIntroModal";
 import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
+import { FriendsModal } from "./FriendsModal";
 import { HelpModal } from "./HelpModal";
 import {
   Bubble,
@@ -79,6 +80,7 @@ type ActiveModal =
   | "bag"
   | "pet"
   | "more"
+  | "friends"
   | "sanctuary"
   | "album"
   | "bestiary"
@@ -948,6 +950,7 @@ export function TamagoApp({
       )}
 
       {activeModal === "more" && <MoreModal onOpen={openModal} onClose={close} />}
+      {activeModal === "friends" && <FriendsModal onClose={close} />}
       {activeModal === "sanctuary" && (
         <SanctuaryModal residents={residents} onTravel={canCare ? travel : undefined} onClose={close} />
       )}
