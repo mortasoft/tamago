@@ -722,19 +722,21 @@ export function TamagoApp({
     enabled: user.soundEnabled,
     track: silent
       ? null
-      : activeModal === "minigame"
-        ? "juego"
-        : dark && world.asleep
-          ? "nana"
-          : !alive && hasFarewell
-            ? "recuerdo"
-            : island,
+      : activeModal === "memorial"
+        ? "recuerdo"
+        : activeModal === "minigame"
+          ? "juego"
+          : dark && world.asleep
+            ? "nana"
+            : !alive && hasFarewell
+              ? "recuerdo"
+              : island,
     island,
     weather: getWeather(progressDay, island),
     night: hour >= 20 || hour < 6,
     asleep: dark && world.asleep,
     poops: world.poops,
-    covered: activeModal !== "none",
+    covered: activeModal !== "none" && activeModal !== "memorial" && activeModal !== "sanctuary",
     prizes: badges.missions,
     evoReady,
     need: alive && !isPaused ? (need?.icon ?? null) : null,
@@ -946,7 +948,9 @@ export function TamagoApp({
       )}
 
       {activeModal === "more" && <MoreModal onOpen={openModal} onClose={close} />}
-      {activeModal === "sanctuary" && <SanctuaryModal residents={residents} onClose={close} />}
+      {activeModal === "sanctuary" && (
+        <SanctuaryModal residents={residents} onTravel={canCare ? travel : undefined} onClose={close} />
+      )}
       {activeModal === "album" && <AlbumModal onClose={close} />}
 
       {photo && alive && !isEgg && (

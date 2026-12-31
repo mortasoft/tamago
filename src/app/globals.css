@@ -1403,6 +1403,454 @@ button.item-tile:disabled > :first-child {
   }
 }
 
+/* ── Jardín del Recuerdo (Memorial 3D) ── */
+
+.memorial-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: radial-gradient(circle at 50% 25%, #232c61 0%, #111633 70%, #090c1f 100%);
+  color: #f4f6ff;
+  overflow: hidden;
+}
+.memorial-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.memorial-canvas:active {
+  cursor: grabbing;
+}
+.memorial-flat-bg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 12rem;
+}
+.memorial-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: max(0.85rem, env(safe-area-inset-top)) max(0.85rem, env(safe-area-inset-right)) 0 max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.memorial-top > * {
+  pointer-events: auto;
+}
+.memorial-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 99px;
+  background: rgba(18, 24, 56, 0.76);
+  border: 1px solid rgba(200, 215, 255, 0.22);
+  backdrop-filter: blur(12px);
+}
+.memorial-count {
+  padding: 0.1rem 0.5rem;
+  border-radius: 99px;
+  background: rgba(255, 224, 130, 0.18);
+  color: #ffe28a;
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+.memorial-close {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 99px;
+  background: rgba(18, 24, 56, 0.78);
+  color: #f4f6ff;
+  border: 1px solid rgba(200, 215, 255, 0.25);
+  backdrop-filter: blur(12px);
+  transition: transform 180ms var(--out), background-color 180ms;
+}
+.memorial-close:hover {
+  background: rgba(42, 52, 102, 0.9);
+  transform: scale(1.05);
+}
+.memorial-toast {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  margin-top: 0.65rem;
+  padding: 0.45rem 1rem;
+  border-radius: 99px;
+  background: rgba(25, 33, 74, 0.88);
+  border: 1px solid rgba(255, 224, 130, 0.38);
+  color: #fff3cf;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+.memorial-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: 0 max(0.85rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.memorial-plaque {
+  width: min(30rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem 1.05rem;
+  border-radius: 1.5rem;
+  background: rgba(18, 23, 52, 0.8);
+  border: 1px solid rgba(200, 215, 255, 0.2);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.65);
+  pointer-events: auto;
+}
+.memorial-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.memorial-chips > span {
+  padding: 0.22rem 0.6rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.memorial-chips > .memorial-chip-cause {
+  background: rgba(255, 160, 190, 0.16);
+  color: #ffd6e6;
+}
+.memorial-tribute-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding-inline: 0.85rem;
+  border-radius: 99px;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  transition: transform 160ms var(--out), filter 160ms;
+}
+.memorial-tribute-btn:hover {
+  filter: brightness(1.08);
+}
+.memorial-tribute-btn:active {
+  transform: scale(0.96);
+}
+.memorial-tribute-btn b {
+  padding: 0.05rem 0.45rem;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 0.72rem;
+}
+.memorial-tribute-flower {
+  background: linear-gradient(135deg, #f27aa8, #d85a90);
+  color: #fff;
+}
+.memorial-tribute-candle {
+  background: linear-gradient(135deg, #ffd166, #f4a236);
+  color: #342100;
+}
+.memorial-action-btn {
+  min-height: 2.75rem;
+  padding-inline: 1.5rem;
+  border-radius: 99px;
+  background: #ffe082;
+  color: #2f2000;
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+.memorial-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.2rem;
+}
+.memorial-nav-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4f6ff;
+}
+.memorial-thumbs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  flex: 1;
+  scrollbar-width: none;
+}
+.memorial-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.memorial-thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.2rem 0.65rem 0.2rem 0.3rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  color: #e2e8ff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.memorial-thumb.is-active {
+  background: rgba(158, 200, 255, 0.24);
+  border-color: rgba(186, 218, 255, 0.72);
+  color: #fff;
+}
+
+/* ── Plaza del Santuario (3D) ── */
+
+.sanctuary-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #6cc3ff 0%, #bde8ff 65%, #e6f6d8 100%);
+  color: #1f2438;
+  overflow: hidden;
+}
+.sanctuary-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.sanctuary-canvas:active {
+  cursor: grabbing;
+}
+.sanctuary-flat-bg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 12rem;
+}
+.sanctuary-top-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: max(0.85rem, env(safe-area-inset-top)) max(0.85rem, env(safe-area-inset-right)) 0 max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.sanctuary-top-wrap > * {
+  pointer-events: auto;
+}
+.sanctuary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.sanctuary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.88);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(12px);
+}
+.sanctuary-count {
+  padding: 0.1rem 0.5rem;
+  border-radius: 99px;
+  background: #fff1c2;
+  color: #7a4b00;
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+.sanctuary-close {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.9);
+  color: #1f2438;
+  box-shadow: var(--lift);
+  backdrop-filter: blur(12px);
+  transition: transform 180ms var(--out);
+}
+.sanctuary-close:hover {
+  transform: scale(1.05);
+}
+.sanctuary-filters {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sanctuary-filters::-webkit-scrollbar {
+  display: none;
+}
+.sanctuary-filter {
+  flex-shrink: 0;
+  min-height: 2rem;
+  padding-inline: 0.8rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.78);
+  color: #2f3858;
+  font-size: 0.75rem;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(31, 36, 56, 0.1);
+}
+.sanctuary-filter.is-active {
+  background: #1f2438;
+  color: #ffffff;
+}
+.sanctuary-toast {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  margin-top: 0.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 99px;
+  background: rgba(255, 253, 248, 0.94);
+  color: #1f2438;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+.sanctuary-bottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  padding: 0 max(0.85rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.85rem, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.sanctuary-plaque {
+  width: min(30rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem 1.05rem;
+  border-radius: 1.5rem;
+  background: rgba(255, 253, 248, 0.9);
+  color: #1f2438;
+  box-shadow: 0 18px 40px -12px rgba(20, 40, 80, 0.28);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+}
+.sanctuary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sanctuary-chips > span {
+  padding: 0.22rem 0.6rem;
+  border-radius: 99px;
+  background: #edf2ff;
+  color: #2f3858;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.sanctuary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding-inline: 0.6rem;
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  transition: transform 160ms var(--out), filter 160ms;
+}
+.sanctuary-btn:hover {
+  filter: brightness(1.04);
+}
+.sanctuary-btn:active {
+  transform: scale(0.96);
+}
+.sanctuary-btn-celebrate {
+  background: linear-gradient(135deg, #ffd23f, #f5a623);
+  color: #3d2600;
+}
+.sanctuary-btn-wave {
+  background: #ffebf2;
+  color: #a11c52;
+}
+.sanctuary-btn-visit {
+  background: #1f2438;
+  color: #ffffff;
+}
+.sanctuary-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.15rem;
+}
+.sanctuary-nav-btn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 99px;
+  background: #eef1f8;
+  color: #1f2438;
+}
+.sanctuary-thumbs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  flex: 1;
+  scrollbar-width: none;
+}
+.sanctuary-thumbs::-webkit-scrollbar {
+  display: none;
+}
+.sanctuary-thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  padding: 0.2rem 0.65rem 0.2rem 0.3rem;
+  border-radius: 99px;
+  background: #f1f4fb;
+  border: 2px solid transparent;
+  color: #2f3858;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.sanctuary-thumb.is-active {
+  background: #fff6d1;
+  border-color: #f5b400;
+  color: #3d2600;
+}
+
 :where(a, button, input, select, summary):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
