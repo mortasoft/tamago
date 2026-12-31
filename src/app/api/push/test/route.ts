@@ -13,7 +13,7 @@ export async function POST() {
 
   if (!isWebPushConfigured()) {
     return NextResponse.json(
-      { error: "Las claves VAPID no están configuradas en el servidor." },
+      { error: "Los avisos aún no están disponibles." },
       { status: 503 }
     );
   }
@@ -26,7 +26,7 @@ export async function POST() {
 
   if (subs.length === 0) {
     return NextResponse.json(
-      { error: "No tienes notificaciones activas en este dispositivo." },
+      { error: "No tienes avisos activos. Actívalos primero." },
       { status: 400 }
     );
   }
@@ -45,5 +45,12 @@ export async function POST() {
     }
   }
 
-  return NextResponse.json({ ok: sent > 0, sent });
+  if (sent === 0) {
+    return NextResponse.json(
+      { error: "No se pudo entregar el aviso. Desactívalos y vuelve a activarlos." },
+      { status: 502 }
+    );
+  }
+
+  return NextResponse.json({ ok: true, sent });
 }

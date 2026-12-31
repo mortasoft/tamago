@@ -25,7 +25,7 @@ const INTERVAL_MS = Number.parseInt(
 const ALERT_COPY: Record<AlertType, (name: string) => { title: string; body: string }> = {
   hunger: (name) => ({
     title: `${name} tiene mucha hambre`,
-    body: "Su indicador de hambre bajó del 25%. ¡Dale de comer pronto!",
+    body: "Su saciedad está por debajo del 25%. ¡Dale de comer pronto!",
   }),
   poop: (name) => ({
     title: `Hora de limpiar a ${name}`,

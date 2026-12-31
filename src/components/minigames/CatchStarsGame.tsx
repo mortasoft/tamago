@@ -117,7 +117,7 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
               top: `${s.y}%`,
             }}
           >
-            <IconSprite name={s.kind} size={24} />
+            <IconSprite name={s.kind} size={34} className="w-8 h-8 sm:w-10 sm:h-10" />
           </div>
         ))}
 

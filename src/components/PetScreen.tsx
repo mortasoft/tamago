@@ -361,29 +361,29 @@ export function PetScreen({
 
         {/* Efecto visual de acción */}
         {effect === "feed_meal" && (
-          <div className="absolute left-5 top-1/2 -translate-y-1/2 animate-bounce">
+          <div className="absolute left-[4%] top-1/2 -translate-y-1/2 animate-bounce">
             <IconSprite
               name="meal"
-              size={30}
-              className="w-[clamp(30px,calc(var(--u)*8),56px)] h-[clamp(30px,calc(var(--u)*8),56px)]"
+              size={56}
+              className="w-[clamp(52px,calc(var(--u)*15),112px)] h-[clamp(52px,calc(var(--u)*15),112px)]"
             />
           </div>
         )}
         {effect === "feed_snack" && (
-          <div className="absolute left-5 top-1/2 -translate-y-1/2 animate-bounce">
+          <div className="absolute left-[4%] top-1/2 -translate-y-1/2 animate-bounce">
             <IconSprite
               name="snack"
-              size={30}
-              className="w-[clamp(30px,calc(var(--u)*8),56px)] h-[clamp(30px,calc(var(--u)*8),56px)]"
+              size={56}
+              className="w-[clamp(52px,calc(var(--u)*15),112px)] h-[clamp(52px,calc(var(--u)*15),112px)]"
             />
           </div>
         )}
         {effect === "happy" && (
-          <div className="absolute right-5 top-6 animate-bounce">
+          <div className="absolute right-[5%] top-6 animate-bounce">
             <IconSprite
               name="heart"
-              size={26}
-              className="w-[clamp(26px,calc(var(--u)*7),48px)] h-[clamp(26px,calc(var(--u)*7),48px)]"
+              size={44}
+              className="w-[clamp(40px,calc(var(--u)*11),80px)] h-[clamp(40px,calc(var(--u)*11),80px)]"
             />
           </div>
         )}
@@ -392,34 +392,34 @@ export function PetScreen({
             <div className="flex gap-8 animate-ping">
               <IconSprite
                 name="star"
-                size={22}
-                className="w-[clamp(22px,calc(var(--u)*6),42px)] h-[clamp(22px,calc(var(--u)*6),42px)]"
+                size={40}
+                className="w-[clamp(36px,calc(var(--u)*10),72px)] h-[clamp(36px,calc(var(--u)*10),72px)]"
               />
               <IconSprite
                 name="star"
-                size={22}
-                className="w-[clamp(22px,calc(var(--u)*6),42px)] h-[clamp(22px,calc(var(--u)*6),42px)]"
+                size={40}
+                className="w-[clamp(36px,calc(var(--u)*10),72px)] h-[clamp(36px,calc(var(--u)*10),72px)]"
               />
             </div>
           </div>
         )}
         {effect === "heal" && (
-          <div className="absolute left-5 top-1/2 -translate-y-1/2 animate-bounce">
+          <div className="absolute left-[4%] top-1/2 -translate-y-1/2 animate-bounce">
             <IconSprite
               name="medicine"
-              size={30}
-              className="w-[clamp(30px,calc(var(--u)*8),56px)] h-[clamp(30px,calc(var(--u)*8),56px)]"
+              size={56}
+              className="w-[clamp(52px,calc(var(--u)*15),112px)] h-[clamp(52px,calc(var(--u)*15),112px)]"
             />
           </div>
         )}
 
         {/* Globo de pensamiento con lo que más necesita */}
         {need && effect === "none" && (
-          <div className="absolute right-[4%] top-8 wide:-right-2 wide:top-7 rounded-2xl rounded-bl-none bg-white border-2 border-[#1f2438] p-1">
+          <div className="absolute right-[4%] top-8 wide:-right-2 wide:top-7 rounded-2xl rounded-bl-none bg-white border-2 border-[#1f2438] p-1.5">
             <IconSprite
               name={need.icon}
-              size={30}
-              className="w-[clamp(28px,calc(var(--u)*8),52px)] h-[clamp(28px,calc(var(--u)*8),52px)]"
+              size={42}
+              className="w-[clamp(38px,calc(var(--u)*10.5),74px)] h-[clamp(38px,calc(var(--u)*10.5),74px)]"
             />
           </div>
         )}
@@ -445,13 +445,13 @@ export function PetScreen({
 
         {/* Cacas en el suelo */}
         {!isEgg && pet.poopCount > 0 && (
-          <div className="flex items-center justify-center gap-[clamp(0.375rem,calc(var(--u)*1.5),0.75rem)] mt-1">
+          <div className="flex items-center justify-center gap-[clamp(0.45rem,calc(var(--u)*1.8),0.9rem)] mt-1">
             {Array.from({ length: pet.poopCount }).map((_, idx) => (
               <IconSprite
                 key={idx}
                 name="poop"
-                size={22}
-                className="w-[clamp(22px,calc(var(--u)*6),42px)] h-[clamp(22px,calc(var(--u)*6),42px)]"
+                size={44}
+                className="w-[clamp(40px,calc(var(--u)*11.5),84px)] h-[clamp(40px,calc(var(--u)*11.5),84px)] wide:w-[clamp(28px,8dvh,56px)] wide:h-[clamp(28px,8dvh,56px)] compact:w-9 compact:h-9"
                 label="Caca"
               />
             ))}
