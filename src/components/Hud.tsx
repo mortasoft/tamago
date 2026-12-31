@@ -174,7 +174,7 @@ export function CareDock({ pet, isBusy, onAct }: { pet: PetDTO; isBusy: boolean;
           <button
             key={it.id}
             type="button"
-            disabled={it.off}
+            disabled={it.off || isBusy}
             aria-busy={isBusy || undefined}
             onClick={() => onAct(it.id)}
             data-care={it.id}

@@ -169,7 +169,7 @@ export function addFace(parent: THREE.Object3D, figure: Figure): Face {
   return face;
 }
 
-type Act = "idle" | "walk" | "eat" | "cheer" | "shake" | "look" | "peck" | "sleep";
+type Act = "idle" | "walk" | "eat" | "cheer" | "shake" | "refuse" | "look" | "peck" | "sleep";
 
 export interface CreatureEvents {
   onStep?: () => void;
@@ -296,6 +296,12 @@ export class Creature {
     if (!this.asleep) this.set("shake", seconds);
   }
 
+  refuse(seconds = 0.9) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.set("refuse", seconds);
+  }
+
   eat(seconds = 1.9) {
     this.set("eat", seconds);
   }
@@ -388,6 +394,7 @@ export class Creature {
     // Orientación: hacia donde va; en reposo, hacia quien mira.
     let want = heading ?? this.viewYaw + (this.frozen ? 0 : this.gaze.x * 0.55);
     if (this.act === "look") want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
+    if (this.act === "refuse") want = this.viewYaw + Math.sin(this.clock * 22) * 0.48 * Math.max(0, 1 - this.clock / this.until);
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -518,7 +525,7 @@ export class Creature {
     face.setMouth(
       eating || this.act === "cheer" || (this.mood === "hungry" && this.act !== "sleep")
         ? "open"
-        : this.ill
+        : this.ill || this.act === "refuse"
           ? "flat"
           : this.mood === "sad"
           ? "sad"

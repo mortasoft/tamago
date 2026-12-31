@@ -85,6 +85,8 @@ export function TamagoApp({
   const [hour, setHour] = useState(12);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [sceneBusy, setSceneBusy] = useState(false);
+  const actionBusy = isBusy || sceneBusy;
   const msgTimerRef = useRef<number | null>(null);
 
   const showMessage = useCallback((msg: string) => {
@@ -195,7 +197,7 @@ export function TamagoApp({
 
   const performAction = useCallback(
     async (action: PetActionType) => {
-      if (isBusy) return;
+      if (actionBusy) return;
       setIsBusy(true);
       vibrate(14);
       try {
@@ -238,6 +240,13 @@ export function TamagoApp({
           }
         } else {
           playSound("cancel", user.soundEnabled);
+          if (
+            (action === "feed_meal" || action === "feed_snack") &&
+            data.pet?.status === "alive" &&
+            !data.pet?.isSleeping
+          ) {
+            animate("refuse");
+          }
         }
       } catch {
         playSound("cancel", user.soundEnabled);
@@ -247,7 +256,7 @@ export function TamagoApp({
         setIsBusy(false);
       }
     },
-    [animate, isBusy, refreshPet, showMessage, user.soundEnabled]
+    [actionBusy, animate, refreshPet, showMessage, user.soundEnabled]
   );
 
   useEffect(() => {
@@ -447,7 +456,7 @@ export function TamagoApp({
     if (!canCare || evolving) return;
     const keys: CareId[] = ["meal", "snack", "play", "clean", "lights", "heal"];
     function onKey(e: KeyboardEvent) {
-      if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (activeModal !== "none" || actionBusy || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
       const id = keys[Number(e.key) - 1];
       if (!id || (pet?.isSleeping && (id === "meal" || id === "snack" || id === "play"))) return;
@@ -455,7 +464,7 @@ export function TamagoApp({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, canCare, evolving, handleCare, pet?.isSleeping]);
+  }, [actionBusy, activeModal, canCare, evolving, handleCare, pet?.isSleeping]);
 
   const theme = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
 
@@ -492,7 +501,8 @@ export function TamagoApp({
         }}
         onDark={setDark}
         onEvolve={handleEvolve}
-        onPoop={() => canCare && !evolving && void performAction("clean")}
+        onBusy={setSceneBusy}
+        onPoop={() => canCare && !evolving && !actionBusy && void performAction("clean")}
       />
 
       <Bubble
@@ -540,12 +550,12 @@ export function TamagoApp({
         ) : isEgg ? (
           <EggDock
             pet={alive}
-            isBusy={isBusy}
+            isBusy={actionBusy}
             onWarm={() => void performAction("warm_egg")}
             onHatch={() => void performAction("hatch")}
           />
         ) : (
-          <CareDock pet={alive} isBusy={isBusy} onAct={handleCare} />
+          <CareDock pet={alive} isBusy={actionBusy} onAct={handleCare} />
         )}
       </div>
 

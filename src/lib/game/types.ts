@@ -74,6 +74,7 @@ export interface PetState {
   careMistakes: number;
   mealsFed: number;
   snacksFed: number;
+  snackStreak: number;
   gamesPlayed: number;
   gamesWon: number;
   poopsCleaned: number;
@@ -117,6 +118,7 @@ export interface PetDTO {
   careMistakes: number;
   mealsFed: number;
   snacksFed: number;
+  snackStreak: number;
   gamesPlayed: number;
   gamesWon: number;
   poopsCleaned: number;

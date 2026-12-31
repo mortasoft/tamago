@@ -13,6 +13,8 @@ const TICK_HOURS = TICK_MINUTES / 60;
 const MAX_TICKS_PER_SIMULATION = 4032; // 14 días en ticks de 5 min
 const EGG_PASSIVE_SECONDS = 90; // ~1.5 min para eclosionar sin tocar
 const POOP_INTERVAL_MINUTES = 210; // cada 3.5 h despierto
+export const FULL_THRESHOLD = 98;
+export const MAX_SNACK_STREAK = 3;
 
 export const STAGE_EVOLUTION_REQUIREMENTS: Record<
   Exclude<Stage, "egg" | "adult">,
@@ -267,6 +269,7 @@ export function simulatePet(
     // Si es horario nocturno, duerme automáticamente y no muere mientras duermes
     if (nightSleep) {
       pet.isSleeping = true;
+      pet.snackStreak = 0;
       pet.energy = clamp(pet.energy + 12 * TICK_HOURS);
       // En sueño nocturno el hambre baja suavemente y se frena en 25 para proteger al jugador
       if (pet.hunger > 25) {
@@ -280,6 +283,7 @@ export function simulatePet(
     // Siesta diurna voluntaria (lightsOff === true fuera del horario nocturno)
     if (pet.lightsOff) {
       pet.isSleeping = true;
+      pet.snackStreak = 0;
       pet.energy = clamp(pet.energy + 22 * TICK_HOURS);
       pet.hunger = clamp(pet.hunger - 2.5 * TICK_HOURS);
       if (pet.energy >= 100) {
@@ -479,17 +483,40 @@ export function applyFeed(
   }
 
   if (kind === "meal") {
+    if (pet.hunger >= FULL_THRESHOLD) {
+      return {
+        pet,
+        ok: false,
+        message: `¡${pet.name} ya está lleno!`,
+      };
+    }
     pet.hunger = roundStat(clamp(pet.hunger + 28));
     pet.happiness = roundStat(clamp(pet.happiness + 4));
     pet.energy = roundStat(clamp(pet.energy + 6));
     pet.mealsFed += 1;
+    pet.snackStreak = 0;
     pet.starvingSince = pet.hunger > 10 ? null : pet.starvingSince;
     pet = addXp(pet, 12);
   } else {
+    if (pet.snackStreak >= MAX_SNACK_STREAK) {
+      return {
+        pet,
+        ok: false,
+        message: "¡Demasiados dulces por ahora! Dale comida o juega.",
+      };
+    }
+    if (pet.hunger >= FULL_THRESHOLD && pet.happiness >= FULL_THRESHOLD) {
+      return {
+        pet,
+        ok: false,
+        message: `¡${pet.name} ya está lleno y feliz!`,
+      };
+    }
     pet.hunger = roundStat(clamp(pet.hunger + 10));
     pet.happiness = roundStat(clamp(pet.happiness + 22));
     pet.hygiene = roundStat(clamp(pet.hygiene - 3));
     pet.snacksFed += 1;
+    pet.snackStreak += 1;
     pet = addXp(pet, 10);
   }
 
@@ -515,7 +542,7 @@ export function applyCleanPoop(input: PetState, now: Date): ActionResult {
     return { pet, ok: false, message: "No hay nada que limpiar ahora." };
   }
   if (pet.poopCount === 0 && pet.hygiene >= 95) {
-    return { pet, ok: true, message: "¡Todo está reluciente!" };
+    return { pet, ok: false, message: "¡Todo está reluciente!" };
   }
   const cleaned = Math.max(1, pet.poopCount);
   pet.poopCount = 0;
@@ -579,6 +606,9 @@ export function applyToggleLights(
 
   pet.lightsOff = !pet.lightsOff;
   pet.isSleeping = pet.lightsOff;
+  if (pet.lightsOff) {
+    pet.snackStreak = 0;
+  }
   pet.lastSimulatedAt = new Date(now);
   return {
     pet,
@@ -637,6 +667,7 @@ export function applyMinigameResult(
   const happinessGain = won ? 22 : 10;
 
   pet.gamesPlayed += 1;
+  pet.snackStreak = 0;
   if (won) pet.gamesWon += 1;
   pet.happiness = roundStat(clamp(pet.happiness + happinessGain));
   pet.energy = roundStat(clamp(pet.energy - 8));

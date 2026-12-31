@@ -26,7 +26,7 @@ export interface WorldState {
   hour: number;
 }
 
-export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm";
+export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse";
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
@@ -42,6 +42,8 @@ export interface WorldHandlers {
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
   onZoom?: (zoom: number) => void;
+  /** true mientras corre una animación de cuidado que no debe solaparse. */
+  onBusy?: (busy: boolean) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -287,10 +289,16 @@ export class World {
     return pet;
   }
 
+  private setBusy(next: boolean) {
+    if (this.busy === next) return;
+    this.busy = next;
+    this.handlers.onBusy?.(next);
+  }
+
   private hatch(s: WorldState) {
     const egg = this.egg;
     if (!egg) return this.spawn(s, true);
-    this.busy = true;
+    this.setBusy(true);
     egg.shaking = 2.2;
     this.later(this.calm ? 50 : 900, () => {
       this.shakeAmount = 0.12;
@@ -303,7 +311,7 @@ export class World {
       this.applyMood();
       this.later(500, () => this.pet?.cheer(3));
       this.tween(1.5, (t) => egg.fly(t), () => disposeTree(egg.root));
-      this.busy = false;
+      this.setBusy(false);
     });
   }
 
@@ -316,7 +324,7 @@ export class World {
       this.later(1800, () => this.handlers.onEvolve?.("end"));
       return;
     }
-    this.busy = true;
+    this.setBusy(true);
     const at = old.position.clone().setY(0);
     const next = this.makePet(s.speciesId!, s.stage);
     next.position.copy(at);
@@ -372,7 +380,7 @@ export class World {
       this.evo = null;
       this.evoDark = 0;
       this.focus.goal = 0;
-      this.busy = false;
+      this.setBusy(false);
       // Si entretanto cambió de vida o de especie, manda el estado actual.
       const current = this.state;
       if (this.pet === old && current?.speciesId === s.speciesId && current?.stage === s.stage) {
@@ -486,13 +494,20 @@ export class World {
     if (!pet || this.busy) return;
     if (action === "feed_meal" || action === "feed_snack") return this.serve(action === "feed_meal" ? "meal" : "snack");
     const at = pet.position.clone().setY(pet.height * 0.6);
-    if (action === "happy") {
+    if (action === "refuse") {
+      this.setBusy(true);
+      pet.refuse(0.9);
+      this.later(this.calm ? 250 : 900, () => this.setBusy(false));
+    } else if (action === "happy") {
       pet.cheer(3);
       this.sparkle(at, 8, ["heart", "star"]);
     } else if (action === "clean") {
+      this.setBusy(true);
       pet.shake(1.7);
       for (let i = 0; i < 26; i += 1) this.emit("bubble", at, { delay: i * 0.05, up: 0.9, spread: 1.2, gravity: 0.5, size: 0.06 + Math.random() * 0.13, life: 1.5 });
+      this.later(this.calm ? 350 : 1700, () => this.setBusy(false));
     } else if (action === "heal") {
+      this.setBusy(true);
       const potion = this.prop("medicine", 0.5);
       pet.healing = pet.top > pet.height;
       this.stage.add(potion);
@@ -506,12 +521,21 @@ export class World {
         pet.healing = false;
         pet.cheer(2);
         this.sparkle(pet.position.clone().setY(pet.height * 0.6), 12, ["star", "heart"]);
+        this.setBusy(false);
       });
     }
   }
 
   private serve(kind: "meal" | "snack") {
     const pet = this.pet!;
+    this.setBusy(true);
+    let released = false;
+    const finish = () => {
+      food.removeFromParent();
+      if (released) return;
+      released = true;
+      this.setBusy(false);
+    };
     const food = this.prop(kind, 0.5);
     const side = pet.position.x > 0 ? -1 : 1;
     const x = THREE.MathUtils.clamp(pet.position.x + side * 0.95, -1.3, 1.3);
@@ -525,12 +549,13 @@ export class World {
       this.tween(0.3, (t) => food.scale.set(0.5 * (1 + 0.3 * Math.sin(t * Math.PI)), 0.5 * (1 - 0.35 * Math.sin(t * Math.PI)), 0.5));
     });
     this.later(drop * 1000 + 80, () => {
-      if (this.pet !== pet) return food.removeFromParent();
+      if (this.pet !== pet) return finish();
       const reach = 0.72;
       const dx = pet.position.x - x;
       const dz = pet.position.z - z;
       const d = Math.hypot(dx, dz) || 1;
       pet.walkTo(x + (dx / d) * reach, z + (dz / d) * reach - 0.05, () => {
+        if (this.pet !== pet) return finish();
         pet.eat(1.9);
         let bites = 0;
         this.tween(1.8, (t) => {
@@ -541,14 +566,14 @@ export class World {
           }
           food.scale.setScalar(0.5 * (1 - bites * 0.3));
         }, () => {
-          food.removeFromParent();
+          finish();
           pet.cheer(1);
           this.sparkle(pet.position.clone().setY(pet.height), 4, ["heart"]);
         });
       });
     });
-    // Si algo interrumpe el paseo, el plato no se queda para siempre.
-    this.later(9000, () => food.removeFromParent());
+    // Si algo interrumpe el paseo, el plato no se queda para siempre ni bloquea el dock.
+    this.later(9000, finish);
   }
 
   // ── Piezas ──────────────────────────────────────────────

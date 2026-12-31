@@ -28,6 +28,7 @@ interface WorldViewProps {
   /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
+  onBusy?: (busy: boolean) => void;
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
@@ -42,15 +43,16 @@ export function WorldView({
   onPoop,
   onDark,
   onEvolve,
+  onBusy,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, paused });
+  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, onBusy, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, onDark, onEvolve, paused };
+    latest.current = { state, onPet, onPoop, onDark, onEvolve, onBusy, paused };
   });
 
   useEffect(() => {
@@ -64,6 +66,7 @@ export function WorldView({
           onPoop: () => latest.current.onPoop?.(),
           onDark: (dark) => latest.current.onDark?.(dark),
           onEvolve: (phase) => latest.current.onEvolve?.(phase),
+          onBusy: (busy) => latest.current.onBusy?.(busy),
           onZoom: (next) => setZoom(next),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;

@@ -6,11 +6,13 @@ import {
   applyHatchEgg,
   applyHeal,
   applyMinigameResult,
+  applyToggleLights,
   applyTogglePause,
   applyWarmEgg,
   computeNextEvolution,
   evaluatePushAlerts,
   isInNightSchedule,
+  MAX_SNACK_STREAK,
   simulatePet,
 } from "./simulation";
 import { SPECIES_CATALOG } from "./species";
@@ -51,6 +53,7 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
     careMistakes: 0,
     mealsFed: 0,
     snacksFed: 0,
+    snackStreak: 0,
     gamesPlayed: 0,
     gamesWon: 0,
     poopsCleaned: 0,
@@ -357,5 +360,78 @@ describe("simulation engine", () => {
     expect(pet.careScoreSum / pet.careScoreTicks).toBe(100);
     expect(pet.gamesPlayed).toBe(8);
     expect(computeNextEvolution({ ...pet, level: 6 }, 12)).toBe("chispa");
+  });
+
+  it("refuses meals when full and snacks after 3 in a row or when full & happy", () => {
+    const now = new Date("2026-05-01T12:00:00Z");
+
+    // Full meal refused without XP
+    const fullPet = makePet({ stage: "baby", speciesId: "pipo", hunger: 98, xp: 10 });
+    const mealRefused = applyFeed(fullPet, "meal", now);
+    expect(mealRefused.ok).toBe(false);
+    expect(mealRefused.pet.mealsFed).toBe(0);
+    expect(mealRefused.pet.xp).toBe(10);
+
+    // Full & happy snack refused without XP
+    const happyFull = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      hunger: 99,
+      happiness: 100,
+      xp: 10,
+    });
+    const snackFullRefused = applyFeed(happyFull, "snack", now);
+    expect(snackFullRefused.ok).toBe(false);
+    expect(snackFullRefused.pet.snacksFed).toBe(0);
+    expect(snackFullRefused.pet.xp).toBe(10);
+
+    // 3 snacks in a row allowed, 4th refused until meal/play/sleep
+    let pet = makePet({ stage: "baby", speciesId: "pipo", hunger: 40, happiness: 20 });
+    for (let i = 0; i < MAX_SNACK_STREAK; i += 1) {
+      const res = applyFeed(pet, "snack", now);
+      expect(res.ok).toBe(true);
+      pet = res.pet;
+    }
+    expect(pet.snackStreak).toBe(MAX_SNACK_STREAK);
+    const fourth = applyFeed(pet, "snack", now);
+    expect(fourth.ok).toBe(false);
+    expect(fourth.pet.snacksFed).toBe(MAX_SNACK_STREAK);
+    expect(fourth.pet.xp).toBe(pet.xp);
+
+    // Reset via meal
+    const afterMeal = applyFeed({ ...pet, hunger: 50 }, "meal", now);
+    expect(afterMeal.ok).toBe(true);
+    expect(afterMeal.pet.snackStreak).toBe(0);
+
+    // Reset via minigame
+    const afterGame = applyMinigameResult(pet, "rps", true, 3, now);
+    expect(afterGame.ok).toBe(true);
+    expect(afterGame.pet.snackStreak).toBe(0);
+
+    // Reset via nap (lights off)
+    const afterNap = applyToggleLights(pet, BASE_SETTINGS, now);
+    expect(afterNap.ok).toBe(true);
+    expect(afterNap.pet.snackStreak).toBe(0);
+  });
+
+  it("refuses clean when spotless and heal when healthy without granting XP", () => {
+    const now = new Date("2026-05-01T12:00:00Z");
+    const cleanPet = makePet({
+      stage: "baby",
+      speciesId: "pipo",
+      poopCount: 0,
+      hygiene: 100,
+      health: 95,
+      xp: 20,
+    });
+    const cleanRes = applyCleanPoop(cleanPet, now);
+    expect(cleanRes.ok).toBe(false);
+    expect(cleanRes.pet.xp).toBe(20);
+    expect(cleanRes.pet.poopsCleaned).toBe(0);
+
+    const healRes = applyHeal(cleanPet, now);
+    expect(healRes.ok).toBe(false);
+    expect(healRes.pet.xp).toBe(20);
+    expect(healRes.pet.medicinesGiven).toBe(0);
   });
 });
