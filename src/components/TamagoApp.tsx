@@ -60,6 +60,7 @@ import { MoreModal } from "./MoreModal";
 import { OnboardingGuide } from "./OnboardingGuide";
 import { PetModal } from "./PetModal";
 import { PhotoMode } from "./PhotoMode";
+import { PushPromptBanner } from "./PushPromptBanner";
 import { SanctuaryModal } from "./SanctuaryModal";
 import { SettingsModal } from "./SettingsModal";
 import { TravelModal } from "./TravelModal";
@@ -914,6 +915,13 @@ export function TamagoApp({
         {alive && error && <ErrorNotice error={error} />}
         {onboardingStep && activeModal === "none" && !photo && !evolving && !graduating && (
           <OnboardingGuide step={onboardingStep} onDismiss={() => updateOnboarding({ status: "dismissed" })} />
+        )}
+        {alive && (
+          <PushPromptBanner
+            petName={alive.name}
+            visible={Boolean(canCare && !alive.isSleeping && !onboardingStep && activeModal === "none" && !photo && !evolving && !graduating)}
+            onSubscribed={() => showMessage("¡Avisos activados!")}
+          />
         )}
         {evoReady && (
           <button type="button" disabled={isBusy} onClick={() => void performAction("evolve")} className="cta cta-float">

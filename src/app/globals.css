@@ -643,7 +643,7 @@ body {
 .zoom-controls {
   transition: opacity 350ms, visibility 350ms;
 }
-.hud[data-evolving] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner) {
+.hud[data-evolving] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .push-prompt-card, .offline-banner) {
   opacity: 0;
   visibility: hidden;
 }
@@ -675,7 +675,7 @@ body {
 .world-canvas {
   transition: opacity 600ms var(--out), filter 1.6s;
 }
-.hud[data-dying] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner) {
+.hud[data-dying] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .push-prompt-card, .offline-banner) {
   opacity: 0;
   visibility: hidden;
 }
@@ -1071,7 +1071,7 @@ button.item-tile:disabled > :first-child {
 
 /* ── Cámara ── */
 
-.hud[data-photo] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner, .dev-panel) {
+.hud[data-photo] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .push-prompt-card, .offline-banner, .dev-panel) {
   opacity: 0;
   visibility: hidden;
 }
@@ -1395,11 +1395,35 @@ button.item-tile:disabled > :first-child {
   box-shadow: var(--lift);
   pointer-events: none;
 }
-.hud[data-dark] .onboarding-card {
+.hud[data-dark] :is(.onboarding-card, .push-prompt-card) {
   --ink: #c3c9ea;
   --plate: #171a33;
   --lift: 0 0 0 1px #2c3156;
   color: var(--ink);
+}
+.push-prompt-card {
+  width: min(26rem, calc(100% - 1rem));
+  padding: 0.7rem 0.85rem;
+  border-radius: 1.25rem;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: var(--lift);
+  pointer-events: auto;
+}
+.push-prompt-accept {
+  min-height: 2.25rem;
+  padding-inline: 0.9rem;
+  border-radius: 99px;
+  background: #047857;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.push-prompt-accept:hover:not(:disabled) {
+  background: #065f46;
+}
+.push-prompt-accept:disabled {
+  opacity: 0.6;
 }
 
 /* En vertical taparían el panel del huevo; queda el gesto de pellizcar. */
