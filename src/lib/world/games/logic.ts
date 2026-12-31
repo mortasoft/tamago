@@ -1,6 +1,6 @@
-import type { IslandGameType } from "@/lib/game/types";
+import type { MiniGameType } from "@/lib/game/types";
 
-/** Reglas de los juegos de isla, sin dibujo: la escena solo copia lo que hay aquí. */
+/** Reglas de los juegos 3D (islas y clásicos), sin dibujo: la escena solo copia lo que hay aquí. */
 
 export interface Thing {
   id: number;
@@ -18,7 +18,8 @@ export type GameInput =
   | { kind: "aim"; x: number }
   | { kind: "step"; dir: -1 | 1 }
   | { kind: "tap" }
-  | { kind: "hole"; index: number };
+  | { kind: "hole"; index: number }
+  | { kind: "choice"; index: 0 | 1 | 2 };
 
 export type GameEvent = { kind: "good" | "bad" | "bite" | "jump"; x: number; y: number; z: number };
 
@@ -42,6 +43,12 @@ export abstract class IslandGame {
   }
   get done() {
     return this.time >= this.length;
+  }
+  get statusText(): string {
+    return `${Math.ceil(this.left)} s`;
+  }
+  get banner(): string | null {
+    return null;
   }
 
   update(dt: number) {
@@ -270,10 +277,193 @@ export class MoonGame extends IslandGame {
   }
 }
 
-export function createGame(id: IslandGameType, random: Random = Math.random): IslandGame {
+/** Clásico: atrapar estrellas y esquivar cacas. */
+export class CatchGame extends IslandGame {
+  static readonly reach = 2.1;
+  private goal = 0;
+
+  input(input: GameInput) {
+    if (input.kind === "aim") this.goal = input.x * CatchGame.reach;
+    if (input.kind === "step") this.goal += input.dir * 0.85;
+    this.goal = Math.max(-CatchGame.reach, Math.min(CatchGame.reach, this.goal));
+  }
+
+  protected step(dt: number) {
+    const gap = this.goal - this.pet.x;
+    this.pet.x += Math.sign(gap) * Math.min(Math.abs(gap), 5.6 * dt);
+    this.nextSpawn -= dt;
+    if (this.nextSpawn <= 0) {
+      this.nextSpawn = 0.64 - this.time * 0.006;
+      const good = this.random() < 0.68;
+      this.add(good ? "estrella" : "caca", good, (this.random() * 2 - 1) * 1.9, 5, 0.3, 0.44);
+    }
+    const speed = 2.45 + this.time * 0.055;
+    for (const t of [...this.things]) {
+      t.y -= speed * dt;
+      if (t.y < 1.3 && t.y > 0.2 && Math.abs(t.x - this.pet.x) < 0.58) {
+        this.remove(t);
+        this.score = Math.max(0, this.score + (t.good ? 1 : -2));
+        this.events.push({ kind: t.good ? "good" : "bad", x: t.x, y: t.y, z: t.z });
+      } else if (t.y < -0.3) this.remove(t);
+    }
+  }
+}
+
+/** Clásico: adivinar hacia dónde mirará la mascota en 5 rondas. */
+export class DirectionGame extends IslandGame {
+  state: "wait" | "reveal" = "wait";
+  round = 0;
+  readonly totalRounds = 5;
+  petDir: -1 | 1 = 1;
+  pick: -1 | 1 | null = null;
+  lastOutcome: "hit" | "miss" | null = null;
+  private revealTimer = 0;
+
+  constructor(length: number, random: Random) {
+    super(length, random);
+    this.spawnArrows();
+  }
+
+  get left() {
+    return Math.max(0, this.totalRounds - this.round);
+  }
+  get done() {
+    return this.round >= this.totalRounds && this.state === "wait";
+  }
+  get statusText(): string {
+    const shown = Math.min(this.round + (this.state === "wait" ? 1 : 0), this.totalRounds);
+    return `Ronda ${shown}/${this.totalRounds}`;
+  }
+  get banner(): string | null {
+    if (this.state !== "reveal") return null;
+    return this.lastOutcome === "hit" ? "¡Acertaste!" : "¡Miró al otro lado!";
+  }
+
+  private spawnArrows() {
+    this.add("flecha", true, -1.55, 1.15, 0.5, 0.46);
+    this.add("flecha", true, 1.55, 1.15, 0.5, 0.46);
+  }
+
+  input(input: GameInput) {
+    if (input.kind !== "step" || this.state !== "wait" || this.done) return;
+    this.pick = input.dir;
+    this.petDir = this.random() < 0.5 ? -1 : 1;
+    this.round += 1;
+    this.state = "reveal";
+    this.revealTimer = 0.9;
+    this.things.length = 0;
+    if (this.pick === this.petDir) {
+      this.score += 1;
+      this.lastOutcome = "hit";
+      this.add("estrella", true, this.petDir * 1.35, 1.3, 0.4, 0.55);
+      this.events.push({ kind: "good", x: this.petDir * 1.2, y: 1.25, z: 0.4 });
+    } else {
+      this.lastOutcome = "miss";
+      this.add("flecha", false, this.petDir * 1.35, 1.2, 0.4, 0.5);
+      this.events.push({ kind: "bad", x: this.pick * 1.2, y: 1.25, z: 0.4 });
+    }
+  }
+
+  protected step(dt: number) {
+    if (this.state !== "reveal") return;
+    this.revealTimer -= dt;
+    if (this.revealTimer <= 0) {
+      this.things.length = 0;
+      this.state = "wait";
+      this.pick = null;
+      this.lastOutcome = null;
+      if (this.round < this.totalRounds) this.spawnArrows();
+    }
+  }
+}
+
+export const RPS_MODELS = ["piedra", "papel", "tijera"] as const;
+export const RPS_SLOTS = [-1.35, 0, 1.35] as const;
+
+/** Clásico: piedra, papel o tijera al mejor de 3. */
+export class RpsGame extends IslandGame {
+  state: "wait" | "reveal" = "wait";
+  petScore = 0;
+  round = 0;
+  readonly maxRounds = 9;
+  playerPick: 0 | 1 | 2 | null = null;
+  petPick: 0 | 1 | 2 | null = null;
+  lastOutcome: "win" | "lose" | "draw" | null = null;
+  private revealTimer = 0;
+
+  constructor(length: number, random: Random) {
+    super(length, random);
+    this.spawnChoices();
+  }
+
+  get left() {
+    return Math.max(0, 2 - Math.max(this.score, this.petScore));
+  }
+  get done() {
+    return (this.score >= 2 || this.petScore >= 2 || this.round >= this.maxRounds) && this.state === "wait";
+  }
+  get statusText(): string {
+    return `Tú ${this.score} · Mascota ${this.petScore}`;
+  }
+  get banner(): string | null {
+    if (this.state !== "reveal") return null;
+    if (this.lastOutcome === "win") return "¡Punto para ti!";
+    if (this.lastOutcome === "lose") return "Punto para tu mascota";
+    return "¡Empate!";
+  }
+
+  private spawnChoices() {
+    RPS_MODELS.forEach((model, i) => {
+      this.add(model, true, RPS_SLOTS[i], 0.72, 1.65, 0.52);
+    });
+  }
+
+  input(input: GameInput) {
+    if (input.kind !== "choice" || this.state !== "wait" || this.done) return;
+    const petPick = Math.min(2, Math.floor(this.random() * 3)) as 0 | 1 | 2;
+    this.playerPick = input.index;
+    this.petPick = petPick;
+    this.round += 1;
+    this.state = "reveal";
+    this.revealTimer = 1.15;
+    this.things.length = 0;
+    this.add(RPS_MODELS[input.index], true, -0.95, 1.05, 1.45, 0.62);
+    this.add(RPS_MODELS[petPick], false, 0.95, 1.2, 0.55, 0.62);
+    if (input.index === petPick) {
+      this.lastOutcome = "draw";
+      this.events.push({ kind: "jump", x: 0, y: 1.2, z: 1.0 });
+    } else if ((input.index - petPick + 3) % 3 === 1) {
+      this.score += 1;
+      this.lastOutcome = "win";
+      this.events.push({ kind: "good", x: -0.95, y: 1.2, z: 1.3 });
+    } else {
+      this.petScore += 1;
+      this.lastOutcome = "lose";
+      this.events.push({ kind: "bad", x: 0.95, y: 1.2, z: 0.6 });
+    }
+  }
+
+  protected step(dt: number) {
+    if (this.state !== "reveal") return;
+    this.revealTimer -= dt;
+    if (this.revealTimer <= 0) {
+      this.things.length = 0;
+      this.state = "wait";
+      this.playerPick = null;
+      this.petPick = null;
+      this.lastOutcome = null;
+      if (!this.done) this.spawnChoices();
+    }
+  }
+}
+
+export function createGame(id: MiniGameType, random: Random = Math.random): IslandGame {
   if (id === "fruta") return new FruitGame(25, random);
   if (id === "pesca") return new FishingGame(30, random);
   if (id === "setas") return new MushroomGame(25, random);
   if (id === "trineo") return new SledGame(25, random);
-  return new MoonGame(25, random);
+  if (id === "luna") return new MoonGame(25, random);
+  if (id === "catch") return new CatchGame(20, random);
+  if (id === "direction") return new DirectionGame(5, random);
+  return new RpsGame(2, random);
 }

@@ -1,27 +1,41 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { PaletteId } from "@/lib/game/personality";
-import type { IslandGameType, Stage } from "@/lib/game/types";
+import type { MiniGameType, Stage } from "@/lib/game/types";
 import { Creature } from "../creature";
+import type { IslandId } from "../island-list";
 import { buildIsland, disposeTree, type Island } from "../islands";
 import { buildSmall } from "../items";
 import { ball, cone, cyl, Kit } from "../kit";
 import { ISLAND_GAMES } from "./goals";
-import { createGame, HOLES, type FishingGame, type GameEvent, type GameInput, type IslandGame, type SledGame } from "./logic";
+import {
+  createGame,
+  DirectionGame,
+  HOLES,
+  RPS_SLOTS,
+  type FishingGame,
+  type GameEvent,
+  type GameInput,
+  type IslandGame,
+  type SledGame,
+} from "./logic";
 
 export interface GameHandlers {
-  onTick: (score: number, left: number) => void;
+  onTick: (score: number, left: number, statusText: string, banner: string | null) => void;
   onEvent: (kind: GameEvent["kind"]) => void;
   onDone: (score: number) => void;
 }
 
 /** Encuadre: punto que se mira y tamaño que debe caber siempre en pantalla. */
-const VIEWS: Record<IslandGameType, { at: [number, number, number]; from: [number, number, number]; width: number; height: number }> = {
+const VIEWS: Record<MiniGameType, { at: [number, number, number]; from: [number, number, number]; width: number; height: number }> = {
   fruta: { at: [0, 2, 0], from: [0, 0.16, 1], width: 5.6, height: 5.4 },
   pesca: { at: [0, 0.8, 1.2], from: [0.75, 0.42, 1], width: 5, height: 4.2 },
   setas: { at: [0, 0.35, 0.5], from: [0, 0.8, 1], width: 5, height: 4.4 },
   trineo: { at: [0, 0.6, -2.4], from: [0, 0.46, 1], width: 5, height: 5 },
   luna: { at: [1.2, 1.35, 0], from: [0, 0.12, 1], width: 5.6, height: 4.6 },
+  catch: { at: [0, 2, 0], from: [0, 0.16, 1], width: 5.6, height: 5.4 },
+  direction: { at: [0, 1.05, 0.2], from: [0, 0.22, 1], width: 5.2, height: 4.2 },
+  rps: { at: [0, 0.95, 0.85], from: [0, 0.38, 1], width: 5.2, height: 4.2 },
 };
 const MOON_RADIUS = 14;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -49,7 +63,8 @@ export class GameScene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly id: IslandGameType,
+    private readonly id: MiniGameType,
+    island: IslandId,
     pet: { speciesId: string; stage: Stage; palette: PaletteId; hat: string | null },
     calm: boolean,
     private readonly handlers: GameHandlers
@@ -66,7 +81,7 @@ export class GameScene {
     room.dispose();
     pmrem.dispose();
 
-    const islandId = ISLAND_GAMES.find((g) => g.id === id)!.island;
+    const islandId = ISLAND_GAMES.find((g) => g.id === id)?.island ?? island;
     const built = buildIsland(islandId);
     const sky = built.sky.day;
     this.scene.background = new THREE.Color(sky.mid);
@@ -132,7 +147,7 @@ export class GameScene {
     const box = this.canvas.getBoundingClientRect();
     const x = ((clientX - box.left) / box.width) * 2 - 1;
     const y = 1 - ((clientY - box.top) / box.height) * 2;
-    if (this.id === "fruta") {
+    if (this.id === "fruta" || this.id === "catch") {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
       const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.3), new THREE.Vector3());
@@ -140,7 +155,21 @@ export class GameScene {
       return;
     }
     if (!first) return;
-    if (this.id === "trineo") return this.input({ kind: "step", dir: x < 0 ? -1 : 1 });
+    if (this.id === "trineo" || this.id === "direction") return this.input({ kind: "step", dir: x < 0 ? -1 : 1 });
+    if (this.id === "rps") {
+      let best = -1;
+      let near = 0.52;
+      RPS_SLOTS.forEach((sx, i) => {
+        const p = new THREE.Vector3(sx, 0.9, 1.65).project(this.camera);
+        const d = Math.hypot((p.x - x) * this.camera.aspect, p.y - y);
+        if (d < near) {
+          near = d;
+          best = i;
+        }
+      });
+      if (best >= 0) this.input({ kind: "choice", index: best as 0 | 1 | 2 });
+      return;
+    }
     if (this.id !== "setas") return this.input({ kind: "tap" });
     let best = -1;
     let near = 0.42;
@@ -247,7 +276,8 @@ export class GameScene {
     if (event.kind === "bite" || event.kind === "jump") return;
     const good = event.kind === "good";
     if (good && this.id !== "luna" && this.id !== "trineo") this.pet.cheer(1);
-    if (!good) this.stumble = 0.5;
+    if (!good && this.id === "rps") this.pet.cheer(0.7);
+    if (!good && this.id !== "rps") this.stumble = 0.5;
     const spark = this.model(good ? "estrella" : "piedra");
     for (let i = 0; i < 6; i += 1) {
       const mesh = new THREE.Mesh(spark.geometry, spark.material);
@@ -269,7 +299,7 @@ export class GameScene {
       game.update(dt);
       game.events.forEach((e) => this.react(e));
       game.events = [];
-      this.handlers.onTick(game.score, game.left);
+      this.handlers.onTick(game.score, game.left, game.statusText, game.banner);
       if (game.done) {
         this.over = true;
         this.handlers.onDone(game.score);
@@ -308,11 +338,19 @@ export class GameScene {
   private posePet(dt: number, running: boolean) {
     const { pet, game } = this;
     const before = pet.position.x;
-    if (this.id === "fruta") {
+    if (this.id === "fruta" || this.id === "catch") {
       const vx = running ? (game.pet.x - before) / Math.max(dt, 0.001) : 0;
       pet.drive(Math.min(1, Math.abs(vx) / 2.4), Math.abs(vx) > 0.25 ? Math.sign(vx) * 1.05 : 0);
       pet.position.x = game.pet.x;
       pet.position.z = 0.3;
+    } else if (this.id === "direction") {
+      const d = game as DirectionGame;
+      const facing = d.state === "reveal" ? d.petDir * 1.25 : 0;
+      pet.drive(0, facing);
+      pet.position.set(0, pet.position.y, 0.15);
+    } else if (this.id === "rps") {
+      pet.drive(0, 0);
+      pet.position.set(0, pet.position.y, -0.35);
     } else if (this.id === "pesca") {
       pet.drive(0, 0.1);
       pet.position.set(0, pet.position.y, 0.35);
@@ -351,7 +389,16 @@ export class GameScene {
       }
       this.place(mesh, t.x, t.y, t.z);
       if (this.id === "fruta") mesh.rotation.set(0.25, this.clock * 1.6 + t.id, Math.sin(this.clock * 2 + t.id) * 0.25);
+      if (this.id === "catch" && t.model === "caca") mesh.rotation.set(0.15, this.clock * 2.5 + t.id, Math.sin(this.clock * 2 + t.id) * 0.2);
       if (t.model === "estrella") mesh.rotation.y = this.clock * 2.4 + t.id;
+      if (t.model === "flecha") {
+        mesh.rotation.y = t.x < 0 ? Math.PI : 0;
+        mesh.position.x += Math.sin(this.clock * 4 + t.id) * 0.08 * (t.x < 0 ? -1 : 1);
+      }
+      if (this.id === "rps") {
+        mesh.position.y += Math.sin(this.clock * 3 + t.id) * 0.07;
+        mesh.rotation.y = Math.sin(this.clock * 1.1 + t.id) * 0.45;
+      }
       if (t.model === "pez") mesh.rotation.z = -Math.PI / 2 + Math.sin(this.clock * 24) * 0.2;
       if (this.id === "setas") mesh.visible = t.y > -0.75;
     }
