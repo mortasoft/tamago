@@ -1,8 +1,8 @@
 import type { LineageId } from "@/lib/game/types";
 
-export type IslandId = "pradera" | "playa" | "bosque" | "nieve" | "luna" | "guarderia";
+export type IslandId = "pradera" | "playa" | "bosque" | "nieve" | "luna" | "guarderia" | "casa";
 
-/** Islas a las que se puede viajar. La Guardería solo se visita en pausa. */
+/** Islas a las que se puede viajar. La Guardería solo se visita en pausa y a la casa se entra desde cualquiera. */
 export const ISLANDS: Array<{ id: IslandId; name: string }> = [
   { id: "pradera", name: "Pradera" },
   { id: "playa", name: "Playa" },

@@ -1,6 +1,7 @@
 import { ITEMS_BY_ID } from "./items";
 import { addBond, canGraduate, canLayEgg } from "./lifecycle";
 import { TRAITS, type DiscoveryId } from "./personality";
+import { practiceGain, talentFor, TRICK_ENERGY, TRICK_GOAL, TRICKS, type TrickId } from "./tricks";
 import { isIsland } from "@/lib/world/island-list";
 import { getBabySpeciesForEgg, getSpecies } from "./species";
 import type {
@@ -785,6 +786,42 @@ export function applyPetting(input: PetState, now: Date): ActionResult {
   }
   pet.happiness = roundStat(clamp(pet.happiness + 1));
   pet = addBond(pet, 1 * TRAITS[pet.trait].cuddle, now);
+  return { pet, ok: true, message: "" };
+}
+
+/** Practica un truco o, si ya se lo sabe, lo hace. `points` es lo practicado hasta ahora. */
+export function applyTrick(input: PetState, trick: TrickId, points: number, now: Date): ActionResult & { gain: number; learned: boolean } {
+  let pet = clonePet(input);
+  const no = (message: string) => ({ pet, ok: false, message, gain: 0, learned: false });
+  if (pet.status !== "alive" || pet.stage === "egg") return no("Ahora no puede hacer trucos.");
+  if (pet.isSleeping) return no("Shh... está durmiendo.");
+  if (pet.isSick) return no(`${pet.name} está enferma. Cúrala antes de practicar.`);
+  if (pet.energy < MIN_PLAY_ENERGY) return no(`${pet.name} no tiene energía para trucos.`);
+  const { name } = TRICKS.find((t) => t.id === trick)!;
+  const known = points >= TRICK_GOAL;
+  pet.energy = roundStat(clamp(pet.energy - (known ? TRICK_ENERGY / 2 : TRICK_ENERGY)));
+  pet.happiness = roundStat(clamp(pet.happiness + (known ? 5 : 3)));
+  pet = addBond(addXp(pet, known ? 3 : 6), 1, now);
+  if (known) return { pet, ok: true, message: "", gain: 0, learned: false };
+  const gain = Math.min(practiceGain(pet.trait, trick, pet.bond), TRICK_GOAL - points);
+  const learned = points + gain >= TRICK_GOAL;
+  const talent = talentFor(pet.trait, trick);
+  const message = learned
+    ? `¡${pet.name} ya sabe ${name.toLowerCase()}!`
+    : talent === "easy"
+      ? `¡A ${pet.name} se le da de maravilla!`
+      : talent === "hard"
+        ? `A ${pet.name} le cuesta, pero lo intenta.`
+        : `${pet.name} va mejorando.`;
+  return { pet, ok: true, message, gain, learned };
+}
+
+/** Un rato de juego con una graduada. */
+export function applyPlaydate(input: PetState, now: Date): ActionResult {
+  let pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg" || pet.isSleeping) return { pet, ok: false, message: "" };
+  pet.happiness = roundStat(clamp(pet.happiness + (pet.trait === "timida" ? 3 : 5)));
+  pet = addBond(pet, 1, now);
   return { pet, ok: true, message: "" };
 }
 

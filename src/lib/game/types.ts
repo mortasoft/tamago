@@ -1,6 +1,7 @@
 import type { IslandId } from "@/lib/world/island-list";
 import type { EventId } from "./calendar";
 import type { DiscoveryId, PaletteId, TraitId } from "./personality";
+import type { TrickBook } from "./tricks";
 
 export type Stage = "egg" | "baby" | "child" | "teen" | "adult";
 
@@ -45,6 +46,8 @@ export type PetActionType =
   | "use_item"
   | "equip"
   | "collect_egg"
+  | "trick"
+  | "friend"
   | "graduate";
 
 export interface UserSettings {
@@ -224,7 +227,10 @@ export interface ResidentDTO {
   name: string;
   speciesId: string;
   palette: PaletteId;
+  trait: TraitId;
   island: IslandId;
+  /** Ratos que ha jugado con tus mascotas. */
+  friendship: number;
   level: number;
   generation: number;
   bornAt: string;
@@ -249,6 +255,8 @@ export interface ProgressDTO {
   eggs: StoredEggDTO[];
   decor: DecorDTO[];
   residents: ResidentDTO[];
+  /** Puntos de práctica por mascota. */
+  tricks: Record<string, TrickBook>;
 }
 
 export interface AlbumEntryDTO {

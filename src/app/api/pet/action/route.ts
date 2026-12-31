@@ -11,14 +11,17 @@ import {
   applyHeal,
   applyItem,
   applyPetting,
+  applyPlaydate,
   applyToggleLights,
   applyTogglePause,
   applyTravel,
+  applyTrick,
   applyWarmEgg,
 } from "@/lib/game/simulation";
 import { ITEMS_BY_ID } from "@/lib/game/items";
 import type { Deed } from "@/lib/game/missions";
 import { getSpecies } from "@/lib/game/species";
+import { isTrick } from "@/lib/game/tricks";
 import {
   getSimulatedActivePet,
   persistPetState,
@@ -29,8 +32,11 @@ import {
   collectNestEgg,
   GameError,
   getProgress,
+  getTrickPoints,
   ownsHat,
   saveGraduation,
+  savePlaydate,
+  savePractice,
   spendItem,
   track,
 } from "@/lib/progress-service";
@@ -52,9 +58,13 @@ const actionSchema = z.object({
     "equip",
     "collect_egg",
     "graduate",
+    "trick",
+    "friend",
   ]),
   itemId: z.string().max(40).nullish(),
   island: z.string().max(20).optional(),
+  trick: z.string().max(20).optional(),
+  friendId: z.string().max(36).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -166,6 +176,29 @@ export async function POST(request: NextRequest) {
       result = { pet: { ...pet, nestEgg: false }, ok: true, message: "¡Huevo guardado en la mochila!" };
       saved = true;
       deeds.push("egg");
+      break;
+    case "trick": {
+      const { trick } = parsed.data;
+      if (!isTrick(trick)) throw new GameError("Ese truco no existe.");
+      const practice = applyTrick(pet, trick, await getTrickPoints(pet, trick), now);
+      result = practice;
+      if (practice.ok) {
+        deeds.push("trick");
+        if (practice.learned) deeds.push("learn");
+        if (practice.gain) {
+          await savePractice(practice.pet, trick, practice.gain);
+          saved = true;
+        }
+      }
+      break;
+    }
+    case "friend":
+      result = applyPlaydate(pet, now);
+      if (result.ok) {
+        await savePlaydate(result.pet, parsed.data.friendId ?? "");
+        saved = true;
+        deeds.push("friend");
+      }
       break;
     case "graduate":
       result = applyGraduate(pet, now);

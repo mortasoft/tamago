@@ -90,6 +90,7 @@ const CLIMATES: Record<IslandId, Array<[Weather, number]>> = {
   nieve: [["sol", 3], ["nevada", 5], ["aurora", 2]],
   luna: [["sol", 5], ["estrellas", 3], ["aurora", 2]],
   guarderia: [["sol", 1]],
+  casa: [["sol", 1]],
 };
 
 /** El tiempo de cada isla cambia cada día y es igual para todos. */

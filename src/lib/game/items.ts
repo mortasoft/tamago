@@ -1,6 +1,8 @@
 import type { EventId } from "./calendar";
 
-export type ItemKind = "food" | "hat" | "decor" | "tool" | "egg";
+export type ItemKind = "food" | "hat" | "decor" | "room" | "tool" | "egg";
+/** Dónde va cada objeto de la casa. */
+export type RoomPlace = "pared" | "suelo" | "alfombra" | "mueble" | "cuadro";
 
 export interface ItemDef {
   id: string;
@@ -10,12 +12,15 @@ export interface ItemDef {
   price: number;
   /** Solo se vende durante este evento. */
   event?: EventId;
+  /** Solo en los objetos de la casa. */
+  place?: RoomPlace;
   effect?: { hunger?: number; happiness?: number; energy?: number; hygiene?: number; health?: number };
 }
 
 const food = (id: string, name: string, price: number, text: string, effect: ItemDef["effect"]): ItemDef => ({ id, kind: "food", name, price, text, effect });
 const hat = (id: string, name: string, price: number, text: string, event?: EventId): ItemDef => ({ id, kind: "hat", name, price, text, event });
 const decor = (id: string, name: string, price: number, text: string): ItemDef => ({ id, kind: "decor", name, price, text });
+const room = (place: RoomPlace, id: string, name: string, price: number, text: string): ItemDef => ({ id, kind: "room", place, name, price, text });
 
 export const ITEMS: ItemDef[] = [
   food("manzana", "Manzana", 6, "Ligera y fresca.", { hunger: 18, happiness: 6, health: 4 }),
@@ -48,6 +53,29 @@ export const ITEMS: ItemDef[] = [
   decor("molinillo", "Molinillo", 50, "Gira sin parar."),
   decor("globos", "Globos", 55, "Cuatro globos de colores."),
   decor("jardinera", "Jardinera", 45, "Flores que nunca se marchitan."),
+
+  room("pared", "papel_rayas", "Papel de rayas", 60, "Rayas menta de arriba abajo."),
+  room("pared", "papel_flores", "Papel de flores", 75, "Ramilletes sobre fondo rosa."),
+  room("pared", "papel_estrellas", "Papel de estrellas", 90, "Un cielo de noche para dormir bien."),
+  room("suelo", "suelo_tarima", "Tarima oscura", 60, "Tablas de nogal bien enceradas."),
+  room("suelo", "suelo_baldosas", "Baldosas", 65, "Cuadros crema y azul."),
+  room("suelo", "suelo_cesped", "Césped de interior", 80, "Para no echar de menos el campo."),
+  room("alfombra", "alfombra_redonda", "Alfombra redonda", 45, "Tejida a mano, en tres colores."),
+  room("alfombra", "alfombra_corazon", "Alfombra de corazón", 60, "Mullida y muy rosa."),
+  room("alfombra", "alfombra_arcoiris", "Alfombra arcoíris", 85, "Un arcoíris entero a sus pies."),
+  room("mueble", "sofa", "Sofá", 120, "Le encanta tumbarse en él."),
+  room("mueble", "estanteria", "Estantería", 95, "Con cuentos y algún tesoro."),
+  room("mueble", "monstera", "Planta grande", 50, "Una monstera que no hay que regar."),
+  room("mueble", "pecera", "Pecera", 130, "Dos peces dan vueltas sin parar."),
+  room("mueble", "piano", "Piano", 200, "Se acerca a cantar a su lado."),
+  room("mueble", "tocadiscos", "Tocadiscos", 140, "Cuando lo ve, se pone a bailar."),
+  room("mueble", "mesa_te", "Mesa de té", 70, "La tetera siempre está caliente."),
+  room("mueble", "baul", "Baúl de juguetes", 85, "No cierra de lo lleno que está."),
+  room("mueble", "lampara_lava", "Lámpara de lava", 75, "Brilla de noche."),
+  room("cuadro", "cuadro_isla", "Cuadro de la isla", 40, "Un recuerdo de vuestros viajes."),
+  room("cuadro", "reloj_pendulo", "Reloj de péndulo", 65, "Tictac, tictac."),
+  room("cuadro", "espejo", "Espejo", 55, "Redondo y con marco dorado."),
+  room("cuadro", "luces", "Guirnalda de luces", 60, "Se enciende al caer la noche."),
 
   { id: "huevo_brillante", kind: "egg", name: "Huevo brillante", price: 180, text: "Linaje sorpresa y 50 % de probabilidad de color raro." },
 ];

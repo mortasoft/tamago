@@ -18,6 +18,10 @@ export type Deed =
   | "rare"
   | "decor"
   | "favorite"
+  | "trick"
+  | "learn"
+  | "friend"
+  | "room"
   | "missions"
   | "win_fruta"
   | "win_pesca"
@@ -43,6 +47,7 @@ const MISSIONS: MissionDef[] = [
   { id: "travel1", deed: "travel", goal: 1, label: "Viajad a otra isla", coins: 12 },
   { id: "island1", deed: "island_game", goal: 1, label: "Jugad al juego de una isla", coins: 20 },
   { id: "photo1", deed: "photo", goal: 1, label: "Hazle una foto", coins: 12 },
+  { id: "trick2", deed: "trick", goal: 2, label: "Practicad o haced 2 trucos", coins: 15 },
 ];
 
 export const MISSION_BONUS = 25;
@@ -80,6 +85,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "win25", label: "Campeona: gana 25 minijuegos", goal: 25, coins: 80, value: count("win") },
   { id: "islands5", label: "Vuelta al mundo: gana el juego de cada isla", goal: 5, coins: 120, value: (c) => ISLAND_WINS.filter((d) => (c[d] ?? 0) > 0).length },
   { id: "decor5", label: "Hogar, dulce hogar: coloca 5 muebles", goal: 5, coins: 60, value: count("decor") },
+  { id: "learn1", label: "Primera función: enséñale un truco", goal: 1, coins: 40, value: count("learn") },
+  { id: "learn3", label: "Artista completa: enseña 3 trucos", goal: 3, coins: 90, value: count("learn") },
+  { id: "friend10", label: "Pandilla: 10 ratos de juego con graduadas", goal: 10, coins: 70, value: count("friend") },
+  { id: "room6", label: "Casa con encanto: coloca 6 cosas dentro", goal: 6, coins: 80, value: count("room") },
   { id: "photo10", label: "Álbum lleno: haz 10 fotos", goal: 10, coins: 40, value: count("photo") },
   { id: "missions20", label: "Constancia: cobra 20 misiones", goal: 20, coins: 100, value: count("missions") },
   { id: "bestiary12", label: "Exploradora: descubre 12 especies", goal: 12, coins: 80, value: (_c, b) => b },

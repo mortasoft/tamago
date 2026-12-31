@@ -15,12 +15,14 @@ import {
 } from "@/db/schema";
 import { HOME_ISLAND, isIsland, ISLANDS } from "@/lib/world/island-list";
 import { dayKey, eventClaimKey, getEvent } from "./game/calendar";
-import { coinsForGame, DECOR_SLOTS, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
+import { fits, slotsOf } from "./game/house";
+import { coinsForGame, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
 import { addBond } from "./game/lifecycle";
 import { ACHIEVEMENTS, getDailyMissions, MISSION_BOND, MISSION_BONUS, type Deed } from "./game/missions";
-import { inheritGenes, isPalette, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
+import { inheritGenes, isPalette, isTrait, makePersonality, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
 import { pick } from "./game/random";
 import { getEggSpeciesIdForLineage, getSpecies } from "./game/species";
+import { friendKey, readBooks, trickKey, type TrickId } from "./game/tricks";
 import type { AlbumEntryDTO, PetState, ProgressDTO, StoredEggDTO } from "./game/types";
 import { createNewEgg, getSimulatedActivePet, persistPetState } from "./pet-service";
 
@@ -116,6 +118,7 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
 
   const counters: Record<string, number> = {};
   for (const row of [...counterRows, ...todayRows]) counters[row.key] = row.value;
+  const { tricks, friends } = readBooks(counters);
   const claims = new Set(claimRows.map((c) => c.key));
   const missions = getDailyMissions(user.id, day).map((m) => ({
     id: m.id,
@@ -151,18 +154,21 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
       parentName: e.parentName,
       generation: e.generation,
     })),
-    decor: decor.flatMap((d) => (isIsland(d.island) ? [{ island: d.island, slot: d.slot, itemId: d.itemId }] : [])),
+    decor: decor.flatMap((d) => (isIsland(d.island) || d.island === "casa" ? [{ island: d.island, slot: d.slot, itemId: d.itemId }] : [])),
     residents: graduates.map((g) => ({
       id: g.id,
       name: g.name,
       speciesId: g.speciesId,
       palette: palette(g.palette),
+      trait: isTrait(g.trait) ? g.trait : makePersonality(g.id).trait,
+      friendship: friends[g.id] ?? 0,
       island: isIsland(g.favoriteIsland) ? g.favoriteIsland : HOME_ISLAND[getSpecies(g.speciesId).lineage],
       level: g.level,
       generation: g.generation,
       bornAt: g.bornAt.toISOString(),
       graduatedAt: (g.graduatedAt ?? g.lastSimulatedAt).toISOString(),
     })),
+    tricks,
   };
 }
 
@@ -243,7 +249,7 @@ export async function claimReward(user: UserRow, kind: ClaimKind, id: string, no
 }
 
 export async function placeDecor(user: UserRow, island: string, slot: number, itemId: string | null) {
-  if (!ISLANDS.some((i) => i.id === island) || slot < 0 || slot >= DECOR_SLOTS)
+  if (!(island === "casa" || ISLANDS.some((i) => i.id === island)) || !(slot in slotsOf(island)))
     throw new GameError("Ese sitio no existe.");
   const here = and(eq(islandDecor.userId, user.id), eq(islandDecor.island, island), eq(islandDecor.slot, slot));
   await getDb().transaction(async (tx) => {
@@ -251,7 +257,7 @@ export async function placeDecor(user: UserRow, island: string, slot: number, it
       await tx.delete(islandDecor).where(here);
       return;
     }
-    if (ITEMS_BY_ID[itemId]?.kind !== "decor") throw new GameError("Eso no se puede colocar en la isla.");
+    if (!fits(island, slot, itemId)) throw new GameError("Eso no cabe en ese sitio.");
     const [owned] = await tx
       .select({ qty: inventoryItems.qty })
       .from(inventoryItems)
@@ -264,7 +270,7 @@ export async function placeDecor(user: UserRow, island: string, slot: number, it
       .where(and(eq(islandDecor.userId, user.id), eq(islandDecor.itemId, itemId)));
     if ((owned?.qty ?? 0) <= (used[0]?.total ?? 0)) throw new GameError("No te quedan más sin colocar.");
     await tx.insert(islandDecor).values({ userId: user.id, island, slot, itemId });
-    await bump(tx, user.id, "decor", 1);
+    await bump(tx, user.id, island === "casa" ? "room" : "decor", 1);
   });
 }
 
@@ -272,6 +278,36 @@ export async function placeDecor(user: UserRow, island: string, slot: number, it
 export async function spendItem(user: UserRow, itemId: string, pet: PetState) {
   await getDb().transaction(async (tx) => {
     await takeItem(tx, user.id, itemId);
+    await persistPetState(pet, tx);
+  });
+}
+
+/** Puntos que lleva una mascota en un truco. */
+export async function getTrickPoints(pet: PetState, trick: TrickId): Promise<number> {
+  const [row] = await getDb()
+    .select({ value: userCounters.value })
+    .from(userCounters)
+    .where(and(eq(userCounters.userId, pet.userId), eq(userCounters.key, trickKey(pet.id, trick))));
+  return row?.value ?? 0;
+}
+
+/** Guarda la práctica y el cansancio a la vez. */
+export async function savePractice(pet: PetState, trick: TrickId, gain: number) {
+  await getDb().transaction(async (tx) => {
+    await bump(tx, pet.userId, trickKey(pet.id, trick), gain);
+    await persistPetState(pet, tx);
+  });
+}
+
+/** Apunta un rato de juego con una graduada del jugador. */
+export async function savePlaydate(pet: PetState, friendId: string) {
+  await getDb().transaction(async (tx) => {
+    const [friend] = await tx
+      .select({ id: pets.id })
+      .from(pets)
+      .where(and(eq(pets.id, friendId), eq(pets.userId, pet.userId), eq(pets.status, "graduated")));
+    if (!friend) throw new GameError("Esa mascota no vive en tu Santuario.");
+    await bump(tx, pet.userId, friendKey(friendId), 1);
     await persistPetState(pet, tx);
   });
 }
