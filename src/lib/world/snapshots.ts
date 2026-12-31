@@ -4,6 +4,7 @@ import { getSpecies } from "@/lib/game/species";
 import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
 import { buildFigure } from "./figure";
 import { addFace, figureMaterial } from "./creature";
+import { buildEgg, isEggSpecies } from "./egg";
 import { buildIsland, type IslandId } from "./islands";
 
 export type SnapshotKey = `creature:${string}:${number}` | `icon:${string}` | `island:${IslandId}`;
@@ -49,6 +50,12 @@ function shoot(key: SnapshotKey): string {
     const back = id === "playa" ? 1.32 : 1;
     camera.position.set(0, 7.5 * back, 17 * back);
     camera.lookAt(0, 0.1, 0);
+  } else if (kind === "creature" && isEggSpecies(id)) {
+    const egg = buildEgg(id);
+    egg.rotation.set(0.12, Number(yaw) || 0, -0.12);
+    holder.add(egg);
+    camera.position.set(0, 0.5, 4.7);
+    camera.lookAt(0, 0, 0);
   } else {
     const def = kind === "icon" ? ICON_SPRITES[id] : null;
     const creature = getCreatureSprite(id);

@@ -1,8 +1,13 @@
 "use client";
 
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import { CreatureSprite } from "./PixelSprite";
+
+const MIN_ZOOM = 0.55;
+const MAX_ZOOM = 2.2;
+const ZOOM_STEP = 1.22;
 
 export interface ActionPulse {
   id: number;
@@ -17,6 +22,7 @@ interface WorldViewProps {
   label: string;
   /** Elemento que sigue a la cabeza de la mascota. */
   bubbleRef?: RefObject<HTMLElement | null>;
+  zoomControls?: boolean;
   onPet?: () => void;
   onPoop?: () => void;
   /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
@@ -25,10 +31,22 @@ interface WorldViewProps {
 }
 
 /** Lienzo 3D a pantalla completa. Three.js se descarga aparte para no frenar la carga. */
-export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPet, onPoop, onDark, onEvolve }: WorldViewProps) {
+export function WorldView({
+  state,
+  pulse,
+  paused = false,
+  label,
+  bubbleRef,
+  zoomControls = true,
+  onPet,
+  onPoop,
+  onDark,
+  onEvolve,
+}: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
+  const [zoom, setZoom] = useState(1);
   const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, paused });
 
   useEffect(() => {
@@ -46,6 +64,7 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
           onPoop: () => latest.current.onPoop?.(),
           onDark: (dark) => latest.current.onDark?.(dark),
           onEvolve: (phase) => latest.current.onEvolve?.(phase),
+          onZoom: (next) => setZoom(next),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;
             if (!el) return;
@@ -76,6 +95,26 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
     worldRef.current?.setRunning(!paused);
   }, [paused]);
 
+  useEffect(() => {
+    if (!zoomControls || paused || status !== "ready") return;
+    function onKey(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        worldRef.current?.zoomBy(ZOOM_STEP);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        worldRef.current?.zoomBy(1 / ZOOM_STEP);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        worldRef.current?.resetZoom();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomControls, paused, status]);
+
   const lastPet = useRef({ petId: state.petId, speciesId: state.speciesId, stage: state.stage });
   useEffect(() => {
     const prev = lastPet.current;
@@ -94,6 +133,8 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
     if (pulse) worldRef.current?.act(pulse.action);
   }, [pulse]);
 
+  const zoomChanged = Math.abs(zoom - 1) > 0.03;
+
   return (
     <div className="world" role="img" aria-label={label}>
       {status === "flat" ? (
@@ -102,6 +143,39 @@ export function WorldView({ state, pulse, paused = false, label, bubbleRef, onPe
         </div>
       ) : (
         <canvas ref={canvasRef} className={`world-canvas ${status === "ready" ? "opacity-100" : "opacity-0"}`} />
+      )}
+
+      {zoomControls && status === "ready" && !paused && (
+        <div className="zoom-controls" role="group" aria-label="Controles de zoom">
+          <button
+            type="button"
+            className="zoom-button"
+            aria-label="Acercar"
+            disabled={zoom >= MAX_ZOOM - 0.02}
+            onClick={() => worldRef.current?.zoomBy(ZOOM_STEP)}
+          >
+            <ZoomIn className="w-5 h-5" strokeWidth={2.4} aria-hidden />
+          </button>
+          {zoomChanged && (
+            <button
+              type="button"
+              className="zoom-button zoom-reset"
+              aria-label="Restablecer zoom al 100%"
+              onClick={() => worldRef.current?.resetZoom()}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+          )}
+          <button
+            type="button"
+            className="zoom-button"
+            aria-label="Alejar"
+            disabled={zoom <= MIN_ZOOM + 0.02}
+            onClick={() => worldRef.current?.zoomBy(1 / ZOOM_STEP)}
+          >
+            <ZoomOut className="w-5 h-5" strokeWidth={2.4} aria-hidden />
+          </button>
+        </div>
       )}
     </div>
   );

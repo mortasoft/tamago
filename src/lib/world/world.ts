@@ -7,6 +7,7 @@ import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
 import { EvolutionFx } from "./evolution-fx";
 import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
+import { EggModel, isEggSpecies } from "./egg";
 import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
 
 export interface WorldState {
@@ -29,6 +30,10 @@ export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
+export const MIN_ZOOM = 0.55;
+export const MAX_ZOOM = 2.2;
+export const DEFAULT_ZOOM = 1;
+
 export interface WorldHandlers {
   onPet?: () => void;
   onPoop?: () => void;
@@ -36,9 +41,11 @@ export interface WorldHandlers {
   /** Se apaga o se enciende la luz: avisa justo cuando la mascota ya está acostada. */
   onDark?: (dark: boolean) => void;
   onEvolve?: (phase: EvolvePhase) => void;
+  onZoom?: (zoom: number) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
+const isEgg = (s: WorldState) => s.stage === "egg" || (s.speciesId !== null && isEggSpecies(s.speciesId));
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 4;
 const POOP_SPOTS: Array<[number, number]> = [[1.35, 1.15], [-1.4, 1.25], [0.15, 1.95], [1.9, 0.1], [-1.95, 0.35]];
 
@@ -152,9 +159,14 @@ export class World {
   private pitchGoal = 0;
   private lastTouch = -10;
   private drag: { x: number; y: number; moved: number } | null = null;
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist: number | null = null;
+  private hadPinch = false;
   private readonly pointer = new THREE.Vector2();
   private shakeAmount = 0;
   private distance = 14;
+  private zoom = DEFAULT_ZOOM;
+  private zoomGoal = DEFAULT_ZOOM;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -216,14 +228,16 @@ export class World {
 
     const sameLife = prev?.petId === next.petId && prev?.petId !== null;
     if (prev?.speciesId !== next.speciesId || prev?.petId !== next.petId || prev?.stage !== next.stage) {
-      if (sameLife && prev?.stage === "egg" && next.stage !== "egg") this.hatch(next);
+      // Un huevo nunca llega evolucionando: aparece en su nido.
+      if (isEgg(next)) this.spawn(next, prev !== null);
+      else if (sameLife && prev && isEgg(prev)) this.hatch(next);
       else if (sameLife && prev?.speciesId && next.speciesId) this.evolve(next);
       else this.spawn(next, prev !== null);
     }
     this.applyMood();
-    this.syncPoops(next.stage === "egg" || !next.speciesId ? 0 : next.poops);
+    this.syncPoops(isEgg(next) || !next.speciesId ? 0 : next.poops);
     this.syncGrave(next.grave);
-    this.syncBed(next.asleep && !next.paused && next.stage !== "egg");
+    this.syncBed(next.asleep && !next.paused && !isEgg(next));
   }
 
   private applyMood() {
@@ -247,7 +261,7 @@ export class World {
     if (this.egg) disposeTree(this.egg.root);
     this.egg = null;
     if (!s.speciesId) return;
-    if (s.stage === "egg") {
+    if (isEgg(s)) {
       this.egg = new EggModel(s.speciesId, this.calm);
       this.stage.add(this.egg.root);
       if (animate) this.pop(this.egg.root, 1);
@@ -668,7 +682,30 @@ export class World {
     }
   }
 
+  // ── Zoom ────────────────────────────────────────────────
+
+  setZoom(next: number) {
+    const clamped = THREE.MathUtils.clamp(next, MIN_ZOOM, MAX_ZOOM);
+    if (Math.abs(clamped - this.zoomGoal) < 0.001) return;
+    this.zoomGoal = clamped;
+    this.handlers.onZoom?.(clamped);
+  }
+
+  zoomBy(factor: number) {
+    this.setZoom(this.zoomGoal * factor);
+  }
+
+  resetZoom() {
+    this.setZoom(DEFAULT_ZOOM);
+  }
+
   // ── Entrada ─────────────────────────────────────────────
+
+  private getPinchDistance(): number | null {
+    if (this.pointers.size < 2) return null;
+    const [a, b] = Array.from(this.pointers.values());
+    return Math.hypot(b.x - a.x, b.y - a.y);
+  }
 
   private listen() {
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void) => {
@@ -676,12 +713,32 @@ export class World {
       this.cleanups.push(() => this.canvas.removeEventListener(type, fn));
     };
     on("pointerdown", (e) => {
-      this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.canvas.setPointerCapture(e.pointerId);
       this.aim(e);
+      if (this.pointers.size === 1) {
+        this.hadPinch = false;
+        this.drag = { x: e.clientX, y: e.clientY, moved: 0 };
+      } else {
+        this.hadPinch = true;
+        this.drag = null;
+        this.pinchDist = this.getPinchDistance();
+      }
     });
     on("pointermove", (e) => {
       this.aim(e);
+      if (!this.pointers.has(e.pointerId)) return;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.pointers.size >= 2) {
+        const curr = this.getPinchDistance();
+        if (curr && this.pinchDist && this.pinchDist > 4) {
+          this.zoomBy(curr / this.pinchDist);
+        }
+        this.pinchDist = curr;
+        return;
+      }
+
       if (!this.drag) return;
       const dx = e.clientX - this.drag.x;
       const dy = e.clientY - this.drag.y;
@@ -693,12 +750,35 @@ export class World {
       this.lastTouch = this.time;
     });
     const release = (e: PointerEvent) => {
-      if (this.drag && this.drag.moved < 8 && e.type === "pointerup") this.tap();
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size >= 2) {
+        this.pinchDist = this.getPinchDistance();
+        return;
+      }
+      if (this.pointers.size === 1) {
+        this.pinchDist = null;
+        const [remaining] = Array.from(this.pointers.values());
+        this.drag = { x: remaining.x, y: remaining.y, moved: 999 };
+        return;
+      }
+      this.pinchDist = null;
+      if (!this.hadPinch && this.drag && this.drag.moved < 8 && e.type === "pointerup") {
+        this.tap();
+      }
       this.drag = null;
+      this.hadPinch = false;
     };
     on("pointerup", release);
     on("pointercancel", release);
     on("pointerleave", () => this.pointer.set(0, 0));
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const scale = e.ctrlKey ? 0.01 : 0.0014;
+      const factor = Math.exp(-e.deltaY * scale);
+      this.zoomBy(factor);
+    };
+    this.canvas.addEventListener("wheel", onWheel, { passive: false });
+    this.cleanups.push(() => this.canvas.removeEventListener("wheel", onWheel));
     // Al recuperar la GPU, Three.js repone mallas y texturas, pero no la luz ambiental.
     const restored = () => this.lightRoom();
     this.canvas.addEventListener("webglcontextrestored", restored);
@@ -727,7 +807,7 @@ export class World {
       this.handlers.onPet?.();
       return;
     }
-    if (this.egg && hits(new THREE.Vector3(0, 0.8, 0), 0.8)) {
+    if (this.egg && hits(new THREE.Vector3(0, 0.9, 0), 0.85)) {
       this.egg.shaking = 0.6;
       this.handlers.onPet?.();
       return;
@@ -921,6 +1001,7 @@ export class World {
     const k = Math.min(1, dt * 6);
     this.yaw += (this.yawGoal + (this.calm ? 0 : this.pointer.x * 0.05) - this.yaw) * k;
     this.pitch += (this.pitchGoal - this.pitch) * k;
+    this.zoom += (this.zoomGoal - this.zoom) * Math.min(1, dt * 8);
     this.focus.k += (this.focus.goal - this.focus.k) * Math.min(1, dt * 2.4);
     const close = this.focus.k;
     const p = (0.3 + this.pitch) * (1 - close * 0.55);
@@ -929,8 +1010,16 @@ export class World {
     const wobble = this.shakeAmount * Math.sin(this.time * 60);
     // En vertical la isla queda algo por debajo del centro, bajo la ficha.
     const lift = this.camera.aspect < 1 ? 1.75 : 0.55;
-    const target = TMP.set(follow, lift, 0).lerp(this.focus.at, close);
-    const d = this.distance * (1 - close * 0.42);
+    const target = TMP.set(follow, lift, 0);
+    if (this.zoom > 1) {
+      const zoomInT = clamp01((this.zoom - 1) / (MAX_ZOOM - 1));
+      const focusPoint = this.pet
+        ? TMP2.set(this.pet.position.x, this.pet.position.y + this.pet.height * 0.5, this.pet.position.z)
+        : TMP2.set(0, this.egg ? 0.8 : lift, 0);
+      target.lerp(focusPoint, zoomInT * 0.65);
+    }
+    target.lerp(this.focus.at, close);
+    const d = (this.distance / this.zoom) * (1 - close * 0.42);
     this.camera.position.set(
       target.x + Math.sin(this.yaw) * Math.cos(p) * d,
       target.y + Math.sin(p) * d + wobble,
@@ -943,7 +1032,7 @@ export class World {
   private reportBubble() {
     if (!this.handlers.onBubble) return;
     const base = this.pet ? this.pet.position : ZERO;
-    const h = this.pet ? this.pet.top : this.egg ? 1.55 : 1.2;
+    const h = this.pet ? this.pet.top : this.egg ? 1.8 : 1.2;
     TMP.set(base.x, base.y * 0.5 + h + 0.18, base.z).project(this.camera);
     this.handlers.onBubble(((TMP.x + 1) / 2) * this.canvas.clientWidth, ((1 - TMP.y) / 2) * this.canvas.clientHeight);
   }
@@ -966,122 +1055,8 @@ export class World {
 }
 
 const TMP = new THREE.Vector3();
+const TMP2 = new THREE.Vector3();
 const ZERO = new THREE.Vector3();
 const WHITE = new THREE.Color("#ffffff");
 const A = new THREE.Color();
 const B = new THREE.Color();
-
-/** Huevo en dos mitades con borde de cáscara rota; tiembla más cuanto más calor tiene. */
-class EggModel {
-  readonly root = new THREE.Group();
-  progress = 0;
-  shaking = 0;
-  private readonly shell = new THREE.Group();
-  private readonly upper: THREE.Mesh;
-  private readonly lower: THREE.Mesh;
-  private readonly glow: THREE.Mesh;
-
-  constructor(speciesId: string, private readonly calm: boolean) {
-    const { palette } = getCreatureSprite(speciesId);
-    const base = new THREE.Color(palette.W);
-    const shade = new THREE.Color(palette.S);
-    const spots = [palette.P, palette.B, palette.Y].map((c) => new THREE.Color(c));
-    const dots = Array.from({ length: 17 }, (_, i) => {
-      const y = 1 - ((i + 0.5) / 17) * 2;
-      const r = Math.sqrt(1 - y * y);
-      const a = i * 2.399 + 0.5;
-      return { v: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), size: 0.19 + ((i * 7) % 5) * 0.035, color: spots[i % 3] };
-    });
-    const material = figureMaterial();
-    material.side = THREE.DoubleSide;
-    const half = (top: boolean) => {
-      const cut = Math.PI * 0.46;
-      const g = new THREE.SphereGeometry(1, 96, 56, 0, Math.PI * 2, top ? 0 : cut, top ? cut : Math.PI - cut);
-      const pos = g.getAttribute("position");
-      const colors = new Float32Array(pos.count * 3);
-      const edge = Math.cos(cut);
-      const v = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i += 1) {
-        v.fromBufferAttribute(pos, i);
-        const near = clamp01(1 - Math.abs(v.y - edge) / 0.16);
-        const a = Math.atan2(v.z, v.x);
-        const zig = (Math.abs((((a / (Math.PI * 2)) * 13 + 13) % 1) - 0.5) - 0.25) * 0.42 * near;
-        v.y += zig;
-        const q = v.clone().normalize();
-        const c = shade.clone().lerp(base, clamp01(q.y * 0.6 + 0.62));
-        for (const d of dots) {
-          const w = THREE.MathUtils.smoothstep(d.size - q.distanceTo(d.v), -0.015, 0.02);
-          if (w > 0) c.lerp(d.color, w);
-        }
-        c.toArray(colors, i * 3);
-        const narrow = 1 - Math.max(0, v.y) * 0.16;
-        pos.setXYZ(i, v.x * 0.62 * narrow, v.y * 0.78, v.z * 0.62 * narrow);
-      }
-      g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.position.y = 0.78;
-      return mesh;
-    };
-    this.upper = half(true);
-    this.lower = half(false);
-    this.glow = new THREE.Mesh(
-      new THREE.SphereGeometry(0.56, 24, 16),
-      new THREE.MeshBasicMaterial({ color: "#fff2b0", toneMapped: false })
-    );
-    this.glow.position.y = 0.78;
-    this.glow.visible = false;
-    this.shell.add(this.upper, this.lower, this.glow);
-    this.shell.position.y = 0.06;
-
-    // Nido
-    const straw = new THREE.MeshStandardMaterial({ color: "#d9a35c", roughness: 0.95 });
-    const nest = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.5, 4, 8), straw, 90);
-    const m = new THREE.Matrix4();
-    const e = new THREE.Euler();
-    const tint = new THREE.Color();
-    for (let i = 0; i < 90; i += 1) {
-      const a = i * 2.4;
-      const layer = (i % 3) * 0.075;
-      const r = 0.6 + layer * 1.1 + (((i * 13) % 10) / 10) * 0.1;
-      e.set(Math.PI / 2 + Math.sin(i * 5) * 0.18, 0, a + 0.25 * Math.sin(i * 3), "ZXY");
-      m.makeRotationFromEuler(new THREE.Euler(Math.sin(i * 5) * 0.2, -a, Math.PI / 2 + Math.sin(i * 7) * 0.22, "YXZ"));
-      const tangent = new THREE.Matrix4().makeRotationY(-a - Math.PI / 2 + Math.sin(i * 3) * 0.3);
-      m.copy(tangent.multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2 + Math.sin(i * 7) * 0.2)));
-      m.setPosition(Math.cos(a) * r, 0.05 + layer, Math.sin(a) * r);
-      nest.setMatrixAt(i, m);
-      nest.setColorAt(i, tint.set(["#e0ac62", "#c98d46", "#f0c67e"][i % 3]));
-    }
-    nest.castShadow = nest.receiveShadow = true;
-    this.root.add(nest, this.shell);
-  }
-
-  update(dt: number, time: number) {
-    this.shaking = Math.max(0, this.shaking - dt);
-    const heat = this.progress / 100;
-    const ready = this.progress >= 100;
-    const rhythm = Math.max(0, Math.sin(time * (1.1 + heat * 2.2))) ** 3;
-    const force = (this.calm ? 0.25 : 1) * (0.025 + heat * 0.09 * rhythm + (this.shaking > 0 ? 0.13 : 0));
-    this.shell.rotation.z = Math.sin(time * (this.shaking > 0 || heat > 0.3 ? 19 : 2.2)) * force;
-    this.shell.rotation.x = Math.cos(time * 13) * force * 0.35;
-    const breath = Math.sin(time * 2.4) * 0.012;
-    this.shell.scale.set(1 - breath, 1 + breath, 1 - breath);
-    this.glow.visible = ready;
-    this.upper.position.y = 0.78 + (ready ? 0.05 + Math.sin(time * 4) * 0.015 : 0);
-  }
-
-  burst() {
-    this.glow.visible = false;
-  }
-
-  fly(t: number) {
-    this.upper.position.set(-t * 1.9, 0.78 + t * 3.2 - t * t * 4.4, t * 0.6);
-    this.upper.rotation.set(-t * 3, 0, t * 5);
-    const fade = 1 - clamp01((t - 0.6) / 0.4);
-    this.upper.scale.setScalar(Math.max(0.001, fade));
-    this.lower.scale.setScalar(Math.max(0.001, fade));
-    this.root.children[0].scale.setScalar(Math.max(0.001, fade));
-  }
-}
