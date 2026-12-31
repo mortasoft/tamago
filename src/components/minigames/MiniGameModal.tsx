@@ -1,21 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { IslandGameType, MiniGameType, PetDTO } from "@/lib/game/types";
-import { ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
+import type { MiniGameType, PetDTO } from "@/lib/game/types";
+import { CLASSIC_GAMES, getGameInfo, ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
 import { GameDialog } from "../GameDialog";
 import { IslandPortrait } from "../PixelSprite";
-import { CatchStarsGame } from "./CatchStarsGame";
-import { GuessDirectionGame } from "./GuessDirectionGame";
 import { IslandGame } from "./IslandGame";
-import { RockPaperScissorsGame } from "./RockPaperScissorsGame";
-
-const CLASSICS: Array<{ id: MiniGameType; name: string; how: string }> = [
-  { id: "direction", name: "Adivina la dirección", how: "5 rondas rápidas. Acierta 3 para ganar." },
-  { id: "catch", name: "Atrapa estrellas", how: "Esquiva cacas y junta estrellas en 18 s." },
-  { id: "rps", name: "Piedra, Papel o Tijera", how: "Al mejor de 3 contra tu mascota." },
-];
 
 interface MiniGameModalProps {
   pet: PetDTO;
@@ -27,7 +18,6 @@ interface MiniGameModalProps {
 export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModalProps) {
   const [selected, setSelected] = useState<MiniGameType | null>(null);
   const [saving, setSaving] = useState(false);
-  const islandGame = ISLAND_GAMES.find((g) => g.id === selected);
   const here = ISLAND_GAMES.find((g) => g.island === island);
 
   async function finish(game: MiniGameType, won: boolean, score: number) {
@@ -39,12 +29,7 @@ export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModa
       onClose();
     }
   }
-  const classic = (id: MiniGameType) => ({
-    speciesId: pet.speciesId,
-    onFinish: (won: boolean, score: number) => void finish(id, won, score),
-    onCancel: () => setSelected(null),
-  });
-  const title = islandGame?.name ?? CLASSICS.find((c) => c.id === selected)?.name ?? "Elige un juego";
+  const title = selected ? getGameInfo(selected).name : "Elige un juego";
 
   return (
     <GameDialog title={title} subtitle={selected ? undefined : "Ganar da más monedas"} onClose={onClose}>
@@ -52,19 +37,14 @@ export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModa
         <p role="status" className="py-10 text-center text-sm font-bold">
           Guardando resultado...
         </p>
-      ) : islandGame ? (
+      ) : selected ? (
         <IslandGame
-          id={islandGame.id as IslandGameType}
+          id={selected}
+          island={island}
           pet={pet}
-          onFinish={(won, score) => void finish(islandGame.id, won, score)}
+          onFinish={(won, score) => void finish(selected, won, score)}
           onCancel={() => setSelected(null)}
         />
-      ) : selected ? (
-        <div className="panel rounded-2xl p-4 short:p-3">
-          {selected === "direction" && <GuessDirectionGame {...classic("direction")} />}
-          {selected === "catch" && <CatchStarsGame {...classic("catch")} />}
-          {selected === "rps" && <RockPaperScissorsGame {...classic("rps")} />}
-        </div>
       ) : (
         <>
           {here && (
@@ -79,7 +59,7 @@ export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModa
             </button>
           )}
           <ul className="row-list mt-3">
-            {CLASSICS.map((c) => (
+            {CLASSIC_GAMES.map((c) => (
               <li key={c.id}>
                 <button type="button" onClick={() => setSelected(c.id)} className="row-button">
                   <span className="font-display text-sm">{c.name}</span>
