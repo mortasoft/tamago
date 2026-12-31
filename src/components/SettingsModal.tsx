@@ -3,20 +3,10 @@
 import { Bell, BellOff, Download, LogOut, Volume2, VolumeX, Zap } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { playSound, readVolumes, saveVolumes, type Bus } from "@/lib/audio";
+import { fetchVapidConfig, subscribeToPush, unsubscribeFromPush } from "@/lib/push-client";
 import { SHELL_THEME_LIST } from "@/lib/themes";
 import type { ShellTheme, UserPublic } from "@/lib/game/types";
 import { GameDialog } from "./GameDialog";
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(new ArrayBuffer(rawData.length));
-  for (let i = 0; i < rawData.length; i += 1) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const formatHour = (h: number) => `${String(h).padStart(2, "0")}:00`;
@@ -91,11 +81,10 @@ export function SettingsModal({
       "PushManager" in window;
     setPushSupported(supported);
 
-    fetch("/api/push/vapid-public-key")
-      .then((res) => res.json())
+    void fetchVapidConfig()
       .then((data) => {
-        setVapidEnabled(Boolean(data.enabled));
-        setVapidKey(data.publicKey ?? null);
+        setVapidEnabled(data.enabled);
+        setVapidKey(data.publicKey);
       })
       .catch(() => {});
 
@@ -129,42 +118,16 @@ export function SettingsModal({
     if (!pushSupported || !vapidEnabled || !vapidKey) return;
     setPushMsg(null);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const existing = await reg.pushManager.getSubscription();
-
-      if (existing) {
-        await fetch("/api/push/subscribe", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: existing.endpoint }),
-        });
-        await existing.unsubscribe();
+      if (subscribed) {
+        await unsubscribeFromPush();
         setSubscribed(false);
         setPushMsg("Avisos desactivados.");
         return;
       }
 
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setPushMsg("Tu navegador bloquea los avisos. Permítelos en los ajustes del sitio.");
-        return;
-      }
-
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
-      const json = sub.toJSON();
-      const res = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: json.keys,
-        }),
-      });
-      if (!res.ok) {
-        setPushMsg("No se pudieron activar los avisos. Inténtalo de nuevo.");
+      const result = await subscribeToPush(vapidKey);
+      if (!result.ok) {
+        setPushMsg(result.message);
         return;
       }
       setSubscribed(true);
