@@ -20,12 +20,11 @@ const CLASSICS: Array<{ id: MiniGameType; name: string; how: string }> = [
 interface MiniGameModalProps {
   pet: PetDTO;
   island: IslandId;
-  soundEnabled: boolean;
   onComplete: (game: MiniGameType, won: boolean, score: number) => Promise<void>;
   onClose: () => void;
 }
 
-export function MiniGameModal({ pet, island, soundEnabled, onComplete, onClose }: MiniGameModalProps) {
+export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModalProps) {
   const [selected, setSelected] = useState<MiniGameType | null>(null);
   const [saving, setSaving] = useState(false);
   const islandGame = ISLAND_GAMES.find((g) => g.id === selected);
@@ -57,7 +56,6 @@ export function MiniGameModal({ pet, island, soundEnabled, onComplete, onClose }
         <IslandGame
           id={islandGame.id as IslandGameType}
           pet={pet}
-          soundEnabled={soundEnabled}
           onFinish={(won, score) => void finish(islandGame.id, won, score)}
           onCancel={() => setSelected(null)}
         />

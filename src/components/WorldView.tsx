@@ -2,6 +2,7 @@
 
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { petVoice, playSound } from "@/lib/audio";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import { CreatureSprite } from "./PixelSprite";
@@ -83,6 +84,8 @@ export function WorldView({
           onNest: () => latest.current.onNest?.(),
           onResident: (id) => latest.current.onResident?.(id),
           onGraduated: () => latest.current.onGraduated?.(),
+          onSound: playSound,
+          onVoice: petVoice,
           onZoom: (next) => setZoom(next),
           onBubble: (x, y) => {
             const el = bubbleRef?.current;

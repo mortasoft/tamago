@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { playSound } from "@/lib/audio";
 import { CreatureSprite } from "../PixelSprite";
 
 interface Props {
@@ -28,6 +29,7 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
     setLookDir(actual);
     setLastResult(correct ? "hit" : "miss");
     setHits(nextHits);
+    playSound(correct ? "good" : "bad", { rate: 1 + nextHits * 0.08 });
 
     window.setTimeout(() => {
       if (round >= TOTAL_ROUNDS) {

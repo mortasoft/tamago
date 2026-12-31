@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { playSound } from "@/lib/audio";
 
 /**
  * Ventana del juguete. Usa <dialog> nativo: atrapa el foco, lo devuelve al
@@ -30,7 +31,11 @@ export function GameDialog({
     const dialog = ref.current;
     if (!dialog) return;
     dialog.showModal();
-    return () => dialog.close();
+    playSound("open");
+    return () => {
+      playSound("close");
+      dialog.close();
+    };
   }, []);
 
   return (

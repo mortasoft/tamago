@@ -7,7 +7,7 @@ import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
-import { dayKey } from "@/lib/game/calendar";
+import { dayKey, getWeather } from "@/lib/game/calendar";
 import { HOME_ISLAND, ISLANDS, type IslandId } from "@/lib/world/island-list";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
@@ -46,6 +46,7 @@ import { PhotoMode } from "./PhotoMode";
 import { SanctuaryModal } from "./SanctuaryModal";
 import { SettingsModal } from "./SettingsModal";
 import { TravelModal } from "./TravelModal";
+import { useGameAudio } from "./useGameAudio";
 import { WorldView, type ActionPulse } from "./WorldView";
 
 interface TamagoAppProps {
@@ -157,15 +158,16 @@ export function TamagoApp({
         absorb(data);
         setOffline(false);
         const done = ok && data.ok !== false;
-        playSound(done ? "coin" : "cancel", user.soundEnabled);
+        const { op, itemId } = body as { op?: string; itemId?: string | null };
+        playSound(!done ? "cancel" : op === "buy" ? "buy" : op === "claim" ? "gift" : op === "place" ? (itemId ? "place" : "close") : "sparkle");
         return { ok: done, message: data.message ?? data.error ?? (done ? "" : "No se pudo completar. Inténtalo de nuevo.") };
       } catch {
         setOffline(true);
-        playSound("cancel", user.soundEnabled);
+        playSound("cancel");
         return { ok: false, message: NETWORK_ERROR };
       }
     },
-    [absorb, user.soundEnabled]
+    [absorb]
   );
 
   // La luz sigue la hora del jugador; con el día nuevo cambian misiones, tiempo y fiestas.
@@ -273,7 +275,7 @@ export function TamagoApp({
       try {
         const { ok, data } = await requestJson("/api/pet/action", "POST", { action, ...extra });
         if (!ok) {
-          playSound("cancel", user.soundEnabled);
+          playSound("cancel");
           setError({
             text: data.error ?? "No se pudo completar la acción.",
             retry: () => void performActionRef.current(action, extra),
@@ -287,7 +289,7 @@ export function TamagoApp({
           setGraduating(true);
           // Ya es residente: si se mostrara ahora, saldría dos veces.
           afterParty.current = data.progress ?? null;
-          playSound("graduate", user.soundEnabled);
+          playSound("graduate");
           animate("graduate");
           return;
         }
@@ -297,32 +299,30 @@ export function TamagoApp({
 
         if (data.ok) {
           if (action === "feed_meal") {
-            playSound("feed", user.soundEnabled);
             animate("feed_meal");
           } else if (action === "feed_snack") {
-            playSound("feed", user.soundEnabled);
             animate("feed_snack");
           } else if (action === "clean") {
-            playSound("clean", user.soundEnabled);
             animate("clean");
           } else if (action === "use_item" && extra.itemId) {
             const potion = extra.itemId === "vitaminas";
-            playSound(potion ? "heal" : "feed", user.soundEnabled);
+            if (extra.itemId === "peluche") playSound("sparkle");
             animate(potion ? "heal" : extra.itemId === "peluche" ? "happy" : `item:${extra.itemId}`);
           } else if (action === "heal") {
-            playSound("heal", user.soundEnabled);
             animate("heal");
           } else if (action === "hatch") {
-            playSound("hatch", user.soundEnabled);
             void refreshPet();
           } else if (action === "evolve") {
             void refreshPet();
           } else {
-            playSound("confirm", user.soundEnabled);
+            // Viajar, dar calor y apagar la luz ya suenan en la escena.
+            if (action === "toggle_pause") playSound("pause");
+            else if (action === "collect_egg") playSound("gift");
+            else if (action === "equip") playSound("wear");
             if (action === "warm_egg") animate("warm");
           }
         } else {
-          playSound("cancel", user.soundEnabled);
+          playSound("cancel");
           if (
             (action === "feed_meal" || action === "feed_snack" || action === "use_item") &&
             data.pet?.status === "alive" &&
@@ -332,14 +332,14 @@ export function TamagoApp({
           }
         }
       } catch {
-        playSound("cancel", user.soundEnabled);
+        playSound("cancel");
         setOffline(true);
         setError({ text: NETWORK_ERROR, retry: () => void performActionRef.current(action, extra) });
       } finally {
         setIsBusy(false);
       }
     },
-    [absorb, actionBusy, animate, refreshPet, showMessage, user.soundEnabled]
+    [absorb, actionBusy, animate, refreshPet, showMessage]
   );
 
   useEffect(() => {
@@ -355,7 +355,7 @@ export function TamagoApp({
           absorb(data);
           setEggId(null);
           setLatestMemorial(null);
-          playSound("hatch", user.soundEnabled);
+          playSound("egg");
           showMessage(data.message ?? "¡Nuevo huevo listo!");
           return true;
         }
@@ -365,7 +365,7 @@ export function TamagoApp({
       }
       return false;
     },
-    [absorb, eggId, lineage, showMessage, user.soundEnabled]
+    [absorb, eggId, lineage, showMessage]
   );
 
   const handleMinigameComplete = useCallback(
@@ -384,7 +384,7 @@ export function TamagoApp({
           setError(null);
           absorb(data);
           if (data.message) showMessage(data.message);
-          playSound(won ? "win" : "lose", user.soundEnabled);
+          playSound(won ? "win" : "lose");
           if (won) animate("happy");
         } catch {
           setOffline(true);
@@ -396,7 +396,7 @@ export function TamagoApp({
       };
       await save();
     },
-    [absorb, animate, showMessage, user.soundEnabled]
+    [absorb, animate, showMessage]
   );
 
   const handleUpdateUser = useCallback(
@@ -442,7 +442,6 @@ export function TamagoApp({
   const handleCare = useCallback(
     (id: CareId) => {
       if (id === "play") {
-        playSound("confirm", user.soundEnabled);
         setActiveModal("minigame");
         return;
       }
@@ -455,27 +454,23 @@ export function TamagoApp({
       };
       void performAction(actions[id]);
     },
-    [performAction, user.soundEnabled]
+    [performAction]
   );
 
   const openModal = useCallback(
     (modal: ActiveModal) => {
-      playSound("beep", user.soundEnabled);
       setActiveModal(modal);
     },
-    [user.soundEnabled]
+    []
   );
 
   const handleRail = useCallback(
     (id: RailId) => {
       if (id === "pause") void performAction("toggle_pause");
-      else if (id === "photo") {
-        playSound("beep", user.soundEnabled);
-        setPhoto(true);
-      }
+      else if (id === "photo") setPhoto(true);
       else openModal(id);
     },
-    [openModal, performAction, user.soundEnabled]
+    [openModal, performAction]
   );
 
   const alive = pet && pet.status !== "dead" ? pet : null;
@@ -526,7 +521,7 @@ export function TamagoApp({
     if (phase === "end") return finishFarewell();
     setDeathPhase(phase);
     const sounds = { fall: "heartbeats", still: "collapse", soul: "soul", grave: "bell" } as const;
-    playSound(sounds[phase], user.soundEnabled);
+    playSound(sounds[phase]);
     if (phase === "still") vibrate(120);
   };
   const storedEgg = alive ? null : (progress.eggs.find((e) => e.id === eggId) ?? null);
@@ -597,9 +592,9 @@ export function TamagoApp({
   const [evolving, setEvolving] = useState<EvolvePhase | null>(null);
   const handleEvolve = (phase: EvolvePhase) => {
     setEvolving(phase === "end" ? null : phase);
-    if (phase === "start") playSound("evolving", user.soundEnabled);
+    if (phase === "start") playSound("evolving");
     if (phase === "reveal") {
-      playSound("evolve", user.soundEnabled);
+      playSound("evolve");
       vibrate(60);
     }
   };
@@ -628,7 +623,6 @@ export function TamagoApp({
   /** Tocarla siempre hace gracia; de vez en cuando además suma vínculo. */
   const handlePetting = () => {
     vibrate(12);
-    playSound("beep", user.soundEnabled);
     const now = Date.now();
     if (!canCare || pet?.isSleeping || photo || now - lastPetting.current < PETTING_MS) return;
     lastPetting.current = now;
@@ -656,6 +650,29 @@ export function TamagoApp({
   const lastGraduate = residents[0];
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
   const close = () => setActiveModal("none");
+
+  const silent = Boolean(departed || evolving || graduating);
+  useGameAudio({
+    enabled: user.soundEnabled,
+    track: silent
+      ? null
+      : activeModal === "minigame"
+        ? "juego"
+        : dark && world.asleep
+          ? "nana"
+          : !alive && hasFarewell
+            ? "recuerdo"
+            : island,
+    island,
+    weather: getWeather(progressDay, island),
+    night: hour >= 20 || hour < 6,
+    asleep: dark && world.asleep,
+    poops: world.poops,
+    covered: activeModal !== "none",
+    prizes: badges.missions,
+    evoReady,
+    need: alive && !isPaused ? (need?.icon ?? null) : null,
+  });
 
   const theme = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
 
@@ -859,7 +876,7 @@ export function TamagoApp({
           petName={alive.name}
           asleep={alive.isSleeping}
           onPose={animate}
-          onShoot={() => playSound("shutter", user.soundEnabled)}
+          onShoot={() => playSound("shutter")}
           onSend={send}
           onClose={() => setPhoto(false)}
         />
@@ -869,7 +886,6 @@ export function TamagoApp({
         <MiniGameModal
           pet={pet}
           island={island}
-          soundEnabled={user.soundEnabled}
           onComplete={handleMinigameComplete}
           onClose={() => setActiveModal("none")}
         />

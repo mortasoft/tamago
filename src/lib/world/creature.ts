@@ -226,11 +226,13 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   return face;
 }
 
-type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep";
+export type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep";
 
 export interface CreatureEvents {
   onStep?: () => void;
   onLand?: (force: number) => void;
+  onJump?: () => void;
+  onAct?: (act: Act) => void;
 }
 
 /** Una mascota con física propia: gravedad, inercia, pasos, parpadeo y ganas de moverse. */
@@ -304,7 +306,7 @@ export class Creature {
   /** 0 de pie, 1 sentada. */
   private sit = 0;
 
-  constructor(speciesId: string, stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}, palette: PaletteId = "normal") {
+  constructor(readonly speciesId: string, readonly stage: Stage, private readonly calm: boolean, private readonly events: CreatureEvents = {}, palette: PaletteId = "normal") {
     const species = getSpecies(speciesId);
     const look = getLook(speciesId);
     const { material, anatomy, face } = buildCreature(speciesId, stage, palette);
@@ -373,6 +375,7 @@ export class Creature {
     if (this.calm || !this.grounded) return;
     this.vy = speed * Math.sqrt(this.gravity / 11);
     this.squashV -= 5;
+    this.events.onJump?.();
   }
 
   poke() {
@@ -419,6 +422,7 @@ export class Creature {
     this.act = act;
     this.clock = 0;
     this.until = seconds;
+    this.events.onAct?.(act);
   }
 
   drive(moving: number, yaw: number) {

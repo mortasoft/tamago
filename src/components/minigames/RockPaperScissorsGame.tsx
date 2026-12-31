@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { playSound } from "@/lib/audio";
 import { CreatureSprite, IconSprite } from "../PixelSprite";
 
 interface Props {
@@ -48,6 +49,8 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
     const nextPet = petScore + (res === "lose" ? 1 : 0);
     setPlayerScore(nextPlayer);
     setPetScore(nextPet);
+    playSound("drum");
+    window.setTimeout(() => playSound(res === "win" ? "good" : res === "lose" ? "bad" : "alert"), 260);
     setMessage(
       res === "win"
         ? "¡Punto para ti!"

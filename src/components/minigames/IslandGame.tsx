@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { playSound } from "@/lib/audio";
+import { playSound, type SoundEffect } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
 import type { IslandGameType, PetDTO } from "@/lib/game/types";
 import { ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
@@ -10,13 +10,14 @@ import type { GameScene } from "@/lib/world/games/scene";
 interface Props {
   id: IslandGameType;
   pet: PetDTO;
-  soundEnabled: boolean;
   onFinish: (won: boolean, score: number) => void;
   onCancel: () => void;
 }
 
+const HIT: Record<IslandGameType, SoundEffect> = { fruta: "fruit", pesca: "splash", setas: "bonk", trineo: "gate", luna: "star" };
+
 /** Juego 3D de una isla: explicación, partida y resultado sobre el mismo lienzo. */
-export function IslandGame({ id, pet, soundEnabled, onFinish, onCancel }: Props) {
+export function IslandGame({ id, pet, onFinish, onCancel }: Props) {
   const info = ISLAND_GAMES.find((g) => g.id === id)!;
   const goal = ISLAND_GAME_GOALS[id];
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -25,13 +26,10 @@ export function IslandGame({ id, pet, soundEnabled, onFinish, onCancel }: Props)
   const [score, setScore] = useState(0);
   const [left, setLeft] = useState(0);
   const [bite, setBite] = useState(false);
-  const soundRef = useRef(soundEnabled);
+  const combo = useRef(0);
+  const lastSecond = useRef(0);
   // La mascota no cambia a mitad de partida aunque el servidor la actualice.
   const player = useRef(pet);
-
-  useEffect(() => {
-    soundRef.current = soundEnabled;
-  }, [soundEnabled]);
 
   useEffect(() => {
     let alive = true;
@@ -42,20 +40,27 @@ export function IslandGame({ id, pet, soundEnabled, onFinish, onCancel }: Props)
         sceneRef.current = new Scene(canvasRef.current, id, player.current, calm, {
           onTick: (points, seconds) => {
             setScore(points);
-            setLeft(Math.ceil(seconds));
+            const whole = Math.ceil(seconds);
+            setLeft(whole);
+            // Los últimos segundos se oyen.
+            if (whole !== lastSecond.current && whole > 0 && whole <= 5) playSound("tick", { rate: whole === 1 ? 1.5 : 1 });
+            lastSecond.current = whole;
           },
           onEvent: (kind) => {
             if (kind === "bite") {
               setBite(true);
               window.setTimeout(() => setBite(false), 900);
             }
-            if (kind === "jump") return;
-            playSound(kind === "bad" ? "cancel" : kind === "bite" ? "alert" : "beep", soundRef.current);
+            if (kind === "jump") return playSound("jump", { rate: 1.3 });
+            combo.current = kind === "good" ? Math.min(12, combo.current + 1) : kind === "bad" ? 0 : combo.current;
+            // Cada acierto seguido suena más agudo.
+            playSound(kind === "bad" ? "bad" : kind === "bite" ? "hook" : HIT[id], { rate: 2 ** ((combo.current - 1) / 12) });
             vibrate(kind === "bad" ? 40 : 12);
           },
           onDone: (points) => {
             setScore(points);
             setPhase("over");
+            playSound("whistle");
           },
         });
         setLeft(sceneRef.current.game.length);
@@ -125,6 +130,8 @@ export function IslandGame({ id, pet, soundEnabled, onFinish, onCancel }: Props)
                   type="button"
                   className="cta cta-float"
                   onClick={() => {
+                    combo.current = 0;
+                    playSound("go");
                     sceneRef.current?.start();
                     setPhase("playing");
                     canvasRef.current?.focus();

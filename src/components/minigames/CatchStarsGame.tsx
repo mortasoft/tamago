@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { playSound } from "@/lib/audio";
 import { CreatureSprite, IconSprite } from "../PixelSprite";
 
 interface Props {
@@ -32,8 +33,20 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
   }, [lane]);
 
   useEffect(() => {
+    if (score > scoreRef.current) playSound("star", { rate: 2 ** ((score % 12) / 12) });
+    else if (score < scoreRef.current) playSound("bad");
     scoreRef.current = score;
   }, [score]);
+
+  useEffect(() => {
+    if (timeLeft > 0 && timeLeft <= 5) playSound("tick", { rate: timeLeft === 1 ? 1.5 : 1 });
+  }, [timeLeft]);
+
+  const firstLane = useRef(true);
+  useEffect(() => {
+    if (!firstLane.current) playSound("step");
+    firstLane.current = false;
+  }, [lane]);
 
   useEffect(() => {
     const tick = window.setInterval(() => {

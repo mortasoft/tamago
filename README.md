@@ -16,7 +16,7 @@ Aplicación web y móvil responsiva inspirada en el clásico Tamagotchi, constru
 - **Tiempo, estaciones y fiestas** inventados por el juego (`src/lib/game/calendar.ts`), sin pedir ubicación.
 - **Cámara y álbum:** hasta 24 fotos por jugador guardadas en MariaDB, más los momentos clave de cada vida.
 - **Bestiario y Memorial persistentes** entre generaciones.
-- **PWA instalable**, efectos **chiptune retro (Web Audio API)** con botón de silencio y vibración háptica en móvil.
+- **PWA instalable**, **sonido sintetizado al vuelo (Web Audio API)**, sin archivos: música por isla de día y de noche, voz propia por especie, ambiente según el clima y volumen por separado y vibración háptica en móvil.
 - **Web Push real en segundo plano** mediante un worker dedicado con cooldown de 2 horas.
 
 ---

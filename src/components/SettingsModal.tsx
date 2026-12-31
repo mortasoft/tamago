@@ -2,6 +2,7 @@
 
 import { Bell, BellOff, LogOut, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { playSound, readVolumes, saveVolumes, type Bus } from "@/lib/audio";
 import { SHELL_THEME_LIST } from "@/lib/themes";
 import type { ShellTheme, UserPublic } from "@/lib/game/types";
 import { GameDialog } from "./GameDialog";
@@ -30,6 +31,12 @@ function Notice({ text }: { text: string | null }) {
   );
 }
 
+const MIX: Array<{ bus: Bus; label: string }> = [
+  { bus: "music", label: "Música" },
+  { bus: "effects", label: "Voces y efectos" },
+  { bus: "ambience", label: "Ambiente" },
+];
+
 interface SettingsModalProps {
   user: UserPublic;
   onUpdateUser: (patch: Partial<UserPublic>) => Promise<boolean>;
@@ -43,6 +50,7 @@ export function SettingsModal({
   onLogout,
   onClose,
 }: SettingsModalProps) {
+  const [volumes, setVolumes] = useState(readVolumes);
   const [sleepStart, setSleepStart] = useState(user.sleepStartHour);
   const [sleepEnd, setSleepEnd] = useState(user.sleepEndHour);
   const [timezone, setTimezone] = useState(user.timezone);
@@ -199,7 +207,7 @@ export function SettingsModal({
           <div className="flex items-center justify-between gap-3">
             <span id="sound-label" className="flex items-center gap-2 text-sm font-extrabold">
               {user.soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-              Sonidos
+              Sonido y música
             </span>
             <button
               type="button"
@@ -219,6 +227,30 @@ export function SettingsModal({
             </button>
           </div>
           <Notice text={prefMsg} />
+          {user.soundEnabled && (
+            <div className="mt-2 grid gap-1">
+              {MIX.map(({ bus, label }) => (
+                <label key={bus} className="min-h-11 grid grid-cols-[7.5rem_1fr] items-center gap-3 text-sm font-bold">
+                  {label}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(volumes[bus] * 100)}
+                    aria-valuetext={`${Math.round(volumes[bus] * 100)} %`}
+                    onChange={(e) => {
+                      const next = { ...volumes, [bus]: Number(e.target.value) / 100 };
+                      setVolumes(next);
+                      saveVolumes(next);
+                      if (bus === "effects") playSound("coin");
+                    }}
+                    className="w-full h-11 accent-[#1f2438]"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="space-y-3">

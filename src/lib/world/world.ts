@@ -8,6 +8,7 @@ import { getSpecies } from "@/lib/game/species";
 import type { DecorDTO, ResidentDTO, Stage } from "@/lib/game/types";
 import { buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
 import { Flies } from "./flies";
+import type { PlayOptions, SoundEffect, VoiceMood } from "../audio";
 import { WeatherFx } from "./weather";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
@@ -66,6 +67,8 @@ export interface WorldHandlers {
   onNest?: () => void;
   onResident?: (id: string) => void;
   onGraduated?: () => void;
+  onSound?: (effect: SoundEffect, options?: PlayOptions) => void;
+  onVoice?: (speciesId: string, stage: Stage, mood: VoiceMood, pan: number) => void;
   /** true mientras corre una animación de cuidado que no debe solaparse. */
   onBusy?: (busy: boolean) => void;
 }
@@ -168,6 +171,8 @@ export class World {
   /** Un enjambre por caca, en el mismo orden. */
   private flies: Flies[] = [];
   private readonly fleeing = new Set<Flies>();
+  private chatter = 6;
+  private snores = 0;
   private grave: THREE.Group | null = null;
   private bed: THREE.Group | null = null;
   private state: WorldState | null = null;
@@ -343,11 +348,51 @@ export class World {
     const pet = new Creature(speciesId, stage, this.calm, {
       onLand: (force) => {
         if (force > 0.5) this.dust(pet.position, 5);
+        if (force > 0.2) this.sound("land", pet, { force: Math.min(1, force) });
+      },
+      onStep: () => this.sound("step", pet),
+      onJump: () => this.sound("jump", pet, { rate: 1.5 / Math.max(0.8, pet.height) }),
+      onAct: (act) => {
+        if (act === "cheer" || act === "bathe") this.say(pet, "happy");
+        else if (act === "wave") this.say(pet, "hello");
+        else if (act === "refuse") this.say(pet, "no");
+        else if (act === "look" && Math.random() < 0.4) this.say(pet, "curious");
+        else if (act === "peck") this.sound("peck", pet);
+        else if (act === "shake") {
+          if (pet.ill) this.say(pet, "sick");
+          else this.sound("shake", pet);
+        }
       },
     }, palette);
     pet.gravity = this.island?.gravity ?? 11;
     this.stage.add(pet.root);
     return pet;
+  }
+
+  private panOf(at: THREE.Vector3) {
+    return clamp01((TMP2.copy(at).project(this.camera).x + 1) / 2) * 1.2 - 0.6;
+  }
+
+  /** Suena donde está la mascota, si es la que se ve ahora. */
+  private sound(effect: SoundEffect, pet?: Creature, options: PlayOptions = {}) {
+    if (pet && pet !== this.pet && pet !== this.evo?.next) return;
+    this.handlers.onSound?.(effect, pet ? { pan: this.panOf(pet.position), ...options } : options);
+  }
+
+  private say(pet: Creature, mood: VoiceMood) {
+    if (this.death || (pet !== this.pet && pet !== this.evo?.next)) return;
+    this.handlers.onVoice?.(pet.speciesId, pet.stage, mood, this.panOf(pet.position));
+  }
+
+  /** De vez en cuando dice cómo se siente. */
+  private chat(dt: number) {
+    const { pet, state } = this;
+    if (!pet || !state || state.paused || this.busy || this.evo || this.death || pet.asleep) return;
+    if ((this.chatter -= dt) > 0) return;
+    const moods: Partial<Record<WorldState["mood"], VoiceMood>> = { hungry: "hungry", sad: "sad", tired: "tired", sick: "sick" };
+    const complaint = moods[state.mood];
+    this.chatter = (complaint ? 8 : 13) + Math.random() * 12;
+    this.say(pet, complaint ?? (Math.random() < 0.5 ? "curious" : "happy"));
   }
 
   private setBusy(next: boolean) {
@@ -361,9 +406,11 @@ export class World {
     if (!egg) return this.spawn(s, true);
     this.setBusy(true);
     egg.shaking = 2.2;
+    if (!this.calm) this.sound("crack");
     this.later(this.calm ? 50 : 900, () => {
       this.shakeAmount = 0.12;
       egg.burst();
+      this.sound("hatch");
       this.egg = null;
       this.sparkle(new THREE.Vector3(0, 0.9, 0), 22, ["star", "heart"]);
       this.pet = this.makePet(this.state?.speciesId ?? s.speciesId!, this.state?.stage ?? s.stage);
@@ -597,6 +644,8 @@ export class World {
       disposeTree(old);
       return;
     }
+    // En la despedida la isla cambia en silencio.
+    if (!this.state?.dying && !this.death) this.sound("travel");
     // La isla vieja se hunde mientras la nueva llega; la mascota salta entre ambas.
     this.pet?.jump(6.2);
     this.tween(1.25, (t) => {
@@ -686,10 +735,12 @@ export class World {
     this.stage.add(this.nest.root);
     this.pop(this.nest.root, 0.55);
     this.sparkle(NEST_AT.clone().setY(0.8), 10, ["heart", "star"]);
+    if (this.time > 1) this.sound("lay");
   }
 
   private syncPoops(count: number) {
     const total = Math.min(count, POOP_SPOTS.length);
+    if (this.time > 1 && total !== this.poops.length) this.sound(total > this.poops.length ? "poop" : "swarm");
     while (this.poops.length > total) {
       const p = this.poops.pop()!;
       const swarm = this.flies.pop()!;
@@ -769,6 +820,7 @@ export class World {
     if (action === "warm") {
       if (!this.egg) return;
       this.egg.shaking = 0.7;
+      this.sound("warm");
       this.sparkle(new THREE.Vector3(0, 0.9, 0.3), 3, ["heart"]);
       return;
     }
@@ -792,6 +844,7 @@ export class World {
     } else if (action === "heal") {
       this.setBusy(true);
       const potion = this.prop("medicine", 0.5);
+      this.sound("potion", pet);
       pet.healing = pet.top > pet.height;
       this.stage.add(potion);
       this.tween(this.calm ? 0.4 : 1.3, (t) => {
@@ -812,6 +865,7 @@ export class World {
   private bathe() {
     const pet = this.pet!;
     this.setBusy(true);
+    this.sound("shower", pet, { length: this.calm ? SHOWER_CALM_TOTAL : SHOWER_TOTAL });
     const fx = new ShowerFx();
     this.stage.add(fx.root);
     const duration = this.calm ? SHOWER_CALM_TOTAL : SHOWER_TOTAL;
@@ -897,6 +951,7 @@ export class World {
     food.rotation.y = -0.4;
     this.stage.add(food);
     const drop = this.calm ? 0.01 : 0.55;
+    this.sound("serve", pet);
     this.tween(drop, (t) => (food.position.y = 4 * (1 - t * t)), () => {
       this.dust(food.position, 5);
       this.tween(0.3, (t) => food.scale.set(0.5 * (1 + 0.3 * Math.sin(t * Math.PI)), 0.5 * (1 - 0.35 * Math.sin(t * Math.PI)), 0.5));
@@ -915,11 +970,14 @@ export class World {
           const now = Math.min(3, Math.floor(t * 4));
           if (now > bites) {
             bites = now;
+            this.sound(kind === "meal" ? "bite" : "candy", pet, { rate: 1 + now * 0.08 });
             for (let i = 0; i < 6; i += 1) this.emit("crumb", food.position.clone().setY(0.35), { up: 1.6, spread: 1.4, gravity: 6, size: 0.05, life: 0.7 });
           }
           food.scale.setScalar(0.5 * (1 - bites * 0.3));
         }, () => {
           finish();
+          this.sound("gulp", pet);
+          this.say(pet, "yum");
           pet.cheer(1);
           this.sparkle(pet.position.clone().setY(pet.height), 4, ["heart"]);
         });
@@ -1257,23 +1315,27 @@ export class World {
     }
     if (this.pet && hits(this.pet.position.clone().setY(this.pet.position.y + this.pet.height * 0.5), this.pet.height * 0.55)) {
       this.pet.poke();
+      if (this.pet.asleep) this.say(this.pet, "tired");
       if (!this.pet.asleep) this.sparkle(this.pet.position.clone().setY(this.pet.height), 3, ["heart"]);
       this.handlers.onPet?.();
       return;
     }
     if (this.egg && hits(new THREE.Vector3(0, 0.9, 0), 0.85)) {
       this.egg.shaking = 0.6;
+      this.sound("knock", undefined, { rate: 1 + (this.state?.eggProgress ?? 0) / 250 });
       this.handlers.onPet?.();
       return;
     }
     if (this.nest && hits(NEST_AT.clone().setY(0.45), 0.5)) {
       this.nest.shaking = 0.6;
+      this.sound("knock", undefined, { rate: 1.3 });
       this.handlers.onNest?.();
       return;
     }
     for (const [id, friend] of this.residents)
       if (hits(friend.position.clone().setY(friend.position.y + friend.height * 0.36), friend.height * 0.42)) {
         friend.gesture("wave", 2.4);
+        this.handlers.onVoice?.(friend.speciesId, "adult", "hello", this.panOf(friend.position));
         this.sparkle(friend.position.clone().setY(friend.height * 0.75), 3, ["heart"]);
         this.handlers.onResident?.(id);
         return;
@@ -1389,8 +1451,10 @@ export class World {
         this.death.ghost.viewYaw = this.yaw;
         this.death.ghost.update(dt, time);
       }
+      this.chat(dt);
       if (this.pet.asleep && (this.zzz -= dt) < 0) {
         this.zzz = 1.3;
+        if ((this.snores += 1) % 3 === 0) this.say(this.pet, "snore");
         this.emit("zzz", this.pet.position.clone().add(new THREE.Vector3(0.35, this.pet.height * 0.85, 0.3)), { up: 0.55, spread: 0.15, gravity: 0.2, size: 0.16, life: 2.4 });
       }
       // Vapor de fiebre a los lados de la bolsa.
@@ -1450,6 +1514,10 @@ export class World {
     const off = Boolean(this.pet?.asleep);
     if (off !== this.wasDark) {
       this.wasDark = off;
+      if (this.time > 1) {
+        this.sound(off ? "lightsOff" : "lightsOn");
+        if (!off && this.pet) this.say(this.pet, "wake");
+      }
       this.handlers.onDark?.(off);
     }
     // El interruptor es brusco; el cielo cambia despacio.
