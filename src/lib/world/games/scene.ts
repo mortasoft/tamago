@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { PaletteId } from "@/lib/game/personality";
 import type { MiniGameType, Stage } from "@/lib/game/types";
+import { readBatterySaver } from "../../graphics";
 import { Creature } from "../creature";
 import type { IslandId } from "../island-list";
 import { buildIsland, disposeTree, type Island } from "../islands";
@@ -60,6 +61,7 @@ export class GameScene {
   private started = false;
   private over = false;
   private stumble = 0;
+  private readonly batterySaver = readBatterySaver();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -70,9 +72,9 @@ export class GameScene {
     private readonly handlers: GameHandlers
   ) {
     this.game = createGame(id);
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "low-power" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.batterySaver, powerPreference: "low-power" });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.batterySaver;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
@@ -90,7 +92,7 @@ export class GameScene {
 
     const sun = new THREE.DirectionalLight("#fff3dc", 2.5);
     sun.position.set(-4, 8, 5);
-    sun.castShadow = true;
+    sun.castShadow = !this.batterySaver;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 24 });
     sun.shadow.normalBias = 0.03;
@@ -291,6 +293,7 @@ export class GameScene {
 
   private readonly loop = (now: number) => {
     this.frame = requestAnimationFrame(this.loop);
+    if (this.batterySaver && this.last && now - this.last < 33) return;
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
     this.clock += dt;
@@ -412,7 +415,7 @@ export class GameScene {
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.setPixelRatio(this.batterySaver ? 1 : Math.min(2, window.devicePixelRatio));
     this.renderer.setSize(w, h, false);
     const view = VIEWS[this.id];
     this.camera.aspect = w / h;

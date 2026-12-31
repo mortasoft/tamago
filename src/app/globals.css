@@ -430,7 +430,7 @@ body {
 .zoom-controls {
   transition: opacity 350ms, visibility 350ms;
 }
-.hud[data-evolving] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls) {
+.hud[data-evolving] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner) {
   opacity: 0;
   visibility: hidden;
 }
@@ -462,7 +462,7 @@ body {
 .world-canvas {
   transition: opacity 600ms var(--out), filter 1.6s;
 }
-.hud[data-dying] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls) {
+.hud[data-dying] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner) {
   opacity: 0;
   visibility: hidden;
 }
@@ -839,7 +839,7 @@ button.item-tile:disabled > :first-child {
 
 /* ── Cámara ── */
 
-.hud[data-photo] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .dev-panel) {
+.hud[data-photo] :is(.hud-top, .hud-bottom, .bubble-anchor, .zoom-controls, .onboarding-card, .offline-banner, .dev-panel) {
   opacity: 0;
   visibility: hidden;
 }
@@ -1121,6 +1121,53 @@ button.item-tile:disabled > :first-child {
 }
 .zoom-reset {
   font-size: 0.6875rem;
+}
+.world-ball-button {
+  margin-bottom: 0.2rem;
+}
+
+.onboarding-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: min(26rem, calc(100% - 1rem));
+  padding: 0.65rem 0.75rem 0.65rem 0.9rem;
+  border-radius: 1.25rem;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: var(--lift);
+  pointer-events: auto;
+}
+.onboarding-pill {
+  display: inline-block;
+  padding: 0.12rem 0.45rem;
+  border-radius: 99px;
+  background: var(--cta);
+  color: var(--on-cta);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+.offline-banner {
+  position: absolute;
+  top: max(0.6rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 0.35rem 0.9rem;
+  border-radius: 99px;
+  background: #ffe3e8;
+  color: #7a0a26;
+  font-size: 0.75rem;
+  font-weight: 800;
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+.hud[data-dark] .onboarding-card {
+  --ink: #c3c9ea;
+  --plate: #171a33;
+  --lift: 0 0 0 1px #2c3156;
+  color: var(--ink);
 }
 
 /* En vertical taparían el panel del huevo; queda el gesto de pellizcar. */

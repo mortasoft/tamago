@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ff9eb8" />
+    <title>Sin conexión · Tamago</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: linear-gradient(160deg, #fff5f8 0%, #eef4ff 100%);
+        color: #1f2438;
+      }
+      main {
+        width: min(24rem, 100%);
+        text-align: center;
+        background: #ffffff;
+        padding: 2rem 1.5rem;
+        border-radius: 2rem;
+        box-shadow: 0 18px 40px rgba(31, 36, 56, 0.12);
+      }
+      svg {
+        width: 88px;
+        height: 88px;
+        margin: 0 auto 1rem;
+        display: block;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        font-size: 0.95rem;
+        line-height: 1.45;
+        color: #464e6b;
+      }
+      button {
+        width: 100%;
+        min-height: 3rem;
+        border: none;
+        border-radius: 99px;
+        background: #1f2438;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <ellipse cx="50" cy="88" rx="28" ry="7" fill="rgba(31,36,56,0.12)" />
+        <path
+          d="M50 12 C72 12 82 40 82 60 C82 78 68 88 50 88 C32 88 18 78 18 60 C18 40 28 12 50 12 Z"
+          fill="#ffe4c4"
+          stroke="#1f2438"
+          stroke-width="4"
+        />
+        <circle cx="38" cy="48" r="5" fill="#ff9eb8" />
+        <circle cx="62" cy="58" r="6" fill="#90d5ff" />
+        <circle cx="52" cy="34" r="4" fill="#ffd23f" />
+      </svg>
+      <h1>Sin conexión</h1>
+      <p>Tu mascota te espera en cuanto vuelva internet.</p>
+      <button type="button" onclick="location.reload()">Reintentar</button>
+    </main>
+  </body>
+</html>

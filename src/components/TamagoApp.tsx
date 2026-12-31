@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
 import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
+import { getOnboardingStep, INITIAL_ONBOARDING, readOnboarding, saveOnboarding, type OnboardingState } from "@/lib/game/onboarding";
+import { readBatterySaver, saveBatterySaver } from "@/lib/graphics";
+import { usePwa } from "@/lib/pwa";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
@@ -41,6 +44,7 @@ import { MiniGameModal } from "./minigames/MiniGameModal";
 import type { Send } from "./game-ui";
 import { MissionsModal } from "./MissionsModal";
 import { MoreModal } from "./MoreModal";
+import { OnboardingGuide } from "./OnboardingGuide";
 import { PetModal } from "./PetModal";
 import { PhotoMode } from "./PhotoMode";
 import { SanctuaryModal } from "./SanctuaryModal";
@@ -116,6 +120,9 @@ export function TamagoApp({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; retry?: () => void } | null>(null);
   const [offline, setOffline] = useState(false);
+  const [batterySaver, setBatterySaver] = useState(false);
+  const [onboarding, setOnboarding] = useState<OnboardingState>(INITIAL_ONBOARDING);
+  const pwa = usePwa();
   const [pulse, setPulse] = useState<ActionPulse | null>(null);
   const [lineage, setLineage] = useState<EggLineageChoice>("random");
   const [progress, setProgress] = useState<ProgressDTO>(initialProgress);
@@ -139,6 +146,30 @@ export function TamagoApp({
     setStatusMessage(msg);
     if (msgTimerRef.current) window.clearTimeout(msgTimerRef.current);
     msgTimerRef.current = window.setTimeout(() => setStatusMessage(null), 3600);
+  }, []);
+
+  useEffect(() => {
+    setBatterySaver(readBatterySaver());
+    setOnboarding(readOnboarding());
+  }, []);
+
+  useEffect(() => {
+    if (pwa.reconnected) showMessage("Conexión recuperada.");
+  }, [pwa.reconnected, showMessage]);
+
+  const updateOnboarding = useCallback((patch: Partial<OnboardingState>, finished = false) => {
+    setOnboarding((prev) => {
+      if (prev.status !== "active") return prev;
+      const next: OnboardingState = { ...prev, ...patch };
+      saveOnboarding(next);
+      if (finished) showMessage("¡Ya dominas los cuidados de Tamago!");
+      return next;
+    });
+  }, [showMessage]);
+
+  const toggleBatterySaver = useCallback((on: boolean) => {
+    setBatterySaver(on);
+    saveBatterySaver(on);
   }, []);
 
   const animate = useCallback((action: WorldAction) => {
@@ -299,8 +330,10 @@ export function TamagoApp({
 
         if (data.ok) {
           if (action === "feed_meal") {
+            updateOnboarding({ fed: true });
             animate("feed_meal");
           } else if (action === "feed_snack") {
+            updateOnboarding({ fed: true });
             animate("feed_snack");
           } else if (action === "clean") {
             animate("clean");
@@ -339,7 +372,7 @@ export function TamagoApp({
         setIsBusy(false);
       }
     },
-    [absorb, actionBusy, animate, refreshPet, showMessage]
+    [absorb, actionBusy, animate, refreshPet, showMessage, updateOnboarding]
   );
 
   useEffect(() => {
@@ -386,6 +419,7 @@ export function TamagoApp({
           if (data.message) showMessage(data.message);
           playSound(won ? "win" : "lose");
           if (won) animate("happy");
+          if (onboarding.status === "active") updateOnboarding({ played: true, status: "done" }, true);
         } catch {
           setOffline(true);
           setError({
@@ -396,7 +430,7 @@ export function TamagoApp({
       };
       await save();
     },
-    [absorb, animate, showMessage]
+    [absorb, animate, onboarding.status, showMessage, updateOnboarding]
   );
 
   const handleUpdateUser = useCallback(
@@ -601,7 +635,7 @@ export function TamagoApp({
       vibrate(60);
     }
   };
-  const tags = offline ? ["Sin conexión"] : [];
+  const tags = offline || !pwa.isOnline ? ["Sin conexión"] : [];
 
   // Atajos: del 1 al 6, en el orden de la barra.
   useEffect(() => {
@@ -629,10 +663,20 @@ export function TamagoApp({
     const now = Date.now();
     if (!canCare || pet?.isSleeping || photo || now - lastPetting.current < PETTING_MS) return;
     lastPetting.current = now;
+    if (onboarding.status === "active" && !onboarding.fed) updateOnboarding({ fed: true });
     void requestJson("/api/pet/action", "POST", { action: "pet" })
       .then(({ ok, data }) => ok && absorb(data))
       .catch(() => {});
   };
+
+  const handleBallCatch = () => {
+    showMessage("¡Buen atrape!");
+    handlePetting();
+    if (onboarding.status === "active") updateOnboarding({ played: true, status: "done" }, true);
+  };
+
+  const onboardingEligible = bestiarySummary.unlockedCount <= 1 && !latestMemorial && progress.residents.length === 0;
+  const onboardingStep = getOnboardingStep(alive, onboarding, onboardingEligible);
 
   const handleGraduated = () => {
     holdRef.current = false;
@@ -703,6 +747,8 @@ export function TamagoApp({
         pulse={pulse}
         paused={activeModal !== "none"}
         bubbleRef={bubbleRef}
+        batterySaver={batterySaver}
+        canPlayBall={Boolean(canCare && !pet?.isSleeping && !evolving && !graduating)}
         label={
           alive
             ? isEgg
@@ -714,6 +760,8 @@ export function TamagoApp({
         }
         worldRef={worldRef}
         onPet={handlePetting}
+        onBallCatch={handleBallCatch}
+        onDecorInteract={(_itemId, text) => alive && showMessage(`${alive.name} ${text}`)}
         onNest={() => canCare && !photo && !actionBusy && void performAction("collect_egg")}
         onResident={(id) => {
           const friend = residents.find((r) => r.id === id);
@@ -771,8 +819,17 @@ export function TamagoApp({
         />
       </div>
 
+      {(offline || !pwa.isOnline) && (
+        <p role="status" className="offline-banner">
+          Sin conexión · Reintentando...
+        </p>
+      )}
+
       <div className="hud-bottom">
         {alive && error && <ErrorNotice error={error} />}
+        {onboardingStep && activeModal === "none" && !photo && !evolving && !graduating && (
+          <OnboardingGuide step={onboardingStep} onDismiss={() => updateOnboarding({ status: "dismissed" })} />
+        )}
         {evoReady && (
           <button type="button" disabled={isBusy} onClick={() => void performAction("evolve")} className="cta cta-float">
             Evolucionar
@@ -908,6 +965,11 @@ export function TamagoApp({
       {activeModal === "settings" && (
         <SettingsModal
           user={user}
+          batterySaver={batterySaver}
+          onToggleBatterySaver={toggleBatterySaver}
+          canInstall={pwa.canInstall}
+          isStandalone={pwa.isStandalone}
+          onInstallPwa={pwa.promptInstall}
           onUpdateUser={handleUpdateUser}
           onLogout={handleLogout}
           onClose={() => setActiveModal("none")}

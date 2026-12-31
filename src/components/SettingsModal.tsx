@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, LogOut, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, Download, LogOut, Volume2, VolumeX, Zap } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { playSound, readVolumes, saveVolumes, type Bus } from "@/lib/audio";
 import { SHELL_THEME_LIST } from "@/lib/themes";
@@ -39,6 +39,11 @@ const MIX: Array<{ bus: Bus; label: string }> = [
 
 interface SettingsModalProps {
   user: UserPublic;
+  batterySaver: boolean;
+  onToggleBatterySaver: (on: boolean) => void;
+  canInstall: boolean;
+  isStandalone: boolean;
+  onInstallPwa: () => Promise<boolean>;
   onUpdateUser: (patch: Partial<UserPublic>) => Promise<boolean>;
   onLogout: () => Promise<boolean>;
   onClose: () => void;
@@ -46,6 +51,11 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   user,
+  batterySaver,
+  onToggleBatterySaver,
+  canInstall,
+  isStandalone,
+  onInstallPwa,
   onUpdateUser,
   onLogout,
   onClose,
@@ -344,6 +354,54 @@ export function SettingsModal({
           )}
           <Notice text={pushMsg} />
         </section>
+
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <span id="battery-label" className="flex items-center gap-2 text-sm font-extrabold">
+              <Zap className="w-5 h-5" />
+              Modo ahorro de batería
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={batterySaver}
+              aria-labelledby="battery-label"
+              onClick={() => onToggleBatterySaver(!batterySaver)}
+              className="min-h-11 flex items-center"
+            >
+              <span
+                className={`w-14 h-8 rounded-full p-1 flex transition-colors ${
+                  batterySaver ? "bg-emerald-700 justify-end" : "bg-[#5a6280] justify-start"
+                }`}
+              >
+                <span className="w-6 h-6 rounded-full bg-white" />
+              </span>
+            </button>
+          </div>
+          <p className="text-xs font-semibold opacity-80">
+            Desactiva sombras y limita los gráficos 3D a 30 FPS para cuidar la batería.
+          </p>
+        </section>
+
+        {(canInstall || isStandalone) && (
+          <section className="space-y-2">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold">
+              <Download className="w-5 h-5" />
+              Aplicación (PWA)
+            </h3>
+            {isStandalone ? (
+              <p className="text-sm font-semibold">Tamago ya está instalada en este dispositivo.</p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void onInstallPwa()}
+                className="min-h-11 w-full rounded-xl bg-[#1f2438] hover:bg-[#343b59] text-white text-sm font-extrabold transition-colors"
+              >
+                Instalar Tamago
+              </button>
+            )}
+          </section>
+        )}
 
         <section className="space-y-2">
           <button

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { petVoice, playSound } from "@/lib/audio";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
-import { CreatureSprite } from "./PixelSprite";
+import { CreatureSprite, IconSprite } from "./PixelSprite";
 
 const MIN_ZOOM = 0.55;
 const MAX_ZOOM = 2.2;
@@ -25,6 +25,8 @@ interface WorldViewProps {
   /** Elemento que sigue a la cabeza de la mascota. */
   bubbleRef?: RefObject<HTMLElement | null>;
   zoomControls?: boolean;
+  batterySaver?: boolean;
+  canPlayBall?: boolean;
   onPet?: () => void;
   onPoop?: () => void;
   /** La mascota se acuesta y se apaga la luz, o despierta y se enciende. */
@@ -35,6 +37,8 @@ interface WorldViewProps {
   onNest?: () => void;
   onResident?: (id: string) => void;
   onGraduated?: () => void;
+  onBallCatch?: () => void;
+  onDecorInteract?: (itemId: string, text: string) => void;
   /** Acceso directo al mundo para la cámara de fotos. */
   worldRef?: RefObject<World | null>;
 }
@@ -47,6 +51,8 @@ export function WorldView({
   label,
   bubbleRef,
   zoomControls = true,
+  batterySaver = false,
+  canPlayBall = false,
   onPet,
   onPoop,
   onDark,
@@ -56,16 +62,18 @@ export function WorldView({
   onNest,
   onResident,
   onGraduated,
+  onBallCatch,
+  onDecorInteract,
   worldRef: outerRef,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, paused });
+  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, paused });
 
   useEffect(() => {
-    latest.current = { state, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, paused };
+    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, paused };
   });
 
   useEffect(() => {
@@ -84,6 +92,8 @@ export function WorldView({
           onNest: () => latest.current.onNest?.(),
           onResident: (id) => latest.current.onResident?.(id),
           onGraduated: () => latest.current.onGraduated?.(),
+          onBallCatch: () => latest.current.onBallCatch?.(),
+          onDecorInteract: (itemId, text) => latest.current.onDecorInteract?.(itemId, text),
           onSound: playSound,
           onVoice: petVoice,
           onZoom: (next) => setZoom(next),
@@ -98,6 +108,7 @@ export function WorldView({
         });
         worldRef.current = world;
         if (outerRef) outerRef.current = world;
+        world.setBatterySaver(latest.current.batterySaver);
         world.setState(latest.current.state);
         if (latest.current.paused) world.setRunning(false);
         setStatus("ready");
@@ -114,6 +125,10 @@ export function WorldView({
   useEffect(() => {
     worldRef.current?.setState(state);
   }, [state]);
+
+  useEffect(() => {
+    worldRef.current?.setBatterySaver(batterySaver);
+  }, [batterySaver]);
 
   useEffect(() => {
     worldRef.current?.setRunning(!paused);
@@ -186,7 +201,18 @@ export function WorldView({
       )}
 
       {zoomControls && status === "ready" && !paused && (
-        <div className="zoom-controls" role="group" aria-label="Controles de zoom">
+        <div className="zoom-controls" role="group" aria-label="Controles de cámara e interacción">
+          {canPlayBall && (
+            <button
+              type="button"
+              className="zoom-button world-ball-button"
+              aria-label="Lanzar pelota"
+              title="Lanzar pelota"
+              onClick={() => worldRef.current?.throwBall()}
+            >
+              <IconSprite name="ball" size={26} className="w-6 h-6" />
+            </button>
+          )}
           <button
             type="button"
             className="zoom-button"
