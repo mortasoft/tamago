@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { EventId } from "@/lib/game/calendar";
-import { ball, box, cone, cyl, Kit, pill } from "./kit";
+import { ball, box, cone, cyl, Kit, type LiveModel, type Model, moving, pill, starShape, still } from "./kit";
+import { ROOM } from "./room-items";
+
+export type { LiveModel } from "./kit";
 
 /** Modelos de los objetos de la mochila, los muebles y los adornos de fiesta. */
 
@@ -8,23 +11,7 @@ const torus = (r: number, t: number, arc = Math.PI * 2) => new THREE.TorusGeomet
 const dome = (r: number) => new THREE.SphereGeometry(r, 26, 14, 0, Math.PI * 2, 0, Math.PI / 2);
 const FLAT = Math.PI / 2;
 
-function starShape(size: number, depth: number) {
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 10; i += 1) {
-    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
-    const r = size * (i % 2 ? 0.5 : 1);
-    if (i) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  shape.closePath();
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: size * 0.14, bevelThickness: depth * 0.5, bevelSegments: 3 });
-  g.translate(0, 0, -depth / 2);
-  return g;
-}
-
 const bowl = () => new THREE.LatheGeometry([[0.001, 0], [0.3, 0], [0.62, 0.3], [0.74, 0.62], [0.68, 0.62], [0.55, 0.34], [0.001, 0.12]].map(([x, y]) => new THREE.Vector2(x, y)), 34);
-
-type Model = (k: Kit) => void;
 
 /** Comidas y utensilios: apoyados en el suelo, de unos 1,5 de alto. */
 const SMALL: Record<string, Model> = {
@@ -224,30 +211,6 @@ const HATS: Record<string, Model> = {
   },
 };
 
-export interface LiveModel {
-  root: THREE.Group;
-  update: (time: number, night: number) => void;
-}
-
-const still = (build: Model): (() => LiveModel) => () => {
-  const root = new THREE.Group();
-  const kit = new Kit();
-  build(kit);
-  root.add(kit.build());
-  return { root, update: () => {} };
-};
-
-/** Mueble con una parte fija y otra que se mueve. */
-const moving = (fixed: Model, part: Model, at: [number, number, number], move: (node: THREE.Mesh, time: number, night: number) => void, params: THREE.MeshStandardMaterialParameters = {}) => (): LiveModel => {
-  const { root } = still(fixed)();
-  const kit = new Kit();
-  part(kit);
-  const node = kit.build(params);
-  node.position.set(...at);
-  root.add(node);
-  return { root, update: (time, night) => move(node, time, night) };
-};
-
 const DECOR: Record<string, () => LiveModel> = {
   farola: moving(
     (k) => k.add(cyl(0.16, 0.22, 0.12), "#3a4166", { p: [0, 0.06, 0] }).add(cyl(0.045, 0.06, 1.35, 12), "#4a5382", { p: [0, 0.75, 0] }).add(cone(0.24, 0.16, 6), "#3a4166", { p: [0, 1.82, 0] }),
@@ -335,7 +298,7 @@ const DECOR: Record<string, () => LiveModel> = {
   }),
 };
 
-export const isModel = (id: string) => id in SMALL || id in HATS || id in DECOR;
+export const isModel = (id: string) => id in SMALL || id in HATS || id in DECOR || id in ROOM;
 
 /** Objeto suelto: comida, herramienta o pieza de un minijuego. */
 export function buildSmall(id: string) {
@@ -352,14 +315,14 @@ export function buildHat(id: string) {
 }
 
 export function buildDecor(id: string): LiveModel | null {
-  return DECOR[id]?.() ?? null;
+  return (DECOR[id] ?? ROOM[id])?.() ?? null;
 }
 
 /** Para los retratos de la mochila y la tienda. */
 export function buildItem(id: string): THREE.Object3D {
   if (id in HATS) return buildHat(id)!;
-  if (id in DECOR) {
-    const live = DECOR[id]();
+  if (id in DECOR || id in ROOM) {
+    const live = buildDecor(id)!;
     live.update(0.5, 0.4);
     return live.root;
   }

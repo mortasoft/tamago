@@ -22,9 +22,9 @@ const BEDS: Record<Bed, { f: number; q: number; kind: BiquadFilterType; g: numbe
 };
 
 export function bedLevels({ island, weather }: Place): Record<Bed, number> {
-  const outdoors = island !== "luna" && island !== "guarderia";
+  const outdoors = island !== "luna" && island !== "guarderia" && island !== "casa";
   return {
-    viento: { pradera: 0.35, playa: 0.35, bosque: 0.25, nieve: 1, luna: 0, guarderia: 0 }[island] * (weather === "nevada" || weather === "nubes" ? 1.5 : 1),
+    viento: { pradera: 0.35, playa: 0.35, bosque: 0.25, nieve: 1, luna: 0, guarderia: 0, casa: 0 }[island] * (weather === "nevada" || weather === "nubes" ? 1.5 : 1),
     olas: island === "playa" ? 1 : 0,
     hojas: island === "bosque" ? 1 : island === "pradera" ? 0.6 : 0,
     lluvia: outdoors && weather === "lluvia" ? 1 : 0,
@@ -63,6 +63,11 @@ const thunder = (o: Out, t: number) => {
   hiss(o, t, { f: 190, to: 60, kind: "lowpass", d: 3.2, g: 0.26, a: 0.25 });
   hiss(o, t + 0.5, { f: 120, kind: "lowpass", d: 2.4, g: 0.2, a: 0.4 });
 };
+/** Tictac de reloj, muy bajito. */
+const clock = (o: Out, t: number) => {
+  [0, 0.5].forEach((at, i) => tone(o, t + at, { f: i ? 1250 : 1500, d: 0.02, g: 0.012, type: "triangle" }));
+};
+const creak = (o: Out, t: number) => cry(o, t, { f: 120, bend: [1, 1.25, 1.1], d: 0.45, g: 0.015, a: 0.1, mouth: [[500, 1300], [700, 1600]], rough: 0.3 });
 const radio = (o: Out, t: number) => {
   for (let i = 0; i < 4; i += 1) tone(o, t + i * 0.12, { f: pick([660, 880, 990, 1320]), d: 0.07, g: 0.014 });
 };
@@ -82,6 +87,7 @@ export function visitors({ island, weather, night, poops }: Place): Array<[numbe
   if (island === "nieve") list.push([9, gust], [12, chime]);
   if (island === "luna") list.push([9, chime], [17, radio]);
   if (island === "guarderia") list.push([13, chime]);
+  if (island === "casa") list.push([1, clock], [21, creak]);
   if (wet) list.push([1.4, drip], [32, thunder]);
   if (weather === "aurora" || weather === "estrellas" || weather === "arcoiris") list.push([8, chime]);
   if (poops > 0) list.push([5 / Math.min(3, poops), buzz]);

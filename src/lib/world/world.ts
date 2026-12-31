@@ -3,12 +3,16 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/game/mood";
 import { ICON_SPRITES } from "@/lib/game/sprites";
 import { getEvent, getSeason, getWeather } from "@/lib/game/calendar";
-import type { PaletteId } from "@/lib/game/personality";
+import type { PaletteId, TraitId } from "@/lib/game/personality";
+import { isTrick, type TrickId } from "@/lib/game/tricks";
+import type { Felt, Heard } from "@/lib/senses";
 import { getSpecies } from "@/lib/game/species";
 import type { DecorDTO, ResidentDTO, Stage } from "@/lib/game/types";
 import { buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
 import { Flies } from "./flies";
+import { type Activity, pickActivity, Playdate, type Playmate } from "./friends";
 import type { PlayOptions, SoundEffect, VoiceMood } from "../audio";
+import { songLength } from "../audio/voices";
 import { WeatherFx } from "./weather";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
@@ -55,10 +59,14 @@ export interface WorldState {
   nestEgg?: string | null;
   decor?: DecorDTO[];
   /** Graduadas que viven en esta isla. */
-  residents?: Array<Pick<ResidentDTO, "id" | "speciesId" | "palette">>;
+  residents?: Array<Pick<ResidentDTO, "id" | "speciesId" | "palette"> & { trait?: TraitId; tricks?: TrickId[] }>;
+  /** Carácter, si ya se conoce: decide a qué juega y qué canta. */
+  trait?: TraitId | null;
+  /** Trucos que ya domina. */
+  tricks?: TrickId[];
 }
 
-export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}`;
+export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}`;
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
@@ -84,6 +92,9 @@ export interface WorldHandlers {
   onBusy?: (busy: boolean) => void;
   onBallCatch?: () => void;
   onDecorInteract?: (itemId: string, text: string) => void;
+  onSing?: (speciesId: string, stage: Stage, trait: TraitId, skill: number, pan: number) => void;
+  /** La mascota activa y una graduada empiezan a jugar. */
+  onPlaydate?: (friendId: string, activity: Activity) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -92,8 +103,16 @@ const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 4;
 const GRAVE_AT = new THREE.Vector3(-1.4, 0, 0.45);
 const NEST_AT = new THREE.Vector3(1.02, 0, -0.95);
 const MAX_RESIDENTS = 3;
-/** Dónde caben los muebles en cada isla: izquierda, fondo y derecha. */
-const DECOR_SPOTS: Record<IslandId, Array<[number, number, number]>> = {
+/** x, z y giro; en la casa, además, altura y tamaño. */
+type Spot = [x: number, z: number, turn: number, y?: number, size?: number];
+/** Dónde caben los muebles en cada isla: izquierda, fondo y derecha. La casa sigue el orden de HOUSE_SLOTS. */
+const DECOR_SPOTS: Record<IslandId, Spot[]> = {
+  casa: [
+    [0, 0, 0, 0, 1], [0, 0, 0, 0, 1], [0, 0.3, 0, 0.02, 1],
+    [-1.9, -1.65, 0.12], [0, -1.8, 0], [1.9, -1.65, -0.12],
+    [-2.3, 0.35, 1.35], [2.3, 0.35, -1.35],
+    [-1.75, -2.25, 0, 2.35, 1], [1.75, -2.25, 0, 2.35, 1],
+  ],
   pradera: [[-2.1, 1.0, 0.5], [-0.25, -1.75, 0], [2.3, -0.35, -0.7]],
   playa: [[-2.05, 1.15, 0.6], [-0.35, -1.6, 0], [2.25, -0.15, -0.7]],
   bosque: [[-0.95, 2.05, 0.3], [0.1, -1.55, 0], [2.0, 1.2, -0.6]],
@@ -101,11 +120,19 @@ const DECOR_SPOTS: Record<IslandId, Array<[number, number, number]>> = {
   luna: [[-1.5, 1.7, 0.5], [0.3, -1.75, 0], [2.15, 0.2, -0.8]],
   guarderia: [],
 };
+/** Dónde pasean las graduadas. */
+const HOMES: Array<[number, number]> = [[-1.75, -0.35], [1.75, 0.55], [0, -1.25]];
+const HOUSE_HOMES: Array<[number, number]> = [[-1.2, 0.95], [1.2, 0.95], [0.1, -0.75]];
 const POOP_SPOTS: Array<[number, number]> = [[1.35, 1.15], [-1.4, 1.25], [0.15, 1.95], [1.9, 0.1], [-1.95, 0.35]];
 
 const Z_ICON = {
   palette: { B: "#fff3b0" },
   matrix: ["", "", "..BBBBBBBBBB....", "..BBBBBBBBBB....", ".......BBBB.....", "......BBBB......", ".....BBBB.......", "....BBBB........", "...BBBB.........", "..BBBBBBBBBB....", "..BBBBBBBBBB...."],
+};
+
+const NOTE_ICON = {
+  palette: { B: "#ff5c9a" },
+  matrix: ["", "......BBBBBB....", "......BBBBBB....", "......BB..BB....", "......BB..BB....", "......BB..BB....", "......BB..BB....", "....BBBB..BB....", "...BBBBBBBBB....", "...BBBBBBBBB....", "....BB.BBBB....."],
 };
 
 const SKY_VERTEX = /* glsl */ `
@@ -196,6 +223,12 @@ export class World {
   private season = "";
   private readonly decor = new Map<number, { itemId: string; live: LiveModel }>();
   private readonly residents = new Map<string, Creature>();
+  /** Rato de juego en marcha y su pelota. */
+  private date: Playdate | null = null;
+  private dateBall: THREE.Mesh | null = null;
+  private social = 9;
+  private tilt = 0;
+  private readonly lampStand = new THREE.Group();
   private nest: EggModel | null = null;
   private photo = false;
   private graduating = false;
@@ -345,7 +378,7 @@ export class World {
       this.pet.mood = s.mood;
       this.pet.resting = s.paused;
       if (s.asleep && !wasAsleep) {
-        this.cancelFetch();
+        this.interrupt();
         this.pet.walkTo(0, 0.2, () => { if (this.pet) this.pet.asleep = Boolean(this.state?.asleep); });
       }
       if (!s.asleep) this.pet.asleep = false;
@@ -462,7 +495,7 @@ export class World {
       return;
     }
     this.setBusy(true);
-    this.cancelFetch();
+    this.interrupt();
     const at = old.position.clone().setY(0);
     const next = this.makePet(s.speciesId!, s.stage);
     next.position.copy(at);
@@ -539,7 +572,7 @@ export class World {
     const pet = this.pet;
     if (!pet) return;
     this.setBusy(true);
-    this.cancelFetch();
+    this.interrupt();
     this.syncPoops(0);
     this.syncBed(false);
     pet.asleep = false;
@@ -657,7 +690,7 @@ export class World {
   }
 
   private travel(id: IslandId, animate: boolean) {
-    this.cancelFetch();
+    this.interrupt();
     const old = this.islandHolder;
     const day = this.state?.day;
     const next = buildIsland(id, day ? getSeason(day) : undefined);
@@ -669,6 +702,10 @@ export class World {
     this.island = next;
     this.islandId = id;
     if (this.pet) this.pet.gravity = next.gravity;
+    this.endDate();
+    // En casa el farolillo se arrima a la pared para dejar libre el rincón.
+    if (id === "casa") this.lampStand.position.set(-1.05, 0, -1.95);
+    else this.lampStand.position.set(-1.6, 0, -0.55);
     const update = next.update;
     holder.userData.update = update;
     if (!old) return;
@@ -679,7 +716,7 @@ export class World {
     // En la despedida la isla cambia en silencio.
     if (!this.state?.dying && !this.death) this.sound("travel");
     // La isla vieja se hunde mientras la nueva llega; la mascota salta entre ambas.
-    this.pet?.jump(6.2);
+    if (!this.pet?.asleep) this.pet?.jump(6.2);
     this.tween(1.25, (t) => {
       const e = easeOut(t);
       old.position.set(-16 * t * t, -3 * t * t, 0);
@@ -705,7 +742,7 @@ export class World {
     this.fx = new WeatherFx(getWeather(day, s.island), season, s.island, this.calm);
     this.stage.add(this.fx.root);
     const event = getEvent(day);
-    if (event && s.island !== "guarderia") {
+    if (event && s.island !== "guarderia" && s.island !== "casa") {
       this.party = buildParty(event.id);
       this.stage.add(this.party.root);
     }
@@ -724,11 +761,13 @@ export class World {
       if (this.decor.has(slot) || !spot) continue;
       const live = buildDecor(itemId);
       if (!live) continue;
-      live.root.position.set(spot[0], 0, spot[1]);
-      live.root.rotation.y = spot[2];
+      const [x, z, turn, y = 0, size = 0.85] = spot;
+      live.root.position.set(x, y, z);
+      live.root.rotation.y = turn;
+      live.root.scale.setScalar(size);
       this.stage.add(live.root);
-      this.pop(live.root, 0.85);
-      if (this.calm) live.root.scale.setScalar(0.85);
+      // El papel y el suelo no brotan: ya están puestos.
+      if (x || z) this.pop(live.root, size);
       this.decor.set(slot, { itemId, live });
     }
   }
@@ -737,14 +776,21 @@ export class World {
     const wanted = list.slice(0, MAX_RESIDENTS);
     for (const [id, pet] of this.residents)
       if (!wanted.some((r) => r.id === id)) {
+        if (this.date?.includes(pet)) this.endDate();
         pet.dispose();
         this.residents.delete(id);
       }
+    const homes = this.islandId === "casa" ? HOUSE_HOMES : HOMES;
     wanted.forEach((r, i) => {
-      if (this.residents.has(r.id)) return;
+      const [x, z] = homes[i];
+      const here = this.residents.get(r.id);
+      if (here) {
+        if (here.home.x !== x || here.home.z !== z) here.position.copy(here.home.set(x, 0, z));
+        return;
+      }
       const pet = this.makePet(r.speciesId, getSpecies(r.speciesId).stage, r.palette);
       pet.setHat("birrete");
-      pet.home.set([-1.75, 1.75, 0][i], 0, [-0.35, 0.55, -1.25][i]);
+      pet.home.set(x, 0, z);
       pet.roam = 0.55;
       pet.position.copy(pet.home);
       pet.resize(0.72);
@@ -858,11 +904,16 @@ export class World {
     }
     const pet = this.pet;
     if (!pet || this.busy) return;
-    if (action === "feed_meal" || action === "feed_snack" || action.startsWith("item:") || action === "clean" || action === "heal") {
-      this.cancelFetch();
+    if (action === "feed_meal" || action === "feed_snack" || action.startsWith("item:") || action === "clean" || action === "heal" || action.startsWith("trick:")) {
+      this.interrupt();
     }
     if (action === "feed_meal" || action === "feed_snack") return this.serve(action === "feed_meal" ? "meal" : "snack");
     if (action.startsWith("item:")) return this.serve(action);
+    if (action.startsWith("trick:")) {
+      const [, trick, skill] = action.split(":");
+      if (isTrick(trick)) this.perform(trick, Number(skill));
+      return;
+    }
     if (action === "pose_wave") return pet.gesture("wave", 3);
     if (action === "pose_cheer") return pet.gesture("cheer");
     if (action === "pose_look") return pet.gesture("look", 3);
@@ -895,6 +946,224 @@ export class World {
         this.setBusy(false);
       });
     }
+  }
+
+  // ── Trucos ──────────────────────────────────────────────
+
+  /** Hace un truco. Con `skill` por debajo de 1 todavía le sale a medias. */
+  private perform(trick: TrickId, skill: number) {
+    const pet = this.pet!;
+    const good = skill >= 1;
+    this.setBusy(true);
+    const seconds = this.trick(pet, trick, skill, this.state?.trait ?? null);
+    this.later(seconds * 1000, () => {
+      this.setBusy(false);
+      if (this.pet !== pet || pet.asleep) return;
+      const at = pet.position.clone().setY(pet.height * 0.7);
+      if (good) {
+        this.sparkle(at, 10, ["star", "heart"]);
+        this.sound("sparkle", pet);
+      } else pet.shake(0.7);
+    });
+  }
+
+  /** El gesto en sí, también para las graduadas. Devuelve cuánto dura. */
+  private trick(pet: Creature, trick: TrickId, skill: number, trait: TraitId | null): number {
+    const good = skill >= 1;
+    if (trick === "saludar") {
+      pet.gesture("wave", good ? 1.6 : 0.9);
+      if (good) this.later(1600, () => this.stillHere(pet) && pet.bow(1.2));
+      return good ? 2.8 : 1;
+    }
+    if (trick === "girar") {
+      const seconds = good ? (trait === "dormilona" ? 2.4 : 1.6) : 1.1;
+      pet.twirl(good ? (trait === "juguetona" ? 3 : 2) : 1, seconds);
+      this.handlers.onSound?.("twirl", { pan: this.panOf(pet.position) });
+      return seconds;
+    }
+    return this.song(pet, trait, skill);
+  }
+
+  private song(pet: Creature, trait: TraitId | null, skill = 1): number {
+    const tune = trait ?? "tranquila";
+    const seconds = songLength(tune) * Math.min(1, 0.4 + skill * 0.6);
+    pet.sing(seconds);
+    this.handlers.onSing?.(pet.speciesId, pet.stage, tune, skill, this.panOf(pet.position));
+    for (let at = 0.2; at < seconds; at += this.calm ? 1.2 : 0.42)
+      this.later(at * 1000, () => {
+        if (!this.stillHere(pet)) return;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.emit("nota", pet.position.clone().add(TMP.set(side * 0.35, pet.height * 0.85, 0.2)), { up: 0.9, spread: 0.35, gravity: 0.25, size: 0.14, life: 1.7 });
+      });
+    return seconds;
+  }
+
+  private stillHere(pet: Creature) {
+    return (pet === this.pet || [...this.residents.values()].includes(pet)) && !pet.asleep;
+  }
+
+  // ── Amistades ───────────────────────────────────────────
+
+  /** La mascota está libre para jugar con otra o reaccionar. */
+  private get free() {
+    const { pet, state } = this;
+    return Boolean(pet && state && !pet.asleep && !state.asleep && !state.paused && state.mood !== "sick" && !this.busy && !this.evo && !this.death && !this.fetch && !this.photo);
+  }
+
+  private friend(id: string) {
+    return this.state?.residents?.find((r) => r.id === id);
+  }
+
+  private startDate(a: [Creature, TraitId | null], b: [Creature, TraitId | null]) {
+    this.endDate();
+    const activity = pickActivity(a[1], b[1]);
+    const traits = new Map<Playmate, TraitId | null>([a, b]);
+    this.date = new Playdate(a[0], b[0], activity, {
+      hearts: (who) => this.sparkle(new THREE.Vector3(who.position.x, who.height * 0.85, who.position.z), 3, ["heart"]),
+      song: (who) => this.song(who as Creature, traits.get(who) ?? null),
+      hit: () => this.handlers.onSound?.("tap", { rate: 0.8, pan: this.panOf(a[0].position) }),
+      ball: (at) => {
+        if (!at) {
+          if (this.dateBall) disposeTree(this.dateBall);
+          this.dateBall = null;
+          return;
+        }
+        if (!this.dateBall) {
+          this.dateBall = buildSmall("pelota");
+          this.dateBall.scale.setScalar(0.32);
+          this.stage.add(this.dateBall);
+        }
+        this.dateBall.position.set(at.x, at.y, at.z);
+        this.dateBall.rotation.x += 0.12;
+      },
+    });
+    return activity;
+  }
+
+  private endDate() {
+    this.date?.stop();
+    this.date = null;
+  }
+
+  /** La mascota activa se va a jugar con una graduada. */
+  private playWith(id: string): boolean {
+    const friend = this.residents.get(id);
+    if (!friend || !this.free) return false;
+    this.interrupt();
+    const activity = this.startDate([this.pet!, this.state?.trait ?? null], [friend, this.friend(id)?.trait ?? null]);
+    this.handlers.onPlaydate?.(id, activity);
+    return true;
+  }
+
+  /** De vez en cuando se juntan solas, o una graduada presume de truco. */
+  private socialize(dt: number) {
+    if (this.date) {
+      const withPet = this.pet !== null && this.date.includes(this.pet);
+      if (this.state?.asleep || this.evo || this.death || (withPet && !this.free)) this.endDate();
+      else if (!this.date.update(dt)) this.date = null;
+      return;
+    }
+    const { state } = this;
+    if (!this.residents.size || !state || state.asleep || state.paused || this.evo || this.death || this.graduating || this.photo) return;
+    if ((this.social -= dt) > 0) return;
+    this.social = 14 + Math.random() * 14;
+    const ids = [...this.residents.keys()].sort(() => Math.random() - 0.5);
+    const [first, second] = ids;
+    const roll = Math.random();
+    if (roll < 0.45 && this.free && this.pet!.isIdle) {
+      this.playWith(first);
+      return;
+    }
+    if (second && roll < 0.8) {
+      const pair = (id: string): [Creature, TraitId | null] => [this.residents.get(id)!, this.friend(id)?.trait ?? null];
+      this.startDate(pair(first), pair(second));
+      return;
+    }
+    const tricks = this.friend(first)?.tricks ?? [];
+    if (tricks.length) this.trick(this.residents.get(first)!, tricks[Math.floor(Math.random() * tricks.length)], 1, this.friend(first)?.trait ?? null);
+  }
+
+  // ── Voz y movimiento ────────────────────────────────────
+
+  /** Ha oído algo. Devuelve si le ha hecho caso. */
+  hear(what: Heard): boolean {
+    const { pet } = this;
+    if (pet?.asleep && !this.busy) {
+      pet.poke();
+      this.say(pet, "tired");
+      return false;
+    }
+    if (!pet || !this.free) return false;
+    this.interrupt();
+    const known = this.state?.tricks ?? [];
+    if (what === "grito") {
+      pet.jump(4.2);
+      pet.shake(0.9);
+      this.say(pet, "no");
+    } else if (what === "palmas") {
+      if (known.includes("girar")) this.perform("girar", 1);
+      else pet.cheer(2);
+    } else if (what === "canto") {
+      if (known.includes("cantar")) this.perform("cantar", 1);
+      else {
+        this.song(pet, this.state?.trait ?? null, 0.4);
+        this.sparkle(pet.position.clone().setY(pet.height), 3, ["heart"]);
+      }
+    } else {
+      // Se acerca a quien la llama.
+      const near = Math.hypot(pet.position.x, pet.position.z - 1) < 0.4;
+      const greet = () => {
+        if (this.pet !== pet || !this.free) return;
+        pet.gesture("wave", 1.8);
+        this.sparkle(pet.position.clone().setY(pet.height), 3, ["heart"]);
+      };
+      if (near) greet();
+      else pet.walkTo(0, 1, greet);
+    }
+    return true;
+  }
+
+  /** Han movido el móvil. */
+  feel(what: Felt): boolean {
+    const { pet, egg } = this;
+    if (egg) {
+      egg.shaking = 0.6;
+      return false;
+    }
+    if (pet?.asleep && !this.busy) {
+      if (what === "sacudida") {
+        pet.poke();
+        this.say(pet, "tired");
+      }
+      return false;
+    }
+    if (!pet || !this.free) return false;
+    this.interrupt();
+    if (what === "sacudida") {
+      pet.jump(4.6);
+      pet.shake(1.4);
+      this.sparkle(pet.position.clone().setY(pet.height), 5, ["star"]);
+      this.say(pet, "no");
+    } else {
+      pet.petted(2.6);
+      this.sparkle(pet.position.clone().setY(pet.height), 4, ["heart"]);
+      this.say(pet, "happy");
+    }
+    return true;
+  }
+
+  /** Inclinación del móvil, de -1 a 1. Si es mucha, la mascota acaba andando cuesta abajo. */
+  setTilt(tilt: number) {
+    this.tilt = Math.abs(tilt) < 0.08 ? 0 : tilt;
+  }
+
+  private slide(dt: number) {
+    const pet = this.pet!;
+    const free = this.free && !this.date;
+    pet.lean += ((free ? this.tilt : 0) - pet.lean) * Math.min(1, dt * 5);
+    if (!free || Math.abs(this.tilt) < 0.38 || !pet.isIdle) return;
+    const x = Math.sign(this.tilt) * 1.45;
+    if (Math.abs(pet.position.x - x) > 0.35) pet.walkTo(x, pet.position.z);
   }
 
   private bathe() {
@@ -1033,7 +1302,7 @@ export class World {
     }
     this.graduating = true;
     this.setBusy(true);
-    this.cancelFetch();
+    this.interrupt();
     pet.asleep = false;
     pet.setHat("birrete");
     const at = pet.position.clone().setY(0);
@@ -1101,8 +1370,8 @@ export class World {
       this.props.set(name, shared);
     }
     if (!shared) {
-      const def = name === "zzz" ? Z_ICON : ICON_SPRITES[name];
-      const small = name === "heart" || name === "star" || name === "zzz";
+      const def = name === "zzz" ? Z_ICON : name === "nota" ? NOTE_ICON : ICON_SPRITES[name];
+      const small = name === "heart" || name === "star" || name === "zzz" || name === "nota";
       const figure = buildFigure(def.matrix, def.palette, { detail: small ? 2 : 3 });
       shared = { geometry: figure.geometry, material: figureMaterial(figure.skin) };
       this.props.set(name, shared);
@@ -1143,7 +1412,9 @@ export class World {
     this.resize();
   }
 
-  private cancelFetch() {
+  /** Deja lo que estuviera haciendo: la pelota o jugar con otra. */
+  private interrupt() {
+    if (this.pet && this.date?.includes(this.pet)) this.endDate();
     if (!this.fetch) return;
     disposeTree(this.fetch.mesh);
     this.fetch = null;
@@ -1164,6 +1435,7 @@ export class World {
       tx = Math.cos(angle) * r;
       tz = Math.sin(angle) * r * 0.7;
     }
+    this.interrupt();
     const mesh = buildSmall("pelota");
     mesh.scale.setScalar(0.5);
     mesh.castShadow = !this.batterySaver;
@@ -1181,7 +1453,7 @@ export class World {
     if (!pet || !item || !spot || pet.asleep || this.busy || this.evo || this.death || this.state?.paused) return;
     const behavior = DECOR_BEHAVIORS[item.itemId];
     if (!behavior) return;
-    this.cancelFetch();
+    this.interrupt();
     const target = approachPoint(spot[0], spot[1], behavior.offset);
     if (announce) this.handlers.onDecorInteract?.(item.itemId, behavior.message);
     pet.walkTo(target.x, target.z, () => {
@@ -1189,6 +1461,8 @@ export class World {
       pet.faceToward(spot[0], spot[1]);
       if (behavior.act === "sit") pet.sitDown(behavior.duration);
       else if (behavior.act === "cheer") pet.cheer(1);
+      else if (behavior.act === "spin") pet.twirl(2, behavior.duration);
+      else if (behavior.act === "sing") this.song(pet, this.state?.trait ?? null);
       else if (behavior.act === "wave") pet.gesture("wave", behavior.duration);
       else pet.gesture("look", behavior.duration);
       if (behavior.sparkle) {
@@ -1256,7 +1530,7 @@ export class World {
 
   /** Farolillo junto a la cama: de noche alumbra hasta que la mascota se duerme. */
   private addLamp() {
-    const group = new THREE.Group();
+    const group = this.lampStand;
     const wood = new THREE.MeshStandardMaterial({ color: "#8a5a3a", roughness: 0.7 });
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
       const m = new THREE.Mesh(geometry, material);
@@ -1454,6 +1728,7 @@ export class World {
     }
     for (const [id, friend] of this.residents)
       if (hits(friend.position.clone().setY(friend.position.y + friend.height * 0.36), friend.height * 0.42)) {
+        if (this.playWith(id)) return;
         friend.gesture("wave", 2.4);
         this.handlers.onVoice?.(friend.speciesId, "adult", "hello", this.panOf(friend.position));
         this.sparkle(friend.position.clone().setY(friend.height * 0.75), 3, ["heart"]);
@@ -1480,6 +1755,7 @@ export class World {
           this.throwBall({ x: point.x, z: point.z });
         } else {
           this.lastGroundTap = this.time;
+          this.interrupt();
           this.pet.walkTo(point.x, point.z);
         }
       }
@@ -1623,7 +1899,7 @@ export class World {
           this.tween(0.35, (t) => doneMesh.scale.setScalar(Math.max(0.001, 0.5 * (1 - t))), () => disposeTree(doneMesh));
         }
       }
-      if (!this.pet.asleep && !this.busy && !this.evo && !this.death && !this.fetch && !state?.paused && this.decor.size > 0) {
+      if (!this.pet.asleep && !this.busy && !this.evo && !this.death && !this.fetch && !this.date && !state?.paused && this.decor.size > 0) {
         this.decorTimer -= dt;
         if (this.decorTimer <= 0) {
           this.decorTimer = 13 + Math.random() * 10;
@@ -1643,6 +1919,7 @@ export class World {
       if (this.pointer.lengthSq() === 0) this.pet.gaze.set(0, 0);
       this.pet.roam = state?.paused ? 0.6 : 1.25;
       this.pet.viewYaw = this.yaw;
+      this.slide(dt);
       this.pet.update(dt, time);
       if (this.evo) {
         this.evo.next.viewYaw = this.yaw;
@@ -1670,6 +1947,7 @@ export class World {
     }
     this.egg?.update(dt, time);
     this.nest?.update(dt, time);
+    this.socialize(dt);
     const away = Boolean(this.evo || this.death);
     for (const friend of this.residents.values()) {
       friend.root.visible = !away;

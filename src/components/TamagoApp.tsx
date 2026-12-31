@@ -1,5 +1,6 @@
 "use client";
 
+import { Mic } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
@@ -20,6 +21,9 @@ import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
 import { dayKey, getWeather } from "@/lib/game/calendar";
 import { HOME_ISLAND, ISLANDS, type IslandId } from "@/lib/world/island-list";
+import type { Felt, Heard } from "@/lib/senses";
+import { knownTricks, TRICK_GOAL, TRICKS, type TrickId } from "@/lib/game/tricks";
+import { ACTIVITY_TEXT, type Activity } from "@/lib/world/friends";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import type {
@@ -59,6 +63,8 @@ import { PhotoMode } from "./PhotoMode";
 import { SanctuaryModal } from "./SanctuaryModal";
 import { SettingsModal } from "./SettingsModal";
 import { TravelModal } from "./TravelModal";
+import { TricksModal } from "./TricksModal";
+import { useSenses } from "./useSenses";
 import { useGameAudio } from "./useGameAudio";
 import { WorldView, type ActionPulse } from "./WorldView";
 
@@ -77,6 +83,7 @@ type ActiveModal =
   | "travel"
   | "missions"
   | "bag"
+  | "tricks"
   | "pet"
   | "more"
   | "sanctuary"
@@ -91,10 +98,15 @@ type ActiveModal =
 interface ActionExtra {
   itemId?: string;
   island?: IslandId;
+  trick?: TrickId;
 }
 
 /** Tiempo mínimo entre mimos que cuentan: el resto son solo cosquillas. */
 const PETTING_MS = 4000;
+/** Las amistades juegan a menudo, pero solo cuenta un rato cada minuto. */
+const PLAYDATE_MS = 60_000;
+/** Cuánto se ofrece repetir la práctica. */
+const AGAIN_MS = 15_000;
 
 /** Hora de la última muerte ya despedida en este dispositivo. */
 const MOURNED_KEY = "tamago-mourned";
@@ -144,6 +156,11 @@ export function TamagoApp({
   const holdRef = useRef(false);
   const afterParty = useRef<ProgressDTO | null>(null);
   const lastPetting = useRef(0);
+  const lastPlaydate = useRef(0);
+  /** Está dentro de la casa. La isla en la que vive no cambia. */
+  const [indoors, setIndoors] = useState(false);
+  /** Truco a medio aprender que se acaba de practicar. */
+  const [again, setAgain] = useState<TrickId | null>(null);
   const worldRef = useRef<World | null>(null);
   const [hour, setHour] = useState(12);
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -353,6 +370,11 @@ export function TamagoApp({
             const potion = extra.itemId === "vitaminas";
             if (extra.itemId === "peluche") playSound("sparkle");
             animate(potion ? "heal" : extra.itemId === "peluche" ? "happy" : `item:${extra.itemId}`);
+          } else if (action === "trick" && extra.trick) {
+            const book = (data.progress as ProgressDTO | undefined)?.tricks[data.pet?.id ?? ""];
+            const points = book?.[extra.trick] ?? 0;
+            animate(`trick:${extra.trick}:${points / TRICK_GOAL}`);
+            setAgain(points < TRICK_GOAL ? extra.trick : null);
           } else if (action === "heal") {
             animate("heal");
           } else if (action === "hatch") {
@@ -591,20 +613,22 @@ export function TamagoApp({
       : lineage === "random"
         ? "pradera"
         : HOME_ISLAND[lineage];
-  const island: IslandId = isPaused ? "guarderia" : (alive?.island ?? homeIsland);
+  const outside: IslandId = isPaused ? "guarderia" : (alive?.island ?? homeIsland);
+  const island: IslandId = indoors && alive && !isPaused ? "casa" : outside;
   const hasFarewell = Boolean(farewell);
   const lostSpecies = departed?.speciesId;
   const lostStage = departed?.stage;
   const lostSick = departed?.deathCause === "Enfermedad sin tratar";
 
-  const { decor, residents } = progress;
+  const { decor, residents, tricks } = progress;
   const surroundings = useMemo(
     () => ({
       day: progressDay,
       decor: decor.filter((d) => d.island === island),
-      residents: residents.filter((r) => r.island === island),
+      // Las vecinas de la isla también entran en casa.
+      residents: residents.filter((r) => r.island === outside).map((r) => ({ ...r, tricks: knownTricks(tricks[r.id]) })),
     }),
-    [decor, island, progressDay, residents]
+    [decor, island, outside, progressDay, residents, tricks]
   );
   const world = useMemo<WorldState>(
     () => lostSpecies && lostStage ? {
@@ -627,6 +651,8 @@ export function TamagoApp({
       petId: alive?.id ?? `nuevo-${storedEgg?.id ?? lineage}`,
       palette: alive?.palette ?? storedEgg?.palette ?? "normal",
       hat: alive?.hat ?? null,
+      trait: alive?.trait ?? null,
+      tricks: alive ? knownTricks(tricks[alive.id]) : [],
       nestEgg: alive?.nestEgg && !isPaused ? getEggSpeciesIdForLineage(getSpecies(alive.speciesId).lineage) : null,
       speciesId: alive?.speciesId ?? storedEgg?.speciesId ?? (lineage === "random" ? "egg" : getEggSpeciesIdForLineage(lineage)),
       stage: alive?.stage ?? "egg",
@@ -640,7 +666,7 @@ export function TamagoApp({
       hour,
       ...surroundings,
     }),
-    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage, lostSick, lostSpecies, lostStage, storedEgg, surroundings]
+    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage, lostSick, lostSpecies, lostStage, storedEgg, surroundings, tricks]
   );
 
   const [dark, setDark] = useState(false);
@@ -672,7 +698,8 @@ export function TamagoApp({
 
   const travel = (id: IslandId) => {
     setActiveModal("none");
-    if (id !== island) void performAction("travel", { island: id });
+    setIndoors(id === "casa");
+    if (id !== "casa" && id !== outside) void performAction("travel", { island: id });
   };
 
   /** Tocarla siempre hace gracia; de vez en cuando además suma vínculo. */
@@ -691,6 +718,43 @@ export function TamagoApp({
     showMessage("¡Buen atrape!");
     handlePetting();
     if (onboarding.status === "active") updateOnboarding({ played: true, status: "done" }, true);
+  };
+
+  /** Contestarle o moverla cuenta como un mimo. */
+  const senses = useSenses({
+    onHeard: (what: Heard) => {
+      if (!canCare || activeModal !== "none" || !worldRef.current?.hear(what)) return;
+      if (what === "grito") showMessage("¡Qué susto!");
+      else handlePetting();
+    },
+    onFelt: (what: Felt) => {
+      if (activeModal !== "none" || !worldRef.current?.feel(what)) return;
+      if (what === "sacudida") showMessage("¡Que me mareo!");
+      else handlePetting();
+    },
+    onTilt: (tilt) => worldRef.current?.setTilt(tilt),
+  });
+
+  const handlePlaydate = (friendId: string, activity: Activity) => {
+    const friend = residents.find((r) => r.id === friendId);
+    if (!friend || !alive) return;
+    showMessage(`${alive.name} y ${friend.name} ${ACTIVITY_TEXT[activity]}`);
+    const now = Date.now();
+    if (now - lastPlaydate.current < PLAYDATE_MS) return;
+    lastPlaydate.current = now;
+    void requestJson("/api/pet/action", "POST", { action: "friend", friendId })
+      .then(({ ok, data }) => ok && data.ok && absorb(data))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!again) return;
+    const id = window.setTimeout(() => setAgain(null), AGAIN_MS);
+    return () => window.clearTimeout(id);
+  }, [again, pulse]);
+  const practice = (trick: TrickId) => {
+    setActiveModal("none");
+    void performAction("trick", { trick });
   };
 
   const onboardingEligible = bestiarySummary.unlockedCount <= 1 && !latestMemorial && progress.residents.length === 0;
@@ -782,6 +846,7 @@ export function TamagoApp({
         onPet={handlePetting}
         onBallCatch={handleBallCatch}
         onDecorInteract={(_itemId, text) => alive && showMessage(`${alive.name} ${text}`)}
+        onPlaydate={handlePlaydate}
         onNest={() => canCare && !photo && !actionBusy && void performAction("collect_egg")}
         onResident={(id) => {
           const friend = residents.find((r) => r.id === id);
@@ -833,7 +898,7 @@ export function TamagoApp({
       <div className="hud-top">
         {alive && <PetCard pet={alive} coins={progress.coins} onOpen={() => openModal("pet")} />}
         <Rail
-          hidden={alive ? (isPaused ? ["pause", "travel", "photo"] : isEgg ? ["photo"] : []) : ["pause", "travel", "photo"]}
+          hidden={alive ? (isPaused ? ["pause", "travel", "photo", "tricks"] : isEgg ? ["photo", "tricks"] : []) : ["pause", "travel", "photo", "tricks"]}
           badges={badges}
           onOpen={handleRail}
         />
@@ -859,6 +924,27 @@ export function TamagoApp({
           <button type="button" disabled={actionBusy} onClick={() => void performAction("collect_egg")} className="cta cta-float">
             Recoger el huevo
           </button>
+        )}
+        {senses.voice && alive && (
+          <button type="button" onClick={() => senses.toggle("voice")} className="hint-button listening">
+            <Mic className="w-4 h-4" strokeWidth={2.6} aria-hidden />
+            Te escucha · Apagar
+          </button>
+        )}
+        {canCare && !evoReady && again && !pet?.isSleeping && (
+          <button type="button" disabled={actionBusy} onClick={() => practice(again)} className="hint-button">
+            Practicar otra vez: {TRICKS.find((t) => t.id === again)?.name}
+          </button>
+        )}
+        {island === "casa" && !evoReady && !again && (
+          <div className="flex gap-2">
+            <button type="button" onClick={() => openModal("bag")} className="hint-button">
+              Decorar
+            </button>
+            <button type="button" onClick={() => setIndoors(false)} className="hint-button">
+              Salir a la isla
+            </button>
+          </div>
         )}
         {canGraduate && !evoReady && !alive?.nestEgg && (
           <button type="button" onClick={() => openModal("pet")} className="hint-button">
@@ -931,6 +1017,10 @@ export function TamagoApp({
         />
       )}
 
+      {activeModal === "tricks" && alive && canCare && (
+        <TricksModal pet={alive} book={tricks[alive.id] ?? {}} busy={actionBusy} senses={senses} onTrick={practice} onClose={close} />
+      )}
+
       {activeModal === "missions" && <MissionsModal progress={progress} onSend={send} onClose={close} />}
 
       {activeModal === "bag" && (
@@ -949,7 +1039,7 @@ export function TamagoApp({
 
       {activeModal === "more" && <MoreModal onOpen={openModal} onClose={close} />}
       {activeModal === "sanctuary" && (
-        <SanctuaryModal residents={residents} onTravel={canCare ? travel : undefined} onClose={close} />
+        <SanctuaryModal residents={residents} tricks={tricks} onTravel={canCare ? travel : undefined} onClose={close} />
       )}
       {activeModal === "album" && <AlbumModal onClose={close} />}
 
@@ -968,7 +1058,7 @@ export function TamagoApp({
       {activeModal === "minigame" && pet && (
         <MiniGameModal
           pet={pet}
-          island={island}
+          island={outside}
           onComplete={handleMinigameComplete}
           onClose={() => setActiveModal("none")}
         />

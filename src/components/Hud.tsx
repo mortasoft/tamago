@@ -1,6 +1,6 @@
 "use client";
 
-import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, type LucideIcon } from "lucide-react";
+import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { getNeeds, LOW_STAT } from "@/lib/game/mood";
 import { getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, STAGE_LABELS } from "@/lib/game/species";
@@ -95,13 +95,14 @@ export function PetCard({ pet, coins, onOpen }: { pet: PetDTO; coins: number; on
 
 // ── Accesos ───────────────────────────────────────────────
 
-export type RailId = "travel" | "missions" | "bag" | "photo" | "pause" | "more";
+export type RailId = "travel" | "missions" | "bag" | "photo" | "tricks" | "pause" | "more";
 
 const RAIL: Array<{ id: RailId; label: string; icon: LucideIcon; side: "left" | "right" }> = [
   { id: "travel", label: "Viajar", icon: Map, side: "left" },
   { id: "missions", label: "Misiones", icon: ListChecks, side: "left" },
   { id: "bag", label: "Mochila", icon: Backpack, side: "left" },
   { id: "photo", label: "Foto", icon: Camera, side: "right" },
+  { id: "tricks", label: "Trucos", icon: Sparkles, side: "right" },
   { id: "pause", label: "Guardería", icon: House, side: "right" },
   { id: "more", label: "Más", icon: Ellipsis, side: "right" },
 ];

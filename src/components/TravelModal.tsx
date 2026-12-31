@@ -52,6 +52,11 @@ export function TravelModal({
             </button>
           );
         })}
+        <button type="button" aria-pressed={current === "casa"} onClick={() => onTravel("casa")} className="island-choice" data-island="casa">
+          <IslandPortrait id="casa" className="w-full aspect-square -my-3" />
+          <span className="font-display text-sm">Casa</span>
+          <span className="text-xs font-bold px-2 text-center">Decórala a tu gusto</span>
+        </button>
       </div>
     </GameDialog>
   );

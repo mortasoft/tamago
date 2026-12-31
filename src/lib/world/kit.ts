@@ -62,3 +62,43 @@ export const cyl = (a: number, b: number, h: number, seg = 18) => new THREE.Cyli
 export const cone = (r: number, h: number, seg = 20) => new THREE.ConeGeometry(r, h, seg);
 export const box = (x: number, y: number, z: number, r = 0.06) => new RoundedBoxGeometry(x, y, z, 3, r);
 export const pill = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 6, 14);
+
+export function starShape(size: number, depth: number) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i += 1) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const r = size * (i % 2 ? 0.5 : 1);
+    if (i) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: size * 0.14, bevelThickness: depth * 0.5, bevelSegments: 3 });
+  g.translate(0, 0, -depth / 2);
+  return g;
+}
+
+export type Model = (k: Kit) => void;
+
+export interface LiveModel {
+  root: THREE.Group;
+  update: (time: number, night: number) => void;
+}
+
+export const still = (build: Model): (() => LiveModel) => () => {
+  const root = new THREE.Group();
+  const kit = new Kit();
+  build(kit);
+  root.add(kit.build());
+  return { root, update: () => {} };
+};
+
+/** Mueble con una parte fija y otra que se mueve. */
+export const moving = (fixed: Model, part: Model, at: [number, number, number], move: (node: THREE.Mesh, time: number, night: number) => void, params: THREE.MeshStandardMaterialParameters = {}) => (): LiveModel => {
+  const { root } = still(fixed)();
+  const kit = new Kit();
+  part(kit);
+  const node = kit.build(params);
+  node.position.set(...at);
+  root.add(node);
+  return { root, update: (time, night) => move(node, time, night) };
+};

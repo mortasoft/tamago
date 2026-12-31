@@ -33,6 +33,7 @@ const GROUND: Record<IslandId, { f: number; q: number; d: number; g: number; bod
   nieve: { f: 3400, q: 1.8, d: 0.13, g: 0.12, body: 120 },
   luna: { f: 600, q: 1, d: 0.12, g: 0.12, body: 210 },
   guarderia: { f: 700, q: 2, d: 0.05, g: 0.12, body: 260 },
+  casa: { f: 850, q: 1.6, d: 0.05, g: 0.12, body: 200 },
 };
 
 const EFFECTS_TABLE = {
@@ -42,6 +43,10 @@ const EFFECTS_TABLE = {
     hiss(o, t, { f: 3200, d: 0.012, g: 0.05 });
   },
   type: (o, t, v) => INSTRUMENTS.kalimba(o, t, hz(72) * v.rate, 0.1, 0.06),
+  twirl: (o, t) => {
+    hiss(o, t, { f: 500, to: 2600, d: 0.7, g: 0.07, a: 0.2, q: 1.6 });
+    phrase(o, t + 0.05, "campana", 0.05, [[76, 0, 0.1], [79, 0.12, 0.1], [83, 0.24, 0.1], [88, 0.36, 0.3]]);
+  },
   toggle: (o, t) => {
     tone(o, t, { f: 420, d: 0.05, g: 0.12, type: "triangle" });
     tone(o, t + 0.06, { f: 720, d: 0.09, g: 0.12, type: "triangle" });

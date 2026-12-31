@@ -1,5 +1,6 @@
 import type { Stage } from "../game/types";
-import { cry, hiss, type Out, rand, tone } from "./synth";
+import type { TraitId } from "../game/personality";
+import { cry, hiss, INSTRUMENTS, type Out, rand, tone } from "./synth";
 
 export type VoiceMood = "happy" | "hello" | "curious" | "no" | "hungry" | "sad" | "tired" | "sick" | "yum" | "snore" | "wake";
 
@@ -116,4 +117,42 @@ export function speak(o: Out, t: number, speciesId: string, stage: Stage, mood: 
   }
   const { notes, gap, long, end, g: level } = GESTURE[mood];
   notes.forEach((k, i) => say(o, t + i * Math.max(gap, d * long * 1.12), f * k * rand(0.98, 1.02), d * long, i === notes.length - 1 ? end : 1, g * level));
+}
+
+/** Una canción por carácter: semitonos y duración en pulsos. */
+const SONGS: Record<TraitId, { beat: number; notes: Array<[number, number]> }> = {
+  glotona: { beat: 0.2, notes: [[0, 1], [4, 1], [7, 1], [4, 1], [9, 2], [7, 2], [5, 1], [4, 1], [2, 1], [4, 1], [0, 3]] },
+  dormilona: { beat: 0.32, notes: [[7, 2], [4, 1], [5, 2], [2, 1], [4, 2], [0, 3]] },
+  juguetona: { beat: 0.17, notes: [[0, 1], [0, 1], [7, 1], [7, 1], [9, 1], [12, 1], [9, 1], [7, 2], [4, 1], [5, 1], [7, 1], [4, 1], [2, 1], [0, 3]] },
+  timida: { beat: 0.27, notes: [[4, 1], [5, 1], [7, 2], [4, 1], [2, 1], [4, 2], [0, 3]] },
+  curiosa: { beat: 0.21, notes: [[0, 1], [2, 1], [4, 1], [7, 1], [11, 2], [9, 1], [7, 1], [6, 1], [7, 1], [4, 1], [0, 3]] },
+  tranquila: { beat: 0.3, notes: [[0, 1], [4, 1], [7, 2], [9, 1], [7, 1], [4, 1], [2, 1], [0, 3]] },
+};
+
+/** Cuánto dura una canción, para que la escena cante lo mismo. */
+export function songLength(trait: TraitId): number {
+  const { beat, notes } = SONGS[trait];
+  return notes.reduce((sum, [, n]) => sum + n * beat, 0) + 0.2;
+}
+
+/** Canta su canción. Con `skill` por debajo de 1 desafina y se queda a medias. */
+export function croon(o: Out, t: number, speciesId: string, stage: Stage, trait: TraitId, skill = 1) {
+  const voice = voiceOf(speciesId);
+  const { d, say } = THROATS[voice.throat];
+  // Las voces muy agudas cantan más abajo: con la melodía encima molestarían.
+  const f = voice.f * PITCH[stage] ** (voice.f > 1200 ? 0.3 : 0.7) * (voice.f > 1200 ? 0.6 : 0.95);
+  let root = f;
+  while (root > 420) root /= 2;
+  while (root < 210) root *= 2;
+  const { beat, notes } = SONGS[trait];
+  const sung = notes.slice(0, Math.max(3, Math.ceil(notes.length * Math.min(1, 0.4 + skill * 0.6))));
+  let at = 0;
+  sung.forEach(([semi, n], i) => {
+    const long = n * beat;
+    const off = skill >= 1 ? 0 : rand(-1, 1) * (1 - skill) * 1.6;
+    const k = 2 ** ((semi + off) / 12);
+    say(o, t + at, f * k, Math.min(long * 0.92, Math.max(d, 0.42)), i === sung.length - 1 && skill < 1 ? 0.75 : 1, 0.17);
+    if (skill >= 1) INSTRUMENTS.kalimba(o, t + at, root * k, long, 0.07);
+    at += long;
+  });
 }

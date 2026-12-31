@@ -4,7 +4,8 @@ import { CUTSCENE, EFFECTS, type SoundEffect, type Vary } from "./effects";
 import { type Bus, Mixer, Player } from "./mixer";
 import type { TrackId } from "./music";
 import { type Out, rand } from "./synth";
-import { speak, type VoiceMood } from "./voices";
+import type { TraitId } from "../game/personality";
+import { croon, speak, type VoiceMood } from "./voices";
 
 export type { SoundEffect } from "./effects";
 export type { VoiceMood } from "./voices";
@@ -74,6 +75,8 @@ class GameAudio {
   private enabled = false;
   private scene: Soundscape | null = null;
   private lastTouch = 0;
+  /** Último sonido propio: el micrófono no debe confundirlo con quien juega. */
+  soundedAt = -9999;
   private readonly last = new Map<string, number>();
 
   /** Se llama en cada gesto: crea el audio la primera vez y lo revive si el sistema lo cortó. */
@@ -158,6 +161,7 @@ class GameAudio {
     const t = ctx.currentTime;
     if (t - (this.last.get(name) ?? -9) < gap) return null;
     this.last.set(name, t);
+    this.soundedAt = performance.now();
     const out = mixer.out("effects");
     if (!pan) return { out, t: t + 0.005 };
     const node = ctx.createStereoPanner();
@@ -178,12 +182,20 @@ class GameAudio {
     const ch = this.channel(`voz:${speciesId}`, 0.45, pan);
     if (ch) speak(ch.out, ch.t, speciesId, stage, mood);
   }
+
+  sing(speciesId: string, stage: Stage, trait: TraitId, skill: number, pan = 0) {
+    const ch = this.channel(`canto:${speciesId}`, 0.45, pan);
+    if (ch) croon(ch.out, ch.t, speciesId, stage, trait, skill);
+  }
 }
 
 const audio = new GameAudio();
 
 export const playSound = (effect: SoundEffect, options?: PlayOptions) => audio.play(effect, options);
 export const petVoice = (speciesId: string, stage: Stage, mood: VoiceMood, pan?: number) => audio.say(speciesId, stage, mood, pan);
+export const petSong = (speciesId: string, stage: Stage, trait: TraitId, skill = 1, pan?: number) => audio.sing(speciesId, stage, trait, skill, pan);
+/** Milisegundos desde el último sonido del propio juego. */
+export const quietFor = () => performance.now() - audio.soundedAt;
 export const setSoundEnabled = (on: boolean) => audio.setEnabled(on);
 export const setSoundscape = (scene: Soundscape) => audio.setScene(scene);
 

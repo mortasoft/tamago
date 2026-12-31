@@ -62,6 +62,21 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           </p>
         </section>
         <section>
+          <h3 className="font-extrabold text-base mb-2">Trucos, voz y movimiento</h3>
+          <p>
+            En Trucos puedes enseñarle a saludar, girar y cantar. Cada práctica gasta energía, y según
+            su carácter uno le sale enseguida y otro le cuesta. Ahí mismo puedes encender el micrófono
+            o el sensor del móvil para que responda a tu voz, a dos palmadas o a que lo muevas.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">La casa</h3>
+          <p>
+            Entra desde Viajar. Tiene pared, suelo, alfombra, cinco sitios para muebles y dos cuadros,
+            y es la misma para todas tus mascotas.
+          </p>
+        </section>
+        <section>
           <h3 className="font-extrabold text-base mb-2">Huevos y graduación</h3>
           <p>
             Una adulta feliz, sana y con buen vínculo puede poner hasta dos huevos. Recógelos: la cría

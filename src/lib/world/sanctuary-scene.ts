@@ -58,6 +58,7 @@ export class SanctuaryScene {
   private readonly ring: THREE.Mesh;
   private readonly decor: LiveModel[] = [];
   private readonly clouds: THREE.Group[] = [];
+  private social = 4;
   private readonly confetti: ConfettiPiece[] = [];
   private readonly confettiGeo = new THREE.BoxGeometry(0.08, 0.018, 0.055);
   private readonly confettiMats = CONFETTI_COLORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
@@ -268,6 +269,26 @@ export class SanctuaryScene {
     }
   }
 
+  /** Cada tanto, la elegida y una vecina se dedican un gesto. */
+  private mingle(dt: number) {
+    if ((this.social -= dt) > 0) return;
+    this.social = 7 + Math.random() * 5;
+    for (const n of this.nodes) n.pet.partner = null;
+    const near = [this.selectedIndex - 1, this.selectedIndex + 1].filter((i) => this.nodes[i]);
+    const a = this.nodes[this.selectedIndex]?.pet;
+    const b = this.nodes[near[Math.floor(Math.random() * near.length)]]?.pet;
+    if (!a || !b) return;
+    a.partner = b.position;
+    b.partner = a.position;
+    const roll = Math.random();
+    if (roll < 0.35) [a, b].forEach((p) => p.gesture("wave", 2.2));
+    else if (roll < 0.7) [a, b].forEach((p) => p.twirl(1, 1.4));
+    else {
+      a.sing(2.6);
+      b.gesture("cheer");
+    }
+  }
+
   private listen() {
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void) => {
       this.canvas.addEventListener(type, fn);
@@ -336,6 +357,7 @@ export class SanctuaryScene {
     this.camera.position.set(this.camX + Math.sin(this.yaw) * dist, 1.9, this.camZ + Math.cos(this.yaw) * dist);
     this.camera.lookAt(this.camX, lookY, this.camZ);
 
+    this.mingle(dt);
     for (const n of this.nodes) {
       n.pet.position.x = n.slot.x;
       n.pet.position.z = n.slot.z;

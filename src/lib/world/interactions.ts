@@ -4,7 +4,7 @@ export const RUB_START_PX = 24;
 export const PET_HEART_INTERVAL = 0.24;
 export const PET_VOICE_INTERVAL = 0.95;
 
-export type DecorAct = "sit" | "look" | "peck" | "wave" | "cheer";
+export type DecorAct = "sit" | "look" | "peck" | "wave" | "cheer" | "sing" | "spin";
 
 export interface DecorBehavior {
   act: DecorAct;
@@ -23,6 +23,15 @@ export const DECOR_BEHAVIORS: Record<string, DecorBehavior> = {
   tienda: { act: "sit", duration: 4.0, offset: 0.85, sparkle: "heart", message: "se resguarda en la tienda." },
   globos: { act: "cheer", duration: 2.2, offset: 0.72, sparkle: "star", message: "persigue los globos." },
   farola: { act: "look", duration: 2.8, offset: 0.68, sparkle: null, message: "admira la farola." },
+  sofa: { act: "sit", duration: 5, offset: 0.75, sparkle: "heart", message: "descansa junto al sofá." },
+  estanteria: { act: "look", duration: 3, offset: 0.8, sparkle: "star", message: "elige un cuento." },
+  monstera: { act: "peck", duration: 2.4, offset: 0.8, sparkle: null, message: "olisquea la planta." },
+  pecera: { act: "look", duration: 4, offset: 0.8, sparkle: "heart", message: "sigue a los peces con la mirada." },
+  piano: { act: "sing", duration: 3, offset: 0.9, sparkle: "star", message: "canta junto al piano." },
+  tocadiscos: { act: "spin", duration: 1.6, offset: 0.85, sparkle: "star", message: "baila con la música." },
+  mesa_te: { act: "sit", duration: 4, offset: 0.9, sparkle: "heart", message: "se sienta a tomar el té." },
+  baul: { act: "cheer", duration: 2.2, offset: 0.8, sparkle: "star", message: "rebusca entre los juguetes." },
+  lampara_lava: { act: "look", duration: 3.4, offset: 0.75, sparkle: null, message: "se queda mirando las burbujas." },
 };
 
 const MAX_APPROACH_RADIUS = 1.85;

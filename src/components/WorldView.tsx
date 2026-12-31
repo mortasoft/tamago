@@ -2,8 +2,9 @@
 
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { petVoice, playSound } from "@/lib/audio";
+import { petSong, petVoice, playSound } from "@/lib/audio";
 import type { DeathPhase } from "@/lib/world/death-timing";
+import type { Activity } from "@/lib/world/friends";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
 import { CreatureSprite, IconSprite } from "./PixelSprite";
 
@@ -39,6 +40,7 @@ interface WorldViewProps {
   onGraduated?: () => void;
   onBallCatch?: () => void;
   onDecorInteract?: (itemId: string, text: string) => void;
+  onPlaydate?: (friendId: string, activity: Activity) => void;
   /** Acceso directo al mundo para la cámara de fotos. */
   worldRef?: RefObject<World | null>;
 }
@@ -64,16 +66,17 @@ export function WorldView({
   onGraduated,
   onBallCatch,
   onDecorInteract,
+  onPlaydate,
   worldRef: outerRef,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, paused });
+  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, paused });
 
   useEffect(() => {
-    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, paused };
+    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, paused };
   });
 
   useEffect(() => {
@@ -94,6 +97,8 @@ export function WorldView({
           onGraduated: () => latest.current.onGraduated?.(),
           onBallCatch: () => latest.current.onBallCatch?.(),
           onDecorInteract: (itemId, text) => latest.current.onDecorInteract?.(itemId, text),
+          onPlaydate: (friendId, activity) => latest.current.onPlaydate?.(friendId, activity),
+          onSing: petSong,
           onSound: playSound,
           onVoice: petVoice,
           onZoom: (next) => setZoom(next),

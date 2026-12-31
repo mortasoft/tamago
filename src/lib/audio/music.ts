@@ -100,6 +100,18 @@ export const TRACKS: Record<TrackId, Track> = {
     drums: { madera: "x..x.." },
     form: "iAB*b",
   },
+  casa: {
+    bpm: 80, root: 65, scale: MAJOR, steps: 8, swing: 0.28,
+    parts: {
+      A: [[1, "5 - . 3 5 - 6 ."], [6, "5 - 3 - 1 . . ."], [4, "4 - . 6 8 - 6 ."], [5, "5 - - . 4 2 . ."], [1, "3 - . 5 8 - 7 ."], [6, "6 - 5 - 3 . 5 ."], [2, "4 - 6 - 4 . 2 ."], [5, "2 - 1 - . . . ."]],
+      B: [[4, "8 - 6 . 4 - 6 ."], [3, "7 - 5 . 3 - . ."], [2, "6 - 4 . 2 - 4 ."], [1, "5 - - - . . 3 ."], [4, "6 . 8 . 9 - 8 ."], [3, "7 - 5 - 7 . . ."], [5, "4 - 5 . 7 - 9 ."], [1, "8 - - - . . . ."]],
+    },
+    leads: ["piano", "kalimba"],
+    comp: { inst: "ukelele", g: 0.35, pattern: "0 . x . . 2 x ." },
+    bass: "1 . . . . 5 . .", pad: 0.4,
+    drums: { bombo: "x....x..", madera: "..x...x." },
+    form: "iAAB*bAB",
+  },
   nana: {
     bpm: 56, root: 67, scale: MAJOR, steps: 6,
     parts: {

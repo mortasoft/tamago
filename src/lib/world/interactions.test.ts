@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ITEMS } from "@/lib/game/items";
 import {
   approachPoint,
   createFetchBall,
@@ -17,10 +18,11 @@ describe("interacciones 3D", () => {
     expect(Math.hypot(far.x, far.z)).toBeLessThanOrEqual(1.8501);
   });
 
-  it("pickDecorInteraction maneja lista vacía y cubre los 8 muebles", () => {
+  it("pickDecorInteraction maneja lista vacía y cubre todos los muebles", () => {
     expect(pickDecorInteraction([])).toBeNull();
     const ids = Object.keys(DECOR_BEHAVIORS);
-    expect(ids.length).toBe(8);
+    const furniture = ITEMS.filter((i) => i.kind === "decor" || i.place === "mueble").map((i) => i.id);
+    expect([...ids].sort()).toEqual(furniture.sort());
     ids.forEach((itemId, slot) => {
       const pick = pickDecorInteraction([{ slot, itemId, x: -1.5, z: 0.8 }], () => 0);
       expect(pick).not.toBeNull();

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { getEvent } from "@/lib/game/calendar";
-import { ITEMS, ITEMS_BY_ID, SLOT_LABELS, type ItemDef, type ItemKind } from "@/lib/game/items";
+import { fits, slotsOf } from "@/lib/game/house";
+import { ITEMS, ITEMS_BY_ID, type ItemDef, type ItemKind } from "@/lib/game/items";
 import { PALETTES } from "@/lib/game/personality";
 import { getSpecies } from "@/lib/game/species";
 import type { PetDTO, ProgressDTO } from "@/lib/game/types";
@@ -15,15 +16,17 @@ const KIND_LABELS: Record<ItemKind, string> = {
   food: "Comidas",
   tool: "Útiles",
   hat: "Sombreros",
-  decor: "Muebles",
+  decor: "Muebles de exterior",
+  room: "Para la casa",
   egg: "Huevos",
 };
-const KINDS: ItemKind[] = ["food", "tool", "hat", "decor", "egg"];
+const KINDS: ItemKind[] = ["food", "tool", "hat", "decor", "room", "egg"];
 
 export function BagModal({
   progress,
   pet,
   island,
+  initialTab = "bag",
   onSend,
   onUse,
   onClose,
@@ -31,17 +34,20 @@ export function BagModal({
   progress: ProgressDTO;
   pet: PetDTO | null;
   island: IslandId;
+  initialTab?: "bag" | "shop";
   onSend: Send;
   onUse: (itemId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"bag" | "shop">("bag");
+  const [tab, setTab] = useState<"bag" | "shop">(initialTab);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null);
   const awake = Boolean(pet && pet.status === "alive" && pet.stage !== "egg" && !pet.isSleeping);
   const wearable = Boolean(pet && pet.stage !== "egg");
   const owned = (kind: ItemKind) => ITEMS.filter((i) => i.kind === kind && (progress.inventory[i.id] ?? 0) > 0);
+  const indoors = island === "casa";
   const place = ISLANDS.find((i) => i.id === island);
+  const furniture = [...owned("decor"), ...owned("room")];
   const empty = progress.eggs.length === 0 && Object.keys(progress.inventory).length === 0;
 
   async function send(url: string, body: unknown) {
@@ -141,15 +147,23 @@ export function BagModal({
             </section>
           )}
 
-          {owned("decor").length > 0 && (
+          {(indoors || furniture.length > 0) && (
             <section>
-              <h3 className="section-title">Muebles</h3>
-              {place ? (
+              <h3 className="section-title">{indoors ? "Tu casa" : "Muebles"}</h3>
+              {place || indoors ? (
                 <>
-                  <p className="text-sm font-semibold mb-2">Hay tres sitios en {place.name}. Cada isla se decora por separado.</p>
+                  <p className="text-sm font-semibold mb-2">
+                    {indoors
+                      ? owned("room").length
+                        ? "Elige qué va en cada sitio. Los cambios se ven al cerrar."
+                        : "Aún no tienes nada para la casa. En la tienda hay papeles, suelos, muebles y cuadros."
+                      : `Hay tres sitios en ${place!.name}. Cada isla se decora por separado, y lo de la casa se coloca dentro de ella.`}
+                  </p>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {SLOT_LABELS.map((label, slot) => {
+                    {slotsOf(island).map((label, slot) => {
                       const here = progress.decor.find((d) => d.island === island && d.slot === slot)?.itemId ?? "";
+                      const options = furniture.filter((i) => fits(island, slot, i.id) && (i.id === here || free(i) > 0));
+                      if (indoors && !here && !options.length) return null;
                       return (
                         <label key={label} className="slot-field">
                           <span className="text-sm font-extrabold">{label}</span>
@@ -160,13 +174,11 @@ export function BagModal({
                             onChange={(e) => void send("/api/progress", { op: "place", island, slot, itemId: e.target.value || null })}
                           >
                             <option value="">Vacío</option>
-                            {owned("decor")
-                              .filter((i) => i.id === here || free(i) > 0)
-                              .map((i) => (
-                                <option key={i.id} value={i.id}>
-                                  {i.name}
-                                </option>
-                              ))}
+                            {options.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.name}
+                              </option>
+                            ))}
                           </select>
                         </label>
                       );

@@ -797,6 +797,7 @@ body {
 .island-choice[data-island="bosque"] { background: linear-gradient(#b3a0f5, #ffc9d6); }
 .island-choice[data-island="nieve"] { background: linear-gradient(#a9d3fb, #f7f3ff); }
 .island-choice[data-island="luna"] { background: linear-gradient(#2a1a66, #7a3a9a); color: #fff; }
+.island-choice[data-island="casa"] { background: linear-gradient(#ffb38a, #ffe9c7); }
 
 /* ── Listas, fichas y botones de las ventanas ── */
 
@@ -1039,6 +1040,24 @@ button.item-tile:disabled > :first-child {
   box-shadow: var(--lift);
   font-size: 0.875rem;
   font-weight: 800;
+}
+/* Mientras el micrófono escucha, siempre hay un aviso que además lo apaga. */
+.listening {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #1f2438;
+  color: #ffffff;
+}
+.listening svg {
+  animation: listening 1.8s var(--out) infinite alternate;
+}
+@keyframes listening {
+  from { transform: scale(0.88); }
+  to { transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .listening svg { animation: none; }
 }
 .stored-eggs {
   display: grid;

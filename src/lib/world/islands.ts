@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Season } from "@/lib/game/calendar";
+import { casa, CASA_SKY } from "./house";
 import type { IslandId } from "./island-list";
 import { ball, box, cone, cyl, Kit, pill, type V3 } from "./kit";
 
@@ -482,7 +483,7 @@ const guarderia: Builder = (group, kit) => {
   return (time) => flags(time);
 };
 
-const BUILDERS: Record<IslandId, Builder> = { pradera, playa, bosque, nieve, luna, guarderia };
+const BUILDERS: Record<IslandId, Builder> = { pradera, playa, bosque, nieve, luna, guarderia, casa };
 
 const SKIES: Record<IslandId, Island["sky"]> = {
   pradera: {
@@ -515,6 +516,7 @@ const SKIES: Record<IslandId, Island["sky"]> = {
     golden: { top: "#d9569a", mid: "#ff9a7a", low: "#ffdd9a" },
     night: { top: "#2a1450", mid: "#5f3080", low: "#a85f94" },
   },
+  casa: CASA_SKY,
 };
 
 /** Viste los verdes de la isla con la estación. */

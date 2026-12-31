@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, GraduationCap, MapPin, PartyPopper, Sparkles
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { petVoice, playSound } from "@/lib/audio";
 import { getSpecies } from "@/lib/game/species";
+import { knownTricks, TRICKS, type TrickBook } from "@/lib/game/tricks";
 import type { ResidentDTO } from "@/lib/game/types";
 import { vibrate } from "@/lib/haptics";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
@@ -15,11 +16,12 @@ const DATE = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", yea
 
 interface SanctuaryModalProps {
   residents: ResidentDTO[];
+  tricks: Record<string, TrickBook>;
   onTravel?: (island: IslandId) => void;
   onClose: () => void;
 }
 
-export function SanctuaryModal({ residents, onTravel, onClose }: SanctuaryModalProps) {
+export function SanctuaryModal({ residents, tricks, onTravel, onClose }: SanctuaryModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<SanctuaryScene | null>(null);
   const [sceneStatus, setSceneStatus] = useState<"loading" | "ready" | "flat">("loading");
@@ -127,6 +129,7 @@ export function SanctuaryModal({ residents, onTravel, onClose }: SanctuaryModalP
   }
 
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? id;
+  const known = active ? knownTricks(tricks[active.id]) : [];
   const cheerCount = active ? (cheers[active.id] ?? 0) : 0;
 
   return (
@@ -210,6 +213,8 @@ export function SanctuaryModal({ residents, onTravel, onClose }: SanctuaryModalP
             <div className="sanctuary-chips">
               <span>Nivel {active.level}</span>
               <span>Isla {islandName(active.island)}</span>
+              {known.length > 0 && <span>Sabe {TRICKS.filter((t) => known.includes(t.id)).map((t) => t.name.toLowerCase()).join(", ")}</span>}
+              {active.friendship > 0 && <span>{active.friendship === 1 ? "1 rato" : `${active.friendship} ratos`} de juego con las tuyas</span>}
               {cheerCount > 0 && <span>🎉 {cheerCount} {cheerCount === 1 ? "aplauso" : "aplausos"}</span>}
             </div>
 
