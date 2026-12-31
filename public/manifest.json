@@ -1,12 +1,12 @@
 {
   "name": "Tamago — Mascota Virtual",
   "short_name": "Tamago",
-  "description": "Cuida, alimenta, juega y evoluciona tu mascota virtual pixel art desde el huevo hasta 48 criaturas únicas.",
+  "description": "Cuida, alimenta, juega y evoluciona tu mascota virtual en 3D desde el huevo hasta 48 criaturas únicas.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#fff6fb",
-  "theme_color": "#ff85b3",
+  "background_color": "#6cc3ff",
+  "theme_color": "#6cc3ff",
   "lang": "es",
   "icons": [
     {

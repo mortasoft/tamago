@@ -11,9 +11,11 @@ const INK = "#1c1230";
 const Z = new THREE.Vector3(0, 0, 1);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-export function figureMaterial() {
-  return new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
+/** Vinilo suave. Con `skin` pinta la figura mezclando su cara y su espalda. */
+export function figureMaterial(skin?: THREE.Texture) {
+  const material = new THREE.MeshPhysicalMaterial({
+    vertexColors: !skin,
+    map: skin ?? null,
     roughness: 0.46,
     clearcoat: 0.55,
     clearcoatRoughness: 0.32,
@@ -21,6 +23,22 @@ export function figureMaterial() {
     sheenRoughness: 0.6,
     sheenColor: new THREE.Color("#ffffff"),
   });
+  if (skin) {
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aBack;\nvarying float vBack;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBack = aBack;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying float vBack;")
+        .replace(
+          "#include <map_fragment>",
+          `vec2 skinUv = vec2(clamp(vMapUv.x, 0.01, 0.99) * 0.5, vMapUv.y);
+          diffuseColor *= mix(texture2D(map, skinUv), texture2D(map, skinUv + vec2(0.5, 0.0)), vBack);`
+        );
+    };
+    material.customProgramCacheKey = () => "tamago-skin";
+  }
+  return material;
 }
 
 type EyeLook = "open" | "closed" | "happy" | "half";
@@ -155,7 +173,7 @@ export interface CreatureEvents {
 export class Creature {
   readonly root = new THREE.Group();
   readonly height: number;
-  readonly material = figureMaterial();
+  readonly material: THREE.MeshPhysicalMaterial;
   private readonly body = new THREE.Group();
   private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
   private readonly face: Face;
@@ -174,6 +192,8 @@ export class Creature {
   roam = 1.25;
   /** Punto que sigue con la mirada, en el plano de la cámara (-1..1). */
   gaze = new THREE.Vector2();
+  /** Ángulo de la cámara: en reposo mira a quien juega aunque se gire la isla. */
+  viewYaw = 0;
   glow = 0;
   spin = 0;
 
@@ -202,6 +222,7 @@ export class Creature {
       detail: 3,
       beakKey: species.lineage === "aves" ? "A" : undefined,
     });
+    this.material = figureMaterial(figure.skin);
     this.scale = STAGE_SCALE[stage];
     this.figureHeight = figure.height;
     this.height = figure.height * this.scale;
@@ -314,6 +335,9 @@ export class Creature {
         done?.();
       } else {
         heading = Math.atan2(dx, dz);
+        // De lado va en tres cuartos, para no perderle nunca la cara.
+        const seen = Math.atan2(Math.sin(heading - this.viewYaw), Math.cos(heading - this.viewYaw));
+        if (Math.abs(seen) < 2.3) heading = this.viewYaw + THREE.MathUtils.clamp(seen, -1, 1);
         walking = 1;
         const facing = Math.max(0, Math.cos(heading - this.yaw));
         const speed = (low ? 0.45 : 0.95) * this.pace * facing;
@@ -327,8 +351,8 @@ export class Creature {
     this.moving += (walking - this.moving) * Math.min(1, dt * 9);
 
     // Orientación: hacia donde va; en reposo, hacia quien mira.
-    let want = heading ?? this.gaze.x * 0.55;
-    if (this.act === "look") want = Math.sin(this.clock * 2.1) * 0.75;
+    let want = heading ?? this.viewYaw + this.gaze.x * 0.55;
+    if (this.act === "look") want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -437,7 +461,7 @@ export class Creature {
       if (this.blinkT >= 1) this.blinkT = -1;
     }
     face.blink(lid);
-    const gx = this.act === "look" ? Math.sin(this.clock * 2.1) : this.gaze.x - this.yaw * 0.6;
+    const gx = this.act === "look" ? Math.sin(this.clock * 2.1) : this.gaze.x - (this.yaw - this.viewYaw) * 0.6;
     this.lookYaw += (THREE.MathUtils.clamp(gx, -1, 1) - this.lookYaw) * Math.min(1, dt * 8);
     face.look(this.lookYaw, this.mood === "sad" ? -0.8 : THREE.MathUtils.clamp(this.gaze.y, -1, 1));
   }
@@ -483,6 +507,7 @@ export class Creature {
 
   dispose() {
     this.root.removeFromParent();
+    this.material.map?.dispose();
     this.root.traverse((n) => {
       if (n instanceof THREE.Mesh) {
         n.geometry.dispose();

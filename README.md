@@ -1,13 +1,15 @@
-# Tamago — Mascota Virtual Pixel Art (Web + Móvil PWA)
+# Tamago — Mascota virtual en 3D (Web + Móvil PWA)
 
 Aplicación web y móvil responsiva inspirada en el clásico Tamagotchi, construida en español con **Next.js (App Router + TypeScript)**, **MariaDB + Drizzle ORM**, **Google OAuth**, **Web Push (VAPID)** y lista para desplegar detrás de **Nginx Proxy Manager (`npm-network`)** sin exponer puertos al host.
 
 ## Características principales
-- **Carcasa interactiva pixel art a color** con 6 temas (`Sakura`, `Cyber`, `Matcha`, `Medianoche`, `Solar`, `Cristal`), iconos táctiles directos y los **3 botones físicos virtuales A / B / C**.
+- **Mundo 3D (Three.js)** con 5 islas para viajar (pradera, playa, bosque de setas, nieve y luna) y una Guardería. La luz sigue la hora local y la isla se gira arrastrando.
+- **Mascotas con movimiento propio:** caminan, saltan, parpadean, te siguen con la mirada y reaccionan si las tocas. Las figuras se generan inflando los sprites de 16×16 (`src/lib/world/figure.ts`), así que una especie nueva solo necesita su sprite.
+- **6 colores para los mandos** (`Sakura`, `Cyber`, `Matcha`, `Medianoche`, `Solar`, `Cristal`). Sin WebGL se muestran los sprites originales.
 - **48 criaturas evolutivas en 5 linajes** y 5 etapas (`Huevo → Bebé → Niño → Adolescente → Adulto`): Fantasía (16) y Aves, Conejos, Roedores y Cachorros (8 cada uno).
 - **Indicadores completos:** Saciedad, Felicidad, Higiene (cacas acumulables), Energía/Sueño, Salud (enfermedad/medicina) y XP/Nivel.
 - **Ciclo de sueño inteligente + Guardería (Pausa):** duerme automáticamente en tu horario nocturno (por defecto 22:00–07:00) para no morir mientras duermes; el botón de Pausa congela tiempo y alertas sin límite.
-- **3 minijuegos pixel art:** *Adivina la dirección*, *Atrapa estrellas* y *Piedra, Papel o Tijera*.
+- **3 minijuegos:** *Adivina la dirección*, *Atrapa estrellas* y *Piedra, Papel o Tijera*.
 - **Bestiario y Memorial persistentes** entre generaciones.
 - **PWA instalable**, efectos **chiptune retro (Web Audio API)** con botón de silencio y vibración háptica en móvil.
 - **Web Push real en segundo plano** mediante un worker dedicado con cooldown de 2 horas.

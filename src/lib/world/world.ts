@@ -5,7 +5,7 @@ import { getCreatureSprite, ICON_SPRITES } from "@/lib/game/sprites";
 import type { Stage } from "@/lib/game/types";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
-import { buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
+import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
 
 export interface WorldState {
   island: IslandId;
@@ -98,7 +98,7 @@ export class World {
   private readonly rim = new THREE.DirectionalLight("#bcd4ff", 1.1);
   private readonly sky: THREE.ShaderMaterial;
   private readonly clouds: THREE.Mesh[] = [];
-  private readonly cloudMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1, transparent: true, opacity: 0.94 });
+  private readonly cloudMaterial = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 });
   private readonly props = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }>();
   private readonly particles: Particle[] = [];
   private readonly tweens: Tween[] = [];
@@ -145,10 +145,8 @@ export class World {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.lightRoom();
 
     this.sky = new THREE.ShaderMaterial({
       vertexShader: SKY_VERTEX,
@@ -334,15 +332,15 @@ export class World {
     const total = Math.min(count, POOP_SPOTS.length);
     while (this.poops.length > total) {
       const p = this.poops.pop()!;
-      this.tween(0.45, (t) => p.scale.setScalar(0.42 * (1 - t)), () => p.removeFromParent());
+      this.tween(0.45, (t) => p.scale.setScalar(Math.max(0.001, 1 - t)), () => disposeTree(p));
     }
     while (this.poops.length < total) {
       const [x, z] = POOP_SPOTS[this.poops.length];
-      const p = this.prop("poop", 0.42);
+      const p = buildDropping();
       p.position.set(x, 0, z);
       p.rotation.y = x;
       this.stage.add(p);
-      this.pop(p, 0.42);
+      this.pop(p, 1);
       this.poops.push(p);
     }
   }
@@ -471,10 +469,9 @@ export class World {
     let shared = this.props.get(name);
     if (!shared) {
       const def = name === "zzz" ? Z_ICON : ICON_SPRITES[name];
-      shared = {
-        geometry: buildFigure(def.matrix, def.palette, { detail: name === "heart" || name === "star" || name === "zzz" ? 2 : 3 }).geometry,
-        material: figureMaterial(),
-      };
+      const small = name === "heart" || name === "star" || name === "zzz";
+      const figure = buildFigure(def.matrix, def.palette, { detail: small ? 2 : 3 });
+      shared = { geometry: figure.geometry, material: figureMaterial(figure.skin) };
       this.props.set(name, shared);
     }
     const mesh = new THREE.Mesh(shared.geometry, shared.material);
@@ -550,16 +547,22 @@ export class World {
     this.timers.add(id);
   }
 
+  private lightRoom() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+  }
+
   private addClouds() {
     const puff = new THREE.SphereGeometry(1, 18, 14);
     let seed = 5;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < 11; i += 1) {
-      const cloud = new THREE.InstancedMesh(puff, this.cloudMaterial, 5);
+      const cloud = new THREE.InstancedMesh(puff, this.cloudMaterial, 7);
       const m = new THREE.Matrix4();
-      for (let k = 0; k < 5; k += 1) {
-        const s = 0.55 + rnd() * 0.5 - Math.abs(k - 2) * 0.12;
-        m.makeScale(s * 1.2, s * 0.72, s).setPosition((k - 2) * 0.72, rnd() * 0.18, rnd() * 0.4);
+      for (let k = 0; k < 7; k += 1) {
+        const s = 0.72 + rnd() * 0.42 - Math.abs(k - 3) * 0.17;
+        m.makeScale(s, s * 0.86, s).setPosition((k - 3) * 0.58, s * 0.45, rnd() * 0.5);
         cloud.setMatrixAt(k, m);
       }
       const high = i < 4;
@@ -602,9 +605,10 @@ export class World {
     on("pointerup", release);
     on("pointercancel", release);
     on("pointerleave", () => this.pointer.set(0, 0));
-    const lost = (e: Event) => e.preventDefault();
-    this.canvas.addEventListener("webglcontextlost", lost);
-    this.cleanups.push(() => this.canvas.removeEventListener("webglcontextlost", lost));
+    // Al recuperar la GPU, Three.js repone mallas y texturas, pero no la luz ambiental.
+    const restored = () => this.lightRoom();
+    this.canvas.addEventListener("webglcontextrestored", restored);
+    this.cleanups.push(() => this.canvas.removeEventListener("webglcontextrestored", restored));
     const visibility = () => this.setRunning(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", visibility);
     this.cleanups.push(() => document.removeEventListener("visibilitychange", visibility));
@@ -663,7 +667,7 @@ export class World {
     const aspect = w / h;
     this.camera.aspect = aspect;
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    this.distance = Math.max(5.9 / (2 * half * aspect), 7 / (2 * half));
+    this.distance = Math.max(4.8 / (2 * half * aspect), 6.7 / (2 * half));
     this.sky.uniforms.span.value = Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.15;
     this.camera.updateProjectionMatrix();
   }
@@ -731,6 +735,7 @@ export class World {
       this.pet.gaze.set(this.pointer.x - head.x, this.pointer.y - head.y);
       if (this.pointer.lengthSq() === 0) this.pet.gaze.set(0, 0);
       this.pet.roam = state?.paused ? 0.6 : 1.25;
+      this.pet.viewYaw = this.yaw;
       this.pet.update(dt, time);
       if (this.pet.asleep && (this.zzz -= dt) < 0) {
         this.zzz = 1.3;
@@ -776,17 +781,18 @@ export class World {
     const space = this.islandId === "luna" ? 1 : 0;
     this.sky.uniforms.stars.value = Math.max(this.night, space);
     this.sky.uniforms.disc.value += ((space ? 0 : 1) - this.sky.uniforms.disc.value) * k;
-    this.sun.color.set("#fff1d6").lerp(A.set("#ffb070"), this.golden).lerp(A.set("#a9b8ff"), this.night);
-    this.sun.intensity = 3 - this.golden * 0.2 - this.night * 1.35;
+    this.sun.color.set("#fff1d6").lerp(A.set("#ffc592"), this.golden).lerp(A.set("#c3cbff"), this.night);
+    this.sun.intensity = 3.3 - this.golden * 0.2 - this.night * 1.05;
     this.sun.position.set(-3.6 - this.golden * 2, 7.5 - this.golden * 2.6, 5);
     const low = this.sky.uniforms.low.value as THREE.Color;
     this.fill.color.copy(this.sky.uniforms.mid.value as THREE.Color).lerp(WHITE, 0.55);
     this.fill.groundColor.copy(low).multiplyScalar(0.6);
-    this.fill.intensity = 1.25 - this.night * 0.45;
+    this.fill.intensity = 0.95 - this.night * 0.45;
     this.rim.intensity = 1 + this.night * 1.4;
     this.scene.environmentIntensity = 0.42 - this.night * 0.2;
-    this.cloudMaterial.color.copy(low).lerp(WHITE, 0.6 - this.night * 0.35);
-    this.cloudMaterial.opacity = space ? 0.4 : 0.94;
+    this.cloudMaterial.color.copy(low).lerp(WHITE, 0.72 - this.night * 0.45);
+    this.cloudMaterial.emissive.copy(this.cloudMaterial.color);
+    this.cloudMaterial.emissiveIntensity = 0.42 - this.night * 0.2;
   }
 
   private frameCamera(dt: number) {
@@ -802,7 +808,7 @@ export class World {
     this.shakeAmount *= 1 - dt * 5;
     const wobble = this.shakeAmount * Math.sin(this.time * 60);
     // En vertical la isla queda algo por debajo del centro, bajo la ficha.
-    const lift = this.camera.aspect < 1 ? 1.25 : 0.55;
+    const lift = this.camera.aspect < 1 ? 1.75 : 0.55;
     const target = TMP.set(follow, lift, 0);
     const d = this.distance;
     this.camera.position.set(

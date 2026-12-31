@@ -17,6 +17,10 @@ function createStudio() {
   renderer.setPixelRatio(1);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene();
+  renderer.domElement.addEventListener("webglcontextlost", () => {
+    cache.clear();
+    studio = null;
+  });
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.55;
@@ -28,6 +32,10 @@ function createStudio() {
 }
 
 function shoot(key: SnapshotKey): string {
+  if (studio?.renderer.getContext().isContextLost()) {
+    studio.renderer.dispose();
+    studio = null;
+  }
   studio ??= createStudio();
   const { renderer, scene, camera } = studio;
   const [kind, id, yaw] = key.split(":");
@@ -38,7 +46,8 @@ function shoot(key: SnapshotKey): string {
     const island = buildIsland(id as IslandId);
     island.group.position.y = -0.1;
     holder.add(island.group);
-    camera.position.set(0, 7.5, 17);
+    const back = id === "playa" ? 1.32 : 1;
+    camera.position.set(0, 7.5 * back, 17 * back);
     camera.lookAt(0, 0.1, 0);
   } else {
     const def = kind === "icon" ? ICON_SPRITES[id] : null;
@@ -49,7 +58,7 @@ function shoot(key: SnapshotKey): string {
           detail: 3,
           beakKey: getSpecies(id).lineage === "aves" ? "A" : undefined,
         });
-    const mesh = new THREE.Mesh(figure.geometry, figureMaterial());
+    const mesh = new THREE.Mesh(figure.geometry, figureMaterial(figure.skin));
     const turn = new THREE.Group();
     turn.add(mesh);
     if (!def) addFace(turn, figure);
@@ -64,14 +73,19 @@ function shoot(key: SnapshotKey): string {
   renderer.setSize(size, size, false);
   renderer.setClearColor(0, 0);
   renderer.render(scene, camera);
+  const lost = renderer.getContext().isContextLost();
   const url = renderer.domElement.toDataURL("image/png");
   scene.remove(holder);
   holder.traverse((o) => {
     if (o instanceof THREE.Mesh) {
       o.geometry.dispose();
-      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+        m.map?.dispose();
+        m.dispose();
+      });
     }
   });
+  if (lost) throw new Error("Contexto gráfico perdido");
   return url;
 }
 
@@ -93,5 +107,6 @@ export function getSnapshot(key: SnapshotKey): Promise<string> {
   );
   queue = job.catch(() => undefined);
   cache.set(key, job);
+  job.catch(() => cache.delete(key));
   return job;
 }

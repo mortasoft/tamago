@@ -33,7 +33,7 @@ export function BestiaryModal({ onClose }: { onClose: () => void }) {
 
   return (
     <GameDialog
-      title="BESTIARIO"
+      title="Bestiario"
       subtitle={data ? `Descubiertas: ${data.unlockedCount} de ${data.totalCount}` : undefined}
       maxWidth={720}
       onClose={onClose}
@@ -74,7 +74,7 @@ export function BestiaryModal({ onClose }: { onClose: () => void }) {
           {/* Ficha fija arriba: siempre visible al elegir una criatura */}
           <div
             aria-live="polite"
-            className="lcd-screen shrink-0 rounded-2xl p-3 mb-3 min-h-[6.5rem] flex items-center gap-3"
+            className="panel shrink-0 rounded-2xl p-3 mb-3 min-h-[6.5rem] flex items-center gap-3"
           >
             {selected ? (
               <>
@@ -84,8 +84,8 @@ export function BestiaryModal({ onClose }: { onClose: () => void }) {
                   silhouette={!selected.unlocked}
                   className="shrink-0"
                 />
-                <div className="min-w-0 flex-1 text-[#1d3322]">
-                  <p className="font-pixel text-sm">
+                <div className="min-w-0 flex-1 text-[#1f2438]">
+                  <p className="font-display text-sm">
                     {selected.unlocked ? selected.name : "Criatura secreta"}
                     <span className="ml-2 font-sans text-xs font-extrabold opacity-75">
                       {LINEAGE_LABELS[selected.lineage]} · {STAGE_LABELS[selected.stage]}
@@ -104,7 +104,7 @@ export function BestiaryModal({ onClose }: { onClose: () => void }) {
                 </div>
               </>
             ) : (
-              <p className="w-full text-center text-sm font-bold text-[#1d3322]">
+              <p className="w-full text-center text-sm font-bold text-[#1f2438]">
                 Toca una criatura para ver su ficha o una pista.
               </p>
             )}
@@ -123,12 +123,12 @@ export function BestiaryModal({ onClose }: { onClose: () => void }) {
                   selected?.id === entry.id
                     ? "border-[#1f2438]"
                     : entry.unlocked
-                      ? "border-emerald-600"
+                      ? "border-[#1f2438]/10"
                       : "border-transparent"
                 }`}
               >
                 <CreatureSprite speciesId={entry.id} size={56} silhouette={!entry.unlocked} />
-                <span className="font-pixel text-xs mt-1 truncate max-w-full">
+                <span className="font-display text-xs mt-1 truncate max-w-full">
                   {entry.unlocked ? entry.name : "???"}
                 </span>
                 <span className="text-[11px] font-bold text-[#454c66]">

@@ -1,26 +1,27 @@
 import type { Metadata, Viewport } from "next";
-import { Nunito, Silkscreen } from "next/font/google";
+import { M_PLUS_Rounded_1c, Mochiy_Pop_One } from "next/font/google";
 import { SPECIES_CATALOG } from "@/lib/game/species";
 import "./globals.css";
 
-const silkscreen = Silkscreen({
+const display = Mochiy_Pop_One({
   subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-pixel",
+  weight: "400",
+  variable: "--font-title",
   display: "swap",
+  preload: false,
 });
 
-const nunito = Nunito({
+const text = M_PLUS_Rounded_1c({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-sans",
+  weight: ["500", "700", "800"],
+  variable: "--font-text",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Tamago — Tu Mascota Virtual Pixel Art",
+  title: "Tamago — Tu mascota virtual en 3D",
   description:
-    `Cuida, alimenta, juega y evoluciona tu mascota virtual pixel art desde el huevo hasta ${SPECIES_CATALOG.length} criaturas únicas.`,
+    `Cuida, alimenta, juega y evoluciona tu mascota virtual en 3D desde el huevo hasta ${SPECIES_CATALOG.length} criaturas únicas.`,
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#ff85b3",
+  themeColor: "#6cc3ff",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -49,7 +50,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`${silkscreen.variable} ${nunito.variable}`}>
+    <html lang="es" className={`${display.variable} ${text.variable}`}>
       <body className="font-sans antialiased min-h-dvh overflow-x-hidden">
         {children}
       </body>

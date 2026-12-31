@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { IslandId } from "./island-list";
 
 export type { IslandId } from "./island-list";
@@ -88,8 +88,26 @@ const cone = (r: number, h: number, seg = 20) => new THREE.ConeGeometry(r, h, se
 const box = (x: number, y: number, z: number, r = 0.06) => new RoundedBoxGeometry(x, y, z, 3, r);
 const pill = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 6, 14);
 
+/** Hoja de palmera: una lámina que se arquea y se estrecha. */
+function frond() {
+  const g = ball(1, 26, 10);
+  const pos = g.getAttribute("position");
+  for (let i = 0; i < pos.count; i += 1) {
+    const t = (pos.getX(i) + 1) / 2;
+    const z = pos.getZ(i) * 0.2;
+    pos.setXYZ(i, t * 1.02, pos.getY(i) * 0.045 + 0.34 * t - 0.95 * t * t - Math.abs(z) * 0.55, z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Contorno irregular compartido por todas las capas de una isla. */
-function wobble(g: THREE.BufferGeometry, seed: number, drip = 0) {
+function wobble(source: THREE.BufferGeometry, seed: number, drip = 0) {
+  // Sin uv ni normales, los bordes repetidos se sueldan y no queda costura.
+  source.deleteAttribute("uv");
+  source.deleteAttribute("normal");
+  const g = mergeVertices(source, 1e-3);
+  source.dispose();
   const pos = g.getAttribute("position");
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
@@ -108,8 +126,8 @@ function ground(kit: Kit, seed: number, turf: [string, string], soil: [string, s
     new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 72);
   const cap = lathe([[0, -0.6], [R - 0.12, -0.42], [R, -0.32], [R + 0.05, -0.18], [R - 0.02, -0.06], [R - 0.16, -0.01], [R - 0.5, 0], [1.5, 0], [0.001, 0]]);
   kit.add(wobble(cap, seed, 0.16), turf[0], { top: turf[1] });
-  const rock = lathe([[0.001, -2.5], [0.55, -2.25], [1.25, -1.75], [1.75, -1.5], [2.25, -0.95], [2.72, -0.62], [2.84, -0.3], [0.001, -0.2]]);
-  kit.add(wobble(rock, seed + 1), soil[0], { top: soil[1] });
+  const rock = lathe([[0.001, -2.5], [0.55, -2.25], [1.25, -1.75], [1.75, -1.5], [2.2, -0.95], [2.6, -0.62], [2.7, -0.3], [0.001, -0.2]]);
+  kit.add(wobble(rock, seed), soil[0], { top: soil[1] });
 }
 
 function pebbles(kit: Kit, rnd: () => number, count: number, color: string) {
@@ -276,19 +294,14 @@ const playa: Builder = (group, kit, rnd) => {
       k.add(cyl(0.1 - i * 0.006, 0.125 - i * 0.006, 0.34), "#9a6a42", { p: [i * i * 0.014, 0.16 + i * 0.29, 0], r: [0, 0, -i * 0.035], top: "#c9935e" });
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2;
-      for (let j = 0; j < 5; j += 1) {
-        const d = 0.16 + j * 0.2;
-        k.add(ball(0.2 - j * 0.022, 10, 8), "#2f9c5b", {
-          p: [0.52 + Math.cos(a) * d, 2.2 + 0.1 - j * j * 0.045, Math.sin(a) * d], r: [0, -a, -0.25 - j * 0.16], s: [1.1, 0.26, 0.6], top: "#8ee06d",
-        });
-      }
+      k.add(frond(), i % 2 ? "#23854c" : "#2f9c5b", { p: [0.52, 2.2, 0], r: [0, -a, 0], s: i % 2 ? 0.88 : 1, top: i % 2 ? "#6fcf63" : "#96e673" });
     }
     for (let i = 0; i < 3; i += 1) k.add(ball(0.11, 12, 10), "#7a4a2c", { p: [0.52 + Math.cos(i * 2.1) * 0.14, 2.08, Math.sin(i * 2.1) * 0.14] });
   };
   const sway = [swaying(group, 0.15, -2.2, palm, 0.035), swaying(group, -2.45, -1.3, (k) => palm(k), 0.04)];
   // Mar alrededor
   const sea = new THREE.Mesh(
-    new THREE.RingGeometry(2.5, 5.1, 90, 14),
+    new THREE.RingGeometry(2.4, 4.9, 96, 16),
     new THREE.MeshPhysicalMaterial({ color: "#27b7d6", roughness: 0.12, transparent: true, opacity: 0.86, clearcoat: 1, side: THREE.DoubleSide })
   );
   sea.rotation.x = -Math.PI / 2;
@@ -296,11 +309,10 @@ const playa: Builder = (group, kit, rnd) => {
   sea.receiveShadow = true;
   group.add(sea);
   const foam = new THREE.Mesh(
-    new THREE.TorusGeometry(3.14, 0.055, 8, 90),
+    wobble(new THREE.TorusGeometry(3.1, 0.06, 8, 120).rotateX(-Math.PI / 2), 4),
     new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, transparent: true, opacity: 0.85 })
   );
-  foam.rotation.x = -Math.PI / 2;
-  foam.scale.z = 0.5;
+  foam.scale.y = 0.5;
   group.add(foam);
   const pos = sea.geometry.getAttribute("position") as THREE.BufferAttribute;
   // Cangrejo
@@ -318,12 +330,13 @@ const playa: Builder = (group, kit, rnd) => {
     for (let i = 0; i < pos.count; i += 1) {
       const x = pos.getX(i);
       const y = pos.getY(i);
-      pos.setZ(i, Math.sin(x * 2.2 + time * 1.3) * 0.05 + Math.cos(y * 2.6 + time * 1.1) * 0.05);
+      const edge = Math.max(0, Math.hypot(x, y) - 4.1);
+      pos.setZ(i, Math.sin(x * 2.2 + time * 1.3) * 0.05 + Math.cos(y * 2.6 + time * 1.1) * 0.05 - edge * edge * 1.5);
     }
     pos.needsUpdate = true;
     sea.geometry.computeVertexNormals();
     const pulse = 1 + Math.sin(time * 0.9) * 0.018;
-    foam.scale.set(pulse, pulse, 0.5);
+    foam.scale.set(pulse, 0.5, pulse);
     foam.position.y = -0.32 + Math.sin(time * 0.9) * 0.015;
     const a = 0.75 + Math.sin(time * 0.3) * 0.5;
     crab.position.set(Math.cos(a) * 2.5, Math.abs(Math.sin(time * 9)) * 0.02, Math.sin(a) * 2.4);
@@ -533,12 +546,12 @@ const BUILDERS: Record<IslandId, Builder> = { pradera, playa, bosque, nieve, lun
 
 const SKIES: Record<IslandId, Island["sky"]> = {
   pradera: {
-    day: { top: "#2f8ff0", mid: "#84cbff", low: "#e6f6d8" },
+    day: { top: "#2f8ff0", mid: "#6cc3ff", low: "#c2eefa" },
     golden: { top: "#5a55c9", mid: "#ff9a7a", low: "#ffe09a" },
     night: { top: "#0e1140", mid: "#2a2f7a", low: "#5a5aa8" },
   },
   playa: {
-    day: { top: "#0fa3d1", mid: "#6fe0e6", low: "#fff0c9" },
+    day: { top: "#0fa3d1", mid: "#52d3e0", low: "#c4f5e4" },
     golden: { top: "#7a3fb0", mid: "#ff7a6b", low: "#ffd27a" },
     night: { top: "#0a1a45", mid: "#1c4a85", low: "#4a86a8" },
   },
@@ -572,6 +585,16 @@ export function buildIsland(id: IslandId): Island {
   group.add(kit.build());
   update(0.4, 0, 0);
   return { group, sky: SKIES[id], gravity: id === "luna" ? 3.4 : 11, update };
+}
+
+/** Caca de tres pisos, con remate. */
+export function buildDropping() {
+  const kit = new Kit();
+  [[0.3, 0.1], [0.23, 0.26], [0.15, 0.4]].forEach(([r, y]) =>
+    kit.add(new THREE.TorusGeometry(r * 0.62, r * 0.46, 12, 26), "#7d4c2a", { p: [0, y, 0], r: [Math.PI / 2, 0, 0], top: "#a86d3f" })
+  );
+  kit.add(ball(0.2), "#8a5530", { p: [0, 0.18, 0] }).add(cone(0.1, 0.24, 14), "#a86d3f", { p: [0.02, 0.56, 0], r: [0, 0, -0.3] });
+  return kit.build({ roughness: 0.4 });
 }
 
 export function disposeTree(root: THREE.Object3D) {

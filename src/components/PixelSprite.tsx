@@ -1,85 +1,96 @@
 "use client";
 
-import { useMemo } from "react";
-import { applyMood, type Mood } from "@/lib/game/mood";
+import { useEffect, useState } from "react";
 import { getCreatureSprite, ICON_SPRITES, type PixelMatrix } from "@/lib/game/sprites";
+import type { SnapshotKey } from "@/lib/world/snapshots";
 
-interface PixelGridProps {
-  matrix: PixelMatrix;
-  palette: Record<string, string>;
-  size?: number;
-  silhouette?: boolean;
-  className?: string;
-  label?: string;
+/** Dibujo plano de reserva para navegadores sin WebGL. */
+function FlatSprite({ matrix, palette }: { matrix: PixelMatrix; palette: Record<string, string> }) {
+  return (
+    <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="w-full h-full">
+      {matrix.flatMap((row, y) =>
+        [...row].map((ch, x) =>
+          palette[ch] ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={palette[ch]} /> : null
+        )
+      )}
+    </svg>
+  );
 }
 
-function PixelGrid({
-  matrix,
-  palette,
-  size = 96,
+function useSnapshot(key: SnapshotKey) {
+  const [shot, setShot] = useState<{ key: string; url: string | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const request = () => import("@/lib/world/snapshots").then((m) => m.getSnapshot(key));
+    request()
+      .catch(request)
+      .then((url) => alive && setShot({ key, url }))
+      .catch(() => alive && setShot({ key, url: null }));
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return shot;
+}
+
+function Portrait({
+  snapshot,
+  fallback,
+  size,
   silhouette = false,
   className = "",
   label,
-}: PixelGridProps) {
-  const rects = useMemo(() => {
-    const items: Array<{ x: number; y: number; fill: string }> = [];
-    for (let y = 0; y < matrix.length; y += 1) {
-      const row = matrix[y];
-      for (let x = 0; x < row.length; x += 1) {
-        const ch = row[x];
-        if (ch === ".") continue;
-        const color = silhouette ? "#2b3248" : palette[ch];
-        if (!color) continue;
-        items.push({ x, y, fill: color });
-      }
-    }
-    return items;
-  }, [matrix, palette, silhouette]);
-
+}: {
+  snapshot: SnapshotKey;
+  fallback?: { matrix: PixelMatrix; palette: Record<string, string> };
+  size: number;
+  silhouette?: boolean;
+  className?: string;
+  label?: string;
+}) {
+  const shot = useSnapshot(snapshot);
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      shapeRendering="crispEdges"
-      className={`pixel-render select-none ${className}`}
+    <span
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
+      className={`inline-block select-none ${className}`}
+      style={{
+        ...(/(^|\s)[wh]-/.test(className) ? null : { width: size, height: size }),
+        filter: silhouette ? "brightness(0) opacity(0.32)" : undefined,
+      }}
     >
-      {rects.map((r, i) => (
-        <rect key={i} x={r.x} y={r.y} width="1" height="1" fill={r.fill} />
-      ))}
-    </svg>
+      {shot?.url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={shot.url} alt="" draggable={false} className="w-full h-full object-contain" />
+      ) : shot && fallback ? (
+        <FlatSprite {...fallback} />
+      ) : null}
+    </span>
   );
 }
 
 export function CreatureSprite({
   speciesId,
-  frame = 0,
+  turn = -0.3,
   size = 112,
   silhouette = false,
-  mood = "neutral",
   className = "",
   label,
 }: {
   speciesId: string;
-  mood?: Mood;
-  frame?: 0 | 1;
+  /** Giro en radianes: negativo mira a la izquierda. */
+  turn?: number;
   size?: number;
   silhouette?: boolean;
   className?: string;
   label?: string;
 }) {
   const def = getCreatureSprite(speciesId);
-  const { matrix, palette } = useMemo(
-    () => applyMood(def.frames[frame] ?? def.frames[0], def.palette, mood),
-    [def, frame, mood]
-  );
   return (
-    <PixelGrid
-      matrix={matrix}
-      palette={palette}
+    <Portrait
+      snapshot={`creature:${speciesId}:${turn}`}
+      fallback={{ matrix: def.frames[0], palette: def.palette }}
       size={size}
       silhouette={silhouette}
       className={className}
@@ -101,13 +112,9 @@ export function IconSprite({
 }) {
   const def = ICON_SPRITES[name];
   if (!def) return null;
-  return (
-    <PixelGrid
-      matrix={def.matrix}
-      palette={def.palette}
-      size={size}
-      className={className}
-      label={label}
-    />
-  );
+  return <Portrait snapshot={`icon:${name}`} fallback={def} size={size} className={className} label={label} />;
+}
+
+export function IslandPortrait({ id, className = "" }: { id: string; className?: string }) {
+  return <Portrait snapshot={`island:${id}` as SnapshotKey} size={160} className={className} />;
 }

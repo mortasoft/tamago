@@ -32,11 +32,11 @@ export function MiniGameModal({
   }
 
   return (
-    <GameDialog title={selected ? "MINIJUEGO" : "ELIGE UN JUEGO"} onClose={onClose}>
-        <div className="lcd-screen rounded-2xl p-4 wide:p-3">
+    <GameDialog title={selected ? "Minijuego" : "Elige un juego"} onClose={onClose}>
+        <div className="panel rounded-2xl p-4 short:p-3">
           {saving ? (
-            <p className="py-10 text-center font-pixel text-xs text-[#22422a]">
-              GUARDANDO RESULTADO...
+            <p className="py-10 text-center font-display text-xs text-[#1f2438]">
+              Guardando resultado...
             </p>
           ) : selected === "direction" ? (
             <GuessDirectionGame
@@ -61,12 +61,12 @@ export function MiniGameModal({
               <button
                 type="button"
                 onClick={() => setSelected("direction")}
-                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#4b7548]/30 p-3 transition"
+                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#1f2438]/15 p-3 transition"
               >
-                <p className="font-pixel text-sm text-[#1d3322]">
-                  1. Adivina la dirección
+                <p className="font-display text-sm text-[#1f2438]">
+                  Adivina la dirección
                 </p>
-                <p className="text-sm font-bold text-[#2f4f36] mt-0.5">
+                <p className="text-sm font-bold text-[#1f2438] mt-0.5">
                   5 rondas rápidas · Acierta 3 para ganar
                 </p>
               </button>
@@ -74,12 +74,12 @@ export function MiniGameModal({
               <button
                 type="button"
                 onClick={() => setSelected("catch")}
-                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#4b7548]/30 p-3 transition"
+                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#1f2438]/15 p-3 transition"
               >
-                <p className="font-pixel text-sm text-[#1d3322]">
-                  2. Atrapa estrellas
+                <p className="font-display text-sm text-[#1f2438]">
+                  Atrapa estrellas
                 </p>
-                <p className="text-sm font-bold text-[#2f4f36] mt-0.5">
+                <p className="text-sm font-bold text-[#1f2438] mt-0.5">
                   Esquiva cacas y junta estrellas en 18s
                 </p>
               </button>
@@ -87,12 +87,12 @@ export function MiniGameModal({
               <button
                 type="button"
                 onClick={() => setSelected("rps")}
-                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#4b7548]/30 p-3 transition"
+                className="w-full text-left rounded-xl bg-white/85 hover:bg-white border-2 border-[#1f2438]/15 p-3 transition"
               >
-                <p className="font-pixel text-sm text-[#1d3322]">
-                  3. Piedra, Papel o Tijera
+                <p className="font-display text-sm text-[#1f2438]">
+                  Piedra, Papel o Tijera
                 </p>
-                <p className="text-sm font-bold text-[#2f4f36] mt-0.5">
+                <p className="text-sm font-bold text-[#1f2438] mt-0.5">
                   Al mejor de 3 contra tu mascota
                 </p>
               </button>

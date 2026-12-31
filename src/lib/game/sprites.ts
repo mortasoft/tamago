@@ -1061,6 +1061,9 @@ export const ICON_SPRITES: Record<string, { palette: Record<string, string>; mat
       "................",
     ],
   },
+  rock: { palette: { B: "#a9a4bd", L: "#d6d2e4", D: "#7a748f" }, matrix: ["................","................","................","....BBBBBB......","...BBLLBBBBB....","..BBLLBBBBBBB...","..BBBBBBBBBBBB..",".BBBBBBBBBBBBB..",".BBBBBBBBBBBDB..",".DBBBBBBBBBDDB..","..DDBBBBBDDDD...","...DDDDDDDDD....","................","................","................","................"] },
+  paper: { palette: { B: "#fff6e3", L: "#8fb8f5" }, matrix: ["................","...BBBBBBBB.....","...BBBBBBBBB....","...BBBBBBBBBB...","...BLLLLLLBBB...","...BBBBBBBBBB...","...BLLLLLLLBB...","...BBBBBBBBBB...","...BLLLLLLLBB...","...BBBBBBBBBB...","...BLLLLBBBBB...","...BBBBBBBBBB...","...BBBBBBBBBB...","................","................","................"] },
+  scissors: { palette: { B: "#cfd6e6", L: "#7c86a3", R: "#ff5c6c" }, matrix: ["................",".BB........BB...",".BBB......BBB...","..BBB....BBB....","...BBB..BBB.....","....BBBBBB......",".....BLLB.......",".....BBBB.......","...RRR..RRR.....","..RRRRRRRRRR....",".RR..RRRR..RR...",".RR..R..R..RR...",".RRRRR..RRRRR...","..RRR....RRR....","................","................"] },
 };
 
 export function getCreatureSprite(speciesId: string): SpriteDefinition {

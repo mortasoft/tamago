@@ -13,7 +13,7 @@ const CARE = [
 
 export function HelpModal({ onClose }: { onClose: () => void }) {
   return (
-    <GameDialog title="CÓMO SE JUEGA" onClose={onClose}>
+    <GameDialog title="Cómo se juega" onClose={onClose}>
       <div className="space-y-5 text-sm font-semibold">
         <section>
           <h3 className="font-extrabold text-base mb-2">Cuidarla</h3>
@@ -42,13 +42,14 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         </section>
         <section>
           <h3 className="font-extrabold text-base mb-2">Si no puedes atenderla</h3>
-          <p>Pulsa Pausa y se queda en la Guardería: el tiempo se detiene hasta que vuelvas.</p>
+          <p>Déjala en la Guardería: el tiempo se detiene hasta que vuelvas.</p>
         </section>
         <section>
-          <h3 className="font-extrabold text-base mb-2">Botones</h3>
+          <h3 className="font-extrabold text-base mb-2">Su mundo</h3>
           <p>
-            Toca cada acción directamente, o usa A para avanzar, B para confirmar y C para
-            retroceder. En el teclado: flechas y Enter.
+            Arrastra para girar la isla. Toca a tu mascota para hacerle cosquillas, el suelo para que
+            vaya hasta allí y las cacas para limpiarlas. Con Viajar cambias de isla. En el teclado,
+            las teclas del 1 al 6 son los cuidados de la barra.
           </p>
         </section>
       </div>

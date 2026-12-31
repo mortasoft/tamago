@@ -168,10 +168,10 @@ export function SettingsModal({
   }
 
   return (
-    <GameDialog title="AJUSTES" subtitle={`${user.name} · ${user.email}`} onClose={onClose}>
+    <GameDialog title="Ajustes" subtitle={`${user.name} · ${user.email}`} onClose={onClose}>
       <div className="divide-y-2 divide-[#1f2438]/10 [&>section]:py-4 [&>section:first-child]:pt-1">
         <section>
-          <h3 className="text-sm font-extrabold mb-2">Color de carcasa</h3>
+          <h3 className="text-sm font-extrabold mb-2">Color de los mandos</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {SHELL_THEME_LIST.map((t) => (
               <button
@@ -199,7 +199,7 @@ export function SettingsModal({
           <div className="flex items-center justify-between gap-3">
             <span id="sound-label" className="flex items-center gap-2 text-sm font-extrabold">
               {user.soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-              Sonidos retro
+              Sonidos
             </span>
             <button
               type="button"

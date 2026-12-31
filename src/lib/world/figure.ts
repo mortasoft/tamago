@@ -17,6 +17,8 @@ export interface Figure {
   mouth: FaceAnchor | null;
   beak: { anchor: FaceAnchor; color: string } | null;
   bodyColor: string;
+  /** Pintura de la figura: mitad izquierda de frente, mitad derecha de espaldas. */
+  skin: THREE.DataTexture;
 }
 
 interface Options {
@@ -50,6 +52,102 @@ function paintMap(matrix: PixelMatrix, skip: (x: number, y: number, ch: string) 
     if (!changed) break;
   }
   return out;
+}
+
+/** Los reflejos blancos sueltos en la frente eran brillo pintado; aquí el brillo es luz real. */
+function findShine(matrix: PixelMatrix, eyeRow: number) {
+  const found = new Set<number>();
+  const seen = new Set<number>();
+  matrix.forEach((row, y0) =>
+    [...row].forEach((ch, x0) => {
+      if (ch !== "W" || seen.has(y0 * 16 + x0)) return;
+      const part: Array<[number, number]> = [];
+      const queue: Array<[number, number]> = [[x0, y0]];
+      seen.add(y0 * 16 + x0);
+      while (queue.length) {
+        const [x, y] = queue.pop()!;
+        part.push([x, y]);
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+          if (matrix[ny]?.[nx] === "W" && !seen.has(ny * 16 + nx)) {
+            seen.add(ny * 16 + nx);
+            queue.push([nx, ny]);
+          }
+      }
+      const rows = part.map((c) => c[1]);
+      const single = Math.max(...rows) === Math.min(...rows);
+      if ((single && Math.max(...rows) < eyeRow) || (part.length === 1 && rows[0] <= eyeRow + 1))
+        part.forEach(([x, y]) => found.add(y * 16 + x));
+    })
+  );
+  return found;
+}
+
+const TEXELS = 9;
+
+/** Convierte los bloques de color en manchas de contorno redondeado; "D" es sombra difuminada. */
+function paintSkin(front: string[][], rear: string[][], palette: Record<string, string>) {
+  const size = 18 * TEXELS;
+  const data = new Uint8Array(size * 2 * size * 4);
+  const rgb = Object.fromEntries(
+    Object.entries(palette).map(([k, v]) => [k, [1, 3, 5].map((i) => Number.parseInt(v.slice(i, i + 2), 16))])
+  );
+  const blur = (cells: Float32Array, sigma: number) => {
+    // Gaussiana separable de 18×18 celdas a size×size texels.
+    const kernel = (t: number) => Math.exp((-t * t) / (2 * sigma * sigma));
+    const rows = new Float32Array(18 * size);
+    const out = new Float32Array(size * size);
+    const weights = Array.from({ length: size }, (_, i) => {
+      const c = (i + 0.5) / TEXELS - 0.5;
+      const w = Array.from({ length: 18 }, (_, k) => kernel(k - c));
+      const sum = w.reduce((a, b) => a + b, 0);
+      return w.map((v) => v / sum);
+    });
+    for (let y = 0; y < 18; y += 1)
+      for (let i = 0; i < size; i += 1) {
+        let v = 0;
+        for (let k = 0; k < 18; k += 1) v += cells[y * 18 + k] * weights[i][k];
+        rows[y * size + i] = v;
+      }
+    for (let j = 0; j < size; j += 1)
+      for (let i = 0; i < size; i += 1) {
+        let v = 0;
+        for (let k = 0; k < 18; k += 1) v += rows[k * size + i] * weights[j][k];
+        out[j * size + i] = v;
+      }
+    return out;
+  };
+  [front, rear].forEach((paint, side) => {
+    const base = paint.map((r) => r.map((ch) => (ch === "D" && rgb.B ? "B" : ch || "B")));
+    const cell = (grid: string[][], x: number, y: number) =>
+      grid[THREE.MathUtils.clamp(y - 1, 0, grid.length - 1)][THREE.MathUtils.clamp(x - 1, 0, 15)];
+    const keys = [...new Set(base.flat())].filter((k) => rgb[k]);
+    const mask = (grid: string[][], key: string) => {
+      const m = new Float32Array(18 * 18);
+      for (let y = 0; y < 18; y += 1) for (let x = 0; x < 18; x += 1) m[y * 18 + x] = cell(grid, x, y) === key ? 1 : 0;
+      return m;
+    };
+    const layers = keys.map((k) => ({ color: rgb[k], w: blur(mask(base, k), 0.55) }));
+    const shade = rgb.D && rgb.B ? blur(mask(paint, "D"), 0.8) : null;
+    for (let p = 0; p < size * size; p += 1) {
+      let total = 0;
+      const c = [0, 0, 0];
+      for (const l of layers) {
+        const w = l.w[p] ** 9 + 1e-12;
+        total += w;
+        for (let k = 0; k < 3; k += 1) c[k] += l.color[k] * w;
+      }
+      const d = shade ? shade[p] * 0.8 : 0;
+      const o = (Math.floor(p / size) * size * 2 + side * size + (p % size)) * 4;
+      for (let k = 0; k < 3; k += 1) data[o + k] = (c[k] / total) * (1 - d) + (d ? rgb.D[k] * d : 0);
+      data[o + 3] = 255;
+    }
+  });
+  const texture = new THREE.DataTexture(data, size * 2, size);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /**
@@ -92,7 +190,7 @@ export function buildFigure(
         (solid(x0, y0 + 1) * (1 - tx) + solid(x0 + 1, y0 + 1) * tx) * ty;
     }
   }
-  for (let pass = 0; pass < S - 1; pass += 1) {
+  for (let pass = 0; pass < S; pass += 1) {
     const next = mask.slice();
     for (let j = 1; j < G - 1; j += 1)
       for (let i = 1; i < G - 1; i += 1) {
@@ -105,7 +203,7 @@ export function buildFigure(
   }
 
   // Grosor
-  const ISO = 0.5;
+  const ISO = 0.46;
   const u = new Float32Array(G * G);
   const h2 = 4 / (S * S);
   for (let it = 0; it < 110; it += 1) {
@@ -118,10 +216,20 @@ export function buildFigure(
       }
   }
   let maxU = 0;
+  for (let k = 0; k < u.length; k += 1) if (mask[k] <= ISO) u[k] = (mask[k] - ISO) * 4;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const prev = u.slice();
+    for (let j = 1; j < G - 1; j += 1)
+      for (let i = 1; i < G - 1; i += 1) {
+        const k = j * G + i;
+        u[k] = (prev[k] * 2 + prev[k - 1] + prev[k + 1] + prev[k - G] + prev[k + G]) / 6;
+      }
+  }
   for (let k = 0; k < u.length; k += 1) {
-    if (mask[k] <= ISO) u[k] = (mask[k] - ISO) * 3;
     maxU = Math.max(maxU, u[k]);
   }
+  // Perfil más lleno: de lado se ve redonda, no como una lenteja.
+  for (let k = 0; k < u.length; k += 1) if (u[k] > 0) u[k] = maxU * (u[k] / maxU) ** 0.78;
 
   const sampleU = (px: number, py: number) => {
     const fx = THREE.MathUtils.clamp((px + 1) * S, 0, G - 1.001);
@@ -146,6 +254,17 @@ export function buildFigure(
     return { position: toWorld(px, py, z), normal };
   };
 
+  // Eje de simetría de la silueta: muchos sprites tienen la cara un píxel desviada.
+  const widest = matrix.reduce(
+    (best, row) => {
+      const from = row.search(/[^.]/);
+      const to = row.length - [...row].reverse().join("").search(/[^.]/);
+      return from >= 0 && to - from > best.width ? { width: to - from, axis: (from + to) / 2 } : best;
+    },
+    { width: 0, axis: 8 }
+  );
+  const { axis } = widest;
+
   // Rostro
   const eyePixels: Array<[number, number]> = [];
   matrix.forEach((row, y) => [...row].forEach((ch, x) => ch === "E" && eyePixels.push([x + 0.5, y + 0.5])));
@@ -154,9 +273,10 @@ export function buildFigure(
   let beak: Figure["beak"] = null;
   let beakArea: ((x: number, y: number) => boolean) | null = null;
   if (eyePixels.length) {
-    const cx = eyePixels.reduce((s, e) => s + e[0], 0) / eyePixels.length;
+    const cx = axis;
     const cy = eyePixels.reduce((s, e) => s + e[1], 0) / eyePixels.length;
-    const spread = Math.max(...eyePixels.map((e) => Math.abs(e[0] - cx)));
+    const xs = eyePixels.map((e) => e[0]);
+    const spread = (Math.max(...xs) - Math.min(...xs)) / 2;
     if (spread < 1) {
       eyes.push(anchor(cx, cy));
     } else {
@@ -170,34 +290,24 @@ export function buildFigure(
     }
   }
 
-  const paint = paintMap(matrix, (x, y, ch) =>
-    ch === "O" || ch === "E" || Boolean(beakArea && ch === beakKey && beakArea(x, y))
+  const eyeRow = eyePixels.length ? Math.min(...eyePixels.map((e) => e[1])) - 0.5 : -1;
+  const shine = findShine(matrix, eyeRow);
+  const isBeak = (x: number, y: number, ch: string) => Boolean(beakArea && ch === beakKey && beakArea(x, y));
+  const skip = (x: number, y: number, ch: string) =>
+    ch === "O" || ch === "E" || shine.has(y * 16 + x) || isBeak(x, y, ch);
+  const front = paintMap(matrix, skip);
+  if (eyePixels.length)
+    front.forEach((row) => {
+      for (let x = 0; x < 16; x += 1) {
+        const other = Math.round(axis * 2 - 1 - x);
+        if (other >= 0 && other < 16 && row[x] === "B" && "WPCA".includes(row[other] || "-")) row[x] = row[other];
+      }
+    });
+  const skin = paintSkin(
+    front,
+    paintMap(matrix, (x, y, ch) => skip(x, y, ch) || (ch !== "B" && Boolean(palette.B) && sampleU(x + 0.5, y + 0.5) > 6)),
+    palette
   );
-  const linear = Object.fromEntries(
-    Object.entries(palette).map(([k, v]) => [k, new THREE.Color(v)])
-  );
-  const fallback = linear.B ?? linear.W ?? new THREE.Color("#ffffff");
-  const colorAt = (px: number, py: number, back: boolean, out: THREE.Color) => {
-    const fx = px - 0.5;
-    const fy = py - 0.5;
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const tx = THREE.MathUtils.smoothstep(fx - x0, 0.3, 0.7);
-    const ty = THREE.MathUtils.smoothstep(fy - y0, 0.3, 0.7);
-    out.setRGB(0, 0, 0);
-    for (let c = 0; c < 4; c += 1) {
-      const x = THREE.MathUtils.clamp(x0 + (c & 1), 0, 15);
-      const y = THREE.MathUtils.clamp(y0 + (c >> 1), 0, 15);
-      const w = (c & 1 ? tx : 1 - tx) * (c >> 1 ? ty : 1 - ty);
-      let key = paint[y]?.[x] || "B";
-      // Mofletes y barriga solo por delante.
-      if (back && linear.B && sampleU(x + 0.5, y + 0.5) > 6) key = "B";
-      const col = linear[key] ?? fallback;
-      out.r += col.r * w;
-      out.g += col.g * w;
-      out.b += col.b * w;
-    }
-  };
 
   // Surface nets sobre f = u(x, y) - z²
   const halfZ = Math.ceil((Math.sqrt(maxU) + 0.6) * S);
@@ -209,9 +319,9 @@ export function buildFigure(
   const index = new Int32Array(G * G * D).fill(-1);
   const at = (i: number, j: number, k: number) => (k * G + j) * G + i;
   const pos: number[] = [];
-  const col: number[] = [];
+  const uv: number[] = [];
+  const back: number[] = [];
   const tri: number[] = [];
-  const tint = new THREE.Color();
   const v = new Float32Array(8);
   for (let k = 0; k < D - 1; k += 1)
     for (let j = 0; j < G - 1; j += 1)
@@ -239,29 +349,31 @@ export function buildFigure(
         index[at(i, j, k)] = pos.length / 3;
         const w = toWorld(px, py, pz);
         pos.push(w.x, w.y, w.z);
-        colorAt(px, py, pz < 0, tint);
-        col.push(tint.r, tint.g, tint.b);
+        uv.push((px + 1) / 18, (py + 1) / 18);
+        back.push(THREE.MathUtils.smoothstep(-pz, -0.4, 0.8));
       }
+  const vert = (i: number, j: number, k: number) => (i < 0 || j < 0 || k < 0 ? -1 : index[at(i, j, k)]);
   const quad = (a: number, b: number, c: number, d: number, flip: boolean) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
     if (flip) tri.push(a, c, b, a, d, c);
     else tri.push(a, b, c, a, c, d);
   };
-  for (let k = 1; k < D - 1; k += 1)
-    for (let j = 1; j < G - 1; j += 1)
-      for (let i = 1; i < G - 1; i += 1) {
+  for (let k = 0; k < D - 1; k += 1)
+    for (let j = 0; j < G - 1; j += 1)
+      for (let i = 0; i < G - 1; i += 1) {
         const inside = field(i, j, k) > 0;
         if (inside !== field(i + 1, j, k) > 0)
-          quad(index[at(i, j - 1, k - 1)], index[at(i, j, k - 1)], index[at(i, j, k)], index[at(i, j - 1, k)], inside);
+          quad(vert(i, j - 1, k - 1), vert(i, j, k - 1), vert(i, j, k), vert(i, j - 1, k), inside);
         if (inside !== field(i, j + 1, k) > 0)
-          quad(index[at(i - 1, j, k - 1)], index[at(i - 1, j, k)], index[at(i, j, k)], index[at(i, j, k - 1)], inside);
+          quad(vert(i - 1, j, k - 1), vert(i - 1, j, k), vert(i, j, k), vert(i, j, k - 1), inside);
         if (inside !== field(i, j, k + 1) > 0)
-          quad(index[at(i - 1, j - 1, k)], index[at(i, j - 1, k)], index[at(i, j, k)], index[at(i - 1, j, k)], inside);
+          quad(vert(i - 1, j - 1, k), vert(i, j - 1, k), vert(i, j, k), vert(i - 1, j, k), inside);
       }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute("aBack", new THREE.Float32BufferAttribute(back, 1));
   geometry.setIndex(tri);
   geometry.computeVertexNormals();
   return {
@@ -271,5 +383,6 @@ export function buildFigure(
     mouth,
     beak,
     bodyColor: palette.B ?? palette.W ?? "#ffffff",
+    skin,
   };
 }

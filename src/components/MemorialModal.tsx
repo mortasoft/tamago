@@ -10,7 +10,7 @@ export function MemorialModal({ onClose }: { onClose: () => void }) {
   const { data, status, reload } = useRemote<{ entries: MemorialEntryDTO[] }>("/api/memorial");
 
   return (
-    <GameDialog title="MEMORIAL" subtitle="Las mascotas que te acompañaron" onClose={onClose}>
+    <GameDialog title="Memorial" subtitle="Las mascotas que te acompañaron" onClose={onClose}>
       {status === "loading" && (
         <p role="status" className="py-10 text-center text-sm font-bold">
           Cargando memorial...
@@ -37,7 +37,7 @@ export function MemorialModal({ onClose }: { onClose: () => void }) {
             >
               <CreatureSprite speciesId={item.speciesId} size={52} className="shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="font-pixel text-sm break-words">
+                <p className="font-display text-sm break-words">
                   {item.name} · {item.speciesName}
                 </p>
                 <p className="text-xs font-bold text-[#454c66]">

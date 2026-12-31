@@ -43,30 +43,26 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
-        <span>RONDA {round}/{TOTAL_ROUNDS}</span>
-        <span>ACIERTOS {hits}</span>
+      <div className="flex items-center justify-between w-full font-display text-xs text-[#1f2438]">
+        <span>Ronda {round}/{TOTAL_ROUNDS}</span>
+        <span>Aciertos {hits}</span>
       </div>
 
-      <p className="text-xs font-extrabold text-[#2a4230]">
+      <p className="text-xs font-extrabold text-[#1f2438]">
         ¿Hacia dónde mirará?
       </p>
 
       <div
-        className={`transition-transform duration-200 ${
-          lookDir === "left"
-            ? "-translate-x-5 -scale-x-100"
-            : lookDir === "right"
-              ? "translate-x-5"
-              : ""
+        className={`transition-transform duration-300 ease-out ${
+          lookDir === "left" ? "-translate-x-6" : lookDir === "right" ? "translate-x-6" : ""
         }`}
       >
-        <CreatureSprite speciesId={speciesId} size={96} />
+        <CreatureSprite speciesId={speciesId} turn={lookDir === "left" ? -0.95 : lookDir === "right" ? 0.95 : 0} size={150} />
       </div>
 
-      <div className="h-5 font-pixel text-sm">
-        {lastResult === "hit" && <span className="text-[#14532d]">¡ACERTASTE!</span>}
-        {lastResult === "miss" && <span className="text-[#a30f34]">¡FALLASTE!</span>}
+      <div className="h-5 font-display text-sm">
+        {lastResult === "hit" && <span className="text-[#14532d]">¡Acertaste!</span>}
+        {lastResult === "miss" && <span className="text-[#a30f34]">¡Fallaste!</span>}
       </div>
 
       <div className="grid grid-cols-2 gap-3 w-full">
@@ -74,7 +70,7 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
           type="button"
           disabled={busy}
           onClick={() => guess("left")}
-          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-pixel text-xs py-3 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition disabled:opacity-50"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-display text-xs py-3 toy-button transition disabled:opacity-50"
         >
           <ArrowLeft className="w-5 h-5" /> Izquierda
         </button>
@@ -82,7 +78,7 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
           type="button"
           disabled={busy}
           onClick={() => guess("right")}
-          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-pixel text-xs py-3 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition disabled:opacity-50"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-display text-xs py-3 toy-button transition disabled:opacity-50"
         >
           Derecha <ArrowRight className="w-5 h-5" />
         </button>
@@ -91,7 +87,7 @@ export function GuessDirectionGame({ speciesId, onFinish, onCancel }: Props) {
       <button
         type="button"
         onClick={onCancel}
-        className="min-h-11 px-4 text-sm font-bold text-[#2f4f36] underline"
+        className="min-h-11 px-4 text-sm font-bold text-[#1f2438] underline"
       >
         Salir
       </button>

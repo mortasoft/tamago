@@ -51,16 +51,14 @@ export function GameDialog({
       }}
     >
       <div
-        className="flex flex-col max-h-[88dvh] rounded-[1.75rem] border-4 p-4 sm:p-6 shadow-2xl"
+        className="flex flex-col max-h-[88dvh] game-dialog-card p-4 sm:p-6"
         style={{
           width: `min(92vw, ${maxWidth}px)`,
-          background: "var(--bezel)",
-          borderColor: "var(--shell-border)",
         }}
       >
         <div className="flex items-start justify-between gap-3 mb-3 shrink-0">
           <div className="min-w-0">
-            <h2 id="game-dialog-title" className="font-pixel text-base sm:text-lg">
+            <h2 id="game-dialog-title" className="font-display text-xl sm:text-2xl leading-tight">
               {title}
             </h2>
             {subtitle && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreatureSprite } from "./PixelSprite";
+import { LoginShowcase } from "./LoginShowcase";
 
 const ERROR_MESSAGES: Record<string, string> = {
   google_not_configured:
@@ -43,49 +43,19 @@ export function LoginScreen({
   const displayError = devError ?? (errorCode ? ERROR_MESSAGES[errorCode] : null);
 
   return (
-    <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6">
-      <div
-        className="tamago-shell-frame rounded-[clamp(2.4rem,calc(var(--u)*9),4.6rem)] p-[clamp(1.25rem,calc(var(--u)*5),2.5rem)] shell-3d border-4 flex flex-col items-center text-center"
-        style={{
-          background:
-            "linear-gradient(155deg, #ffb6d2 0%, #ff85b3 45%, #e65c96 100%)",
-          borderColor: "#b83b72",
-        }}
-      >
-        <div className="mb-3 flex flex-col items-center">
-          <div className="w-[clamp(2.25rem,calc(var(--u)*8),3.5rem)] h-[clamp(2.25rem,calc(var(--u)*8),3.5rem)] rounded-full border-4 border-[#b83b72]/70 bg-white/40 mb-2 shadow-inner" />
-          <h1 className="font-pixel text-[clamp(1.75rem,calc(var(--u)*7.5),3rem)] tracking-wider text-[#4a0a28]">
-            TAMAGO
-          </h1>
-          <p className="text-[clamp(0.7rem,calc(var(--u)*2.7),0.95rem)] font-extrabold uppercase tracking-widest text-[#4a0a28] mt-1">
-            Mascota virtual pixel art
-          </p>
-        </div>
-
-        <div className="w-full rounded-[clamp(1.5rem,calc(var(--u)*5),2.25rem)] p-[clamp(0.75rem,calc(var(--u)*3),1.25rem)] bg-[#fff1f6] border-4 border-[#d14f88] shadow-inner mb-5">
-          <div className="lcd-screen rounded-2xl p-[clamp(1.25rem,calc(var(--u)*5),2.25rem)] flex flex-col items-center justify-center overflow-hidden">
-            <div className="lcd-scanlines absolute inset-0 rounded-2xl" />
-            <div className="relative z-10 flex flex-col items-center">
-              <div className="animate-egg-wobble">
-                <CreatureSprite
-                  speciesId="egg"
-                  size={116}
-                  className="w-[clamp(116px,calc(var(--u)*32),230px)] h-[clamp(116px,calc(var(--u)*32),230px)]"
-                  label="Huevo Tamago"
-                />
-              </div>
-              <p className="font-pixel text-[clamp(0.7rem,calc(var(--u)*2.8),1.1rem)] text-[#2a4230] mt-2 tracking-wide">
-                ¡UN HUEVO TE ESPERA!
-              </p>
-              <p className="text-[clamp(0.75rem,calc(var(--u)*2.9),1rem)] font-bold text-[#35543c] mt-1 max-w-[340px]">
-                Cuídalo, límpialo, juega minijuegos y descubre 48 animales y criaturas en 5 líneas evolutivas.
-              </p>
-            </div>
+    <main className="hud hud-login">
+      <LoginShowcase />
+      <div className="hud-bottom">
+        <div className="sheet">
+          <div>
+            <h1 className="font-display text-4xl leading-none">Tamago</h1>
+            <p className="mt-2 text-sm font-bold">
+              Cuida un huevo, mira cómo crece y descubre 48 criaturas en sus islas.
+            </p>
           </div>
-        </div>
 
         {displayError && (
-          <div role="alert" className="w-full mb-4 rounded-xl bg-white border-2 border-rose-400 px-3 py-2 text-xs font-bold text-rose-700">
+          <div role="alert" className="error-notice">
             {displayError}
           </div>
         )}
@@ -93,7 +63,7 @@ export function LoginScreen({
         <div className="w-full flex flex-col gap-3">
           <a
             href="/api/auth/google"
-            className="w-full shell-btn flex items-center justify-center gap-3 rounded-2xl bg-white hover:bg-rose-50 border-2 border-[#b83b72]/40 px-4 py-3 text-sm font-extrabold text-[#1f2438]"
+            className="google-button"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -121,16 +91,17 @@ export function LoginScreen({
               type="button"
               onClick={handleDevLogin}
               disabled={loadingDev}
-              className="w-full shell-btn rounded-2xl bg-[#ffe08a] hover:bg-[#ffd566] border-2 border-[#c49022] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-[#4f3205] disabled:opacity-60"
+              className="cta"
             >
               {loadingDev ? "Entrando..." : "Entrar en modo desarrollo"}
             </button>
           )}
         </div>
 
-        <p className="mt-5 text-xs font-bold text-[#4a0a28]">
+        <p className="text-xs font-bold">
           Se guarda en tu cuenta, se instala en tu móvil y te avisa si te necesita.
         </p>
+        </div>
       </div>
     </main>
   );

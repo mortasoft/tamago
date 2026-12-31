@@ -102,22 +102,22 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-2.5 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
-        <span>ESTRELLAS {score}</span>
-        <span>{timeLeft}S</span>
+      <div className="flex items-center justify-between w-full font-display text-xs text-[#1f2438]">
+        <span>Estrellas {score}</span>
+        <span>{timeLeft} s</span>
       </div>
 
-      <div className="relative w-full h-44 wide:h-[42dvh] rounded-xl bg-white/40 border-2 border-[#4b7548]/30 overflow-hidden">
+      <div className="relative w-full h-64 short:h-[42dvh] rounded-xl bg-white/40 border-2 border-[#1f2438]/15 overflow-hidden">
         {stars.map((s) => (
           <div
             key={s.id}
-            className="absolute -translate-x-1/2 -translate-y-1/2"
+            className="absolute -translate-x-1/2 -translate-y-1/2 transition-[top] duration-[120ms] ease-linear"
             style={{
               left: `${(s.lane + 0.5) * (100 / 3)}%`,
               top: `${s.y}%`,
             }}
           >
-            <IconSprite name={s.kind} size={34} className="w-8 h-8 sm:w-10 sm:h-10" />
+            <IconSprite name={s.kind} size={44} />
           </div>
         ))}
 
@@ -125,7 +125,7 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
           className="absolute bottom-1 -translate-x-1/2 transition-all duration-100"
           style={{ left: `${(lane + 0.5) * (100 / 3)}%` }}
         >
-          <CreatureSprite speciesId={speciesId} size={46} />
+          <CreatureSprite speciesId={speciesId} size={76} turn={0} />
         </div>
       </div>
 
@@ -134,14 +134,14 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
           type="button"
           aria-label="Mover a la izquierda"
           onClick={() => setLane((l) => Math.max(0, l - 1))}
-          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-pixel text-xs py-2.5 shadow-[0_4px_0_#1c7ed6] active:translate-y-[2px] active:shadow-[0_2px_0_#1c7ed6] transition"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#4dabf7] text-[#08263f] font-display text-xs py-2.5 toy-button transition"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-xl bg-white/80 text-[#2a4230] font-bold text-xs py-2.5 border border-[#4b7548]/30"
+          className="rounded-xl bg-white/80 text-[#1f2438] font-bold text-xs py-2.5 border border-[#1f2438]/15"
         >
           Salir
         </button>
@@ -149,7 +149,7 @@ export function CatchStarsGame({ speciesId, onFinish, onCancel }: Props) {
           type="button"
           aria-label="Mover a la derecha"
           onClick={() => setLane((l) => Math.min(2, l + 1))}
-          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-pixel text-xs py-2.5 shadow-[0_4px_0_#c23b6e] active:translate-y-[2px] active:shadow-[0_2px_0_#c23b6e] transition"
+          className="rounded-xl min-h-11 flex items-center justify-center gap-1 bg-[#ff85b3] text-[#4a0a28] font-display text-xs py-2.5 toy-button transition"
         >
           <ArrowRight className="w-6 h-6" />
         </button>

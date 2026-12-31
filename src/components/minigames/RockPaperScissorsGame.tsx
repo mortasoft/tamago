@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreatureSprite } from "../PixelSprite";
+import { CreatureSprite, IconSprite } from "../PixelSprite";
 
 interface Props {
   speciesId: string;
@@ -11,10 +11,10 @@ interface Props {
 
 type Move = "piedra" | "papel" | "tijera";
 
-const LABELS: Record<Move, string> = {
-  piedra: "✊",
-  papel: "✋",
-  tijera: "✌️",
+const ICONS: Record<Move, string> = {
+  piedra: "rock",
+  papel: "paper",
+  tijera: "scissors",
 };
 
 function winner(player: Move, pet: Move): "win" | "lose" | "draw" {
@@ -67,26 +67,24 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
 
   return (
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="flex items-center justify-between w-full font-pixel text-xs text-[#22422a]">
-        <span>TÚ {playerScore}</span>
-        <span>MASCOTA {petScore}</span>
+      <div className="flex items-center justify-between w-full font-display text-xs text-[#1f2438]">
+        <span>Tú {playerScore}</span>
+        <span>Mascota {petScore}</span>
       </div>
 
-      <CreatureSprite speciesId={speciesId} size={82} />
+      <CreatureSprite speciesId={speciesId} size={110} />
 
-      <div className="h-8 flex items-center justify-center gap-3 text-2xl">
+      <div className="h-14 flex items-center justify-center gap-3 text-2xl">
         {lastPair ? (
           <>
-            <span>{LABELS[lastPair[0]]}</span>
-            <span className="font-pixel text-xs text-[#2a4230]">VS</span>
-            <span>{LABELS[lastPair[1]]}</span>
+            <IconSprite name={ICONS[lastPair[0]]} size={56} label={lastPair[0]} />
+            <span className="font-display text-xs text-[#1f2438]">contra</span>
+            <IconSprite name={ICONS[lastPair[1]]} size={56} label={lastPair[1]} />
           </>
-        ) : (
-          <span className="text-xs font-extrabold text-[#2a4230]">{message}</span>
-        )}
+        ) : null}
       </div>
 
-      <p className="text-sm font-bold text-[#2f4f36]">{message}</p>
+      <p className="text-sm font-bold text-[#1f2438]">{message}</p>
 
       <div className="grid grid-cols-3 gap-2 w-full">
         {(["piedra", "papel", "tijera"] as Move[]).map((m) => (
@@ -95,10 +93,10 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
             type="button"
             disabled={busy}
             onClick={() => play(m)}
-            className="rounded-xl bg-white/90 hover:bg-white border-2 border-[#4b7548]/35 py-2.5 flex flex-col items-center gap-0.5 disabled:opacity-50"
+            className="rounded-xl bg-white/90 hover:bg-white border-2 border-[#1f2438]/15 py-2.5 flex flex-col items-center gap-0.5 disabled:opacity-50"
           >
-            <span className="text-xl leading-none">{LABELS[m]}</span>
-            <span className="text-xs font-extrabold uppercase text-[#2a4230]">
+            <IconSprite name={ICONS[m]} size={52} />
+            <span className="text-xs font-extrabold capitalize text-[#1f2438]">
               {m}
             </span>
           </button>
@@ -108,7 +106,7 @@ export function RockPaperScissorsGame({ speciesId, onFinish, onCancel }: Props) 
       <button
         type="button"
         onClick={onCancel}
-        className="min-h-11 px-4 text-sm font-bold text-[#2f4f36] underline"
+        className="min-h-11 px-4 text-sm font-bold text-[#1f2438] underline"
       >
         Salir
       </button>

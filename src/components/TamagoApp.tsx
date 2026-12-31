@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { playSound } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
-import { getNeeds } from "@/lib/game/mood";
+import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
+import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
+import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
+import { HOME_ISLAND, isIsland, type IslandId } from "@/lib/world/island-list";
+import type { WorldAction, WorldState } from "@/lib/world/world";
 import type {
   EggLineageChoice,
   MemorialEntryDTO,
@@ -16,11 +20,22 @@ import type {
 import { BestiaryModal } from "./BestiaryModal";
 import { DevToolsPanel } from "./DevToolsPanel";
 import { HelpModal } from "./HelpModal";
+import {
+  Bubble,
+  CareDock,
+  EggDock,
+  ErrorNotice,
+  NewEggSheet,
+  PetCard,
+  Rail,
+  type CareId,
+  type RailId,
+} from "./Hud";
 import { MemorialModal } from "./MemorialModal";
 import { MiniGameModal } from "./minigames/MiniGameModal";
-import { PetScreen } from "./PetScreen";
 import { SettingsModal } from "./SettingsModal";
-import { TamagotchiShell, type DockActionItem } from "./TamagotchiShell";
+import { TravelModal } from "./TravelModal";
+import { WorldView, type ActionPulse } from "./WorldView";
 
 interface TamagoAppProps {
   initialUser: UserPublic;
@@ -30,10 +45,9 @@ interface TamagoAppProps {
   isDev: boolean;
 }
 
-type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings" | "help";
+type ActiveModal = "none" | "minigame" | "bestiary" | "memorial" | "settings" | "help" | "travel";
 
-/** Posición del cursor A/B/C cuando apunta al botón dentro de la pantalla. */
-const CTA_INDEX = -1;
+const ISLAND_KEY = "tamago-island";
 
 const NETWORK_ERROR = "Sin conexión con Tamago. No se guardó.";
 
@@ -61,17 +75,17 @@ export function TamagoApp({
     initialLatestMemorial
   );
   const [bestiarySummary, setBestiarySummary] = useState(initialBestiarySummary);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const [activeModal, setActiveModal] = useState<ActiveModal>("none");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<{ text: string; retry?: () => void } | null>(null);
   const [offline, setOffline] = useState(false);
-  const [effect, setEffect] = useState<
-    "none" | "feed_meal" | "feed_snack" | "clean" | "heal" | "happy"
-  >("none");
+  const [pulse, setPulse] = useState<ActionPulse | null>(null);
+  const [lineage, setLineage] = useState<EggLineageChoice>("random");
+  const [chosenIsland, setChosenIsland] = useState<IslandId | null>(null);
+  const [hour, setHour] = useState(12);
+  const bubbleRef = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
   const msgTimerRef = useRef<number | null>(null);
-  const effectTimerRef = useRef<number | null>(null);
 
   const showMessage = useCallback((msg: string) => {
     setError(null);
@@ -80,14 +94,25 @@ export function TamagoApp({
     msgTimerRef.current = window.setTimeout(() => setStatusMessage(null), 3600);
   }, []);
 
-  const flashEffect = useCallback(
-    (next: "feed_meal" | "feed_snack" | "clean" | "heal" | "happy") => {
-      setEffect(next);
-      if (effectTimerRef.current) window.clearTimeout(effectTimerRef.current);
-      effectTimerRef.current = window.setTimeout(() => setEffect("none"), 1300);
-    },
-    []
-  );
+  const animate = useCallback((action: WorldAction) => {
+    setPulse((prev) => ({ id: (prev?.id ?? 0) + 1, action }));
+  }, []);
+
+  // La isla elegida se recuerda en este dispositivo; la luz sigue la hora del jugador.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ISLAND_KEY);
+      if (isIsland(saved)) setChosenIsland(saved);
+    } catch {
+      // Sin almacenamiento, cada mascota usa su isla natal.
+    }
+  }, []);
+  useEffect(() => {
+    const tick = () => setHour(getLocalHour(new Date(), user.timezone));
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, [user.timezone]);
 
   const refreshPet = useCallback(async () => {
     try {
@@ -191,26 +216,25 @@ export function TamagoApp({
         if (data.ok) {
           if (action === "feed_meal") {
             playSound("feed", user.soundEnabled);
-            flashEffect("feed_meal");
+            animate("feed_meal");
           } else if (action === "feed_snack") {
             playSound("feed", user.soundEnabled);
-            flashEffect("feed_snack");
+            animate("feed_snack");
           } else if (action === "clean") {
             playSound("clean", user.soundEnabled);
-            flashEffect("clean");
+            animate("clean");
           } else if (action === "heal") {
             playSound("heal", user.soundEnabled);
-            flashEffect("heal");
+            animate("heal");
           } else if (action === "hatch") {
             playSound("hatch", user.soundEnabled);
-            flashEffect("happy");
             void refreshPet();
           } else if (action === "evolve") {
             playSound("evolve", user.soundEnabled);
-            flashEffect("happy");
             void refreshPet();
           } else {
             playSound("confirm", user.soundEnabled);
+            if (action === "warm_egg") animate("warm");
           }
         } else {
           playSound("cancel", user.soundEnabled);
@@ -223,7 +247,7 @@ export function TamagoApp({
         setIsBusy(false);
       }
     },
-    [flashEffect, isBusy, refreshPet, showMessage, user.soundEnabled]
+    [animate, isBusy, refreshPet, showMessage, user.soundEnabled]
   );
 
   useEffect(() => {
@@ -268,7 +292,7 @@ export function TamagoApp({
           if (data.pet) setPet(data.pet);
           if (data.message) showMessage(data.message);
           playSound(won ? "win" : "lose", user.soundEnabled);
-          if (won) flashEffect("happy");
+          if (won) animate("happy");
         } catch {
           setOffline(true);
           setError({
@@ -279,7 +303,7 @@ export function TamagoApp({
       };
       await save();
     },
-    [flashEffect, showMessage, user.soundEnabled]
+    [animate, showMessage, user.soundEnabled]
   );
 
   const handleUpdateUser = useCallback(
@@ -320,217 +344,195 @@ export function TamagoApp({
     [showMessage]
   );
 
-  const isPlayable = Boolean(pet && pet.status === "alive" && pet.stage !== "egg");
-  const isPaused = Boolean(pet && pet.status === "paused");
-
-  const hasCta = Boolean(
-    pet && pet.status === "alive" && (pet.stage === "egg" || pet.pendingEvolutionSpeciesId)
-  );
-  // Cuando aparece un botón en pantalla, B lo pulsa; con A/C se sigue llegando al resto.
-  useEffect(() => {
-    setSelectedIndex(hasCta ? CTA_INDEX : 0);
-  }, [hasCta]);
-  const cursor = hasCta ? selectedIndex : Math.max(0, selectedIndex);
-
-  const dockItems: DockActionItem[] = useMemo(
-    () => {
-      const needed = new Set(pet ? getNeeds(pet).map((n) => n.action) : []);
-      return [
-      {
-        id: "meal",
-        label: "Comida",
-        disabled: !isPlayable || Boolean(pet?.isSleeping),
-        badge: needed.has("meal") ? "!" : undefined,
-      },
-      { id: "snack", label: "Snack", disabled: !isPlayable || Boolean(pet?.isSleeping) },
-      {
-        id: "clean",
-        label: "Limpiar",
-        disabled: !isPlayable,
-        badge: pet && pet.poopCount > 0 ? pet.poopCount : needed.has("clean") ? "!" : undefined,
-      },
-      {
-        id: "play",
-        label: "Jugar",
-        disabled: !isPlayable || Boolean(pet?.isSleeping),
-        badge: needed.has("play") ? "!" : undefined,
-      },
-      {
-        id: "lights",
-        label: pet?.lightsOff ? "Despertar" : "Siesta",
-        disabled: !isPlayable,
-        active: Boolean(pet?.lightsOff),
-        badge: needed.has("lights") ? "!" : undefined,
-      },
-      {
-        id: "heal",
-        label: "Curar",
-        disabled: !isPlayable,
-        badge: needed.has("heal") ? "!" : undefined,
-      },
-      {
-        id: "pause",
-        label: isPaused ? "Volver" : "Pausa",
-        disabled: !pet || pet.status === "dead",
-        active: isPaused,
-      },
-      { id: "bestiary", label: "Bestiario" },
-      ];
-    },
-    [isPaused, isPlayable, pet]
-  );
-
-  const activateDockItem = useCallback(
-    (id: DockActionItem["id"]) => {
-      if (id === "bestiary") {
-        playSound("beep", user.soundEnabled);
-        setActiveModal("bestiary");
-        return;
-      }
+  const handleCare = useCallback(
+    (id: CareId) => {
       if (id === "play") {
-        if (!isPlayable || pet?.isSleeping) return;
         playSound("confirm", user.soundEnabled);
         setActiveModal("minigame");
         return;
       }
-      const map: Record<string, PetActionType> = {
+      const actions: Record<Exclude<CareId, "play">, PetActionType> = {
         meal: "feed_meal",
         snack: "feed_snack",
         clean: "clean",
         lights: "toggle_lights",
         heal: "heal",
-        pause: "toggle_pause",
       };
-      const action = map[id];
-      if (action) void performAction(action);
+      void performAction(actions[id]);
     },
-    [isPlayable, performAction, pet?.isSleeping, user.soundEnabled]
+    [performAction, user.soundEnabled]
   );
 
-  const moveCursor = useCallback(
-    (step: 1 | -1) => {
-      const first = hasCta ? CTA_INDEX : 0;
-      const count = dockItems.length - first;
-      const next = ((cursor - first + step + count) % count) + first;
-      setSelectedIndex(next);
-      // Si el foco del teclado estaba en el dock, acompaña al cursor.
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active.dataset.dockIndex !== undefined) {
-        const target = document.querySelector<HTMLButtonElement>(
-          `[data-dock-index="${next}"]:not(:disabled)`
-        );
-        if (target) target.focus();
-        else active.blur();
-      }
+  const openModal = useCallback(
+    (modal: ActiveModal) => {
+      playSound("beep", user.soundEnabled);
+      setActiveModal(modal);
     },
-    [cursor, dockItems.length, hasCta]
+    [user.soundEnabled]
   );
 
-  const handlePressA = useCallback(() => {
-    vibrate(10);
-    playSound("beep", user.soundEnabled);
-    moveCursor(1);
-  }, [moveCursor, user.soundEnabled]);
+  const handleRail = useCallback(
+    (id: RailId) => {
+      if (id === "pause") void performAction("toggle_pause");
+      else openModal(id);
+    },
+    [openModal, performAction]
+  );
 
-  const handlePressC = useCallback(() => {
-    vibrate(10);
-    playSound("beep", user.soundEnabled);
-    moveCursor(-1);
-  }, [moveCursor, user.soundEnabled]);
-
-  const handlePressB = useCallback(() => {
-    vibrate(16);
-    if (cursor === CTA_INDEX && pet) {
-      if (pet.stage !== "egg") void performAction("evolve");
-      else void performAction(pet.eggProgress >= 100 ? "hatch" : "warm_egg");
-      return;
+  const travel = useCallback((id: IslandId) => {
+    setChosenIsland(id);
+    setActiveModal("none");
+    try {
+      window.localStorage.setItem(ISLAND_KEY, id);
+    } catch {
+      // La visita dura hasta recargar.
     }
-    const item = dockItems[cursor];
-    if (!item) return;
-    if (!item.disabled) {
-      activateDockItem(item.id);
-      return;
-    }
-    playSound("cancel", user.soundEnabled);
-    if (!pet || pet.status === "dead") showMessage("Primero incuba un huevo.");
-    else if (pet.status === "paused") showMessage("Está en la Guardería. Pulsa Volver.");
-    else if (pet.stage === "egg") showMessage("Primero tiene que nacer.");
-    else if (pet.isSleeping) showMessage("Shh... está durmiendo.");
-  }, [activateDockItem, cursor, dockItems, performAction, pet, showMessage, user.soundEnabled]);
+  }, []);
 
-  // Atajos de teclado en escritorio
+  const alive = pet && pet.status !== "dead" ? pet : null;
+  const isPaused = alive?.status === "paused";
+  const isEgg = alive?.stage === "egg";
+  const canCare = Boolean(alive && !isPaused && !isEgg);
+  const evoReady = Boolean(canCare && alive?.pendingEvolutionSpeciesId);
+  const need = alive ? getNeeds(alive)[0] : undefined;
+  const farewell = alive
+    ? null
+    : pet?.status === "dead"
+      ? { name: pet.name, deathCause: pet.deathCause ?? "Descuido prolongado" }
+      : latestMemorial;
+  const homeIsland: IslandId = alive
+    ? alive.speciesId === "egg"
+      ? "pradera"
+      : HOME_ISLAND[getSpecies(alive.speciesId).lineage]
+    : lineage === "random"
+      ? "pradera"
+      : HOME_ISLAND[lineage];
+  const island: IslandId = isPaused ? "guarderia" : alive ? (chosenIsland ?? homeIsland) : homeIsland;
+  const hasFarewell = Boolean(farewell);
+
+  const world = useMemo<WorldState>(
+    () => ({
+      island,
+      petId: alive?.id ?? `nuevo-${lineage}`,
+      speciesId: alive?.speciesId ?? (lineage === "random" ? "egg" : getEggSpeciesIdForLineage(lineage)),
+      stage: alive?.stage ?? "egg",
+      mood: alive ? getMood(alive) : "neutral",
+      asleep: Boolean(alive?.isSleeping && !isPaused),
+      paused: Boolean(isPaused),
+      eggProgress: alive?.eggProgress ?? 0,
+      evoReady,
+      poops: isPaused ? 0 : (alive?.poopCount ?? 0),
+      grave: hasFarewell,
+      hour,
+    }),
+    [alive, evoReady, hasFarewell, hour, island, isPaused, lineage]
+  );
+
+  const tags = offline ? ["Sin conexión"] : [];
+
+  // Atajos: del 1 al 6, en el orden de la barra.
   useEffect(() => {
+    if (!canCare) return;
+    const keys: CareId[] = ["meal", "snack", "play", "clean", "lights", "heal"];
     function onKey(e: KeyboardEvent) {
-      if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest("input, textarea, select")) return;
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        handlePressA();
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        handlePressC();
-      } else if (e.key === "Enter" || e.key === " ") {
-        // Con un botón o enlace enfocado, Enter y Espacio son suyos.
-        if (target?.closest("button, a, summary")) return;
-        e.preventDefault();
-        if (!e.repeat) handlePressB();
-      }
+      if (activeModal !== "none" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+      const id = keys[Number(e.key) - 1];
+      if (!id || (pet?.isSleeping && (id === "meal" || id === "snack" || id === "play"))) return;
+      handleCare(id);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeModal, handlePressA, handlePressB, handlePressC]);
+  }, [activeModal, canCare, handleCare, pet?.isSleeping]);
 
-  const themeCfg = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
-  const openModal = (modal: ActiveModal) => {
-    playSound("beep", user.soundEnabled);
-    setActiveModal(modal);
-  };
+  const theme = SHELL_THEMES[user.shellTheme] ?? SHELL_THEMES.sakura;
 
   return (
     <main
-      className="min-h-dvh flex flex-col items-center justify-center p-3 sm:p-5 wide:p-2 compact:p-1 tiny:p-0.5 gap-4"
+      className="hud"
       style={
         {
-          "--bezel": themeCfg.bezelBg,
-          "--shell-border": themeCfg.shellBorder,
+          "--bezel": theme.bezelBg,
+          "--accent": theme.shellGradient,
+          "--on-accent": theme.labelColor,
+          "--cta": theme.buttonBg,
+          "--on-cta": theme.buttonText,
         } as CSSProperties
       }
     >
-      <TamagotchiShell
-        theme={user.shellTheme}
-        items={dockItems}
-        selectedIndex={cursor}
-        isPaused={isPaused}
-        onSelectIndex={setSelectedIndex}
-        onActivateItem={activateDockItem}
-        onPressA={handlePressA}
-        onPressB={handlePressB}
-        onPressC={handlePressC}
-        onOpenSettings={() => openModal("settings")}
-        onOpenMemorial={() => openModal("memorial")}
-        onOpenHelp={() => openModal("help")}
-        bestiaryProgress={`${bestiarySummary.unlockedCount}/${bestiarySummary.totalCount}`}
-      >
-        <PetScreen
-          pet={pet}
-          latestMemorial={latestMemorial}
-          effect={effect}
-          statusMessage={statusMessage}
-          error={error}
-          offline={offline}
-          ctaSelected={cursor === CTA_INDEX}
-          isBusy={isBusy}
-          onCreateEgg={handleCreateEgg}
-          onWarmEgg={() => void performAction("warm_egg")}
-          onHatchEgg={() => void performAction("hatch")}
-          onConfirmEvolution={() => void performAction("evolve")}
-          onOpenMemorial={() => openModal("memorial")}
-          onOpenHelp={() => openModal("help")}
+      <WorldView
+        state={world}
+        pulse={pulse}
+        paused={activeModal !== "none"}
+        bubbleRef={bubbleRef}
+        label={
+          alive
+            ? isEgg
+              ? `${alive.name}, un huevo en su nido`
+              : `${alive.name}, ${getSpecies(alive.speciesId).name}, ${MOOD_LABELS[world.mood].toLowerCase()}`
+            : "Un huevo espera en su nido"
+        }
+        onPet={() => {
+          vibrate(12);
+          playSound("beep", user.soundEnabled);
+        }}
+        onPoop={() => canCare && void performAction("clean")}
+      />
+
+      <Bubble
+        bubbleRef={bubbleRef}
+        text={statusMessage ?? need?.text ?? null}
+        icon={statusMessage ? undefined : need?.icon}
+        tags={tags}
+      />
+
+      <div className="hud-top">
+        {alive && <PetCard pet={alive} />}
+        <Rail
+          hidden={alive ? (isPaused ? ["pause", "travel"] : []) : ["pause", "travel"]}
+          onOpen={handleRail}
         />
-      </TamagotchiShell>
+      </div>
+
+      <div className="hud-bottom">
+        {alive && error && <ErrorNotice error={error} />}
+        {evoReady && (
+          <button type="button" disabled={isBusy} onClick={() => void performAction("evolve")} className="cta cta-float">
+            Evolucionar
+          </button>
+        )}
+        {!alive ? (
+          <NewEggSheet
+            farewell={farewell}
+            lineage={lineage}
+            error={error}
+            onLineage={setLineage}
+            onCreate={handleCreateEgg}
+          />
+        ) : isPaused ? (
+          <div className="sheet">
+            <p className="text-sm font-bold text-center">El tiempo está detenido para {alive.name}.</p>
+            <button type="button" disabled={isBusy} onClick={() => void performAction("toggle_pause")} className="cta">
+              Recoger de la Guardería
+            </button>
+          </div>
+        ) : isEgg ? (
+          <EggDock
+            pet={alive}
+            isBusy={isBusy}
+            onWarm={() => void performAction("warm_egg")}
+            onHatch={() => void performAction("hatch")}
+          />
+        ) : (
+          <CareDock pet={alive} isBusy={isBusy} onAct={handleCare} />
+        )}
+      </div>
 
       {isDev && <DevToolsPanel onSimulate={(m) => void handleDevSimulate(m)} />}
+
+      {activeModal === "travel" && (
+        <TravelModal current={island} onTravel={travel} onClose={() => setActiveModal("none")} />
+      )}
 
       {activeModal === "minigame" && pet && (
         <MiniGameModal
