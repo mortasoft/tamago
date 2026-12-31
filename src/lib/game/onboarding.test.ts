@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { getOnboardingStep, INITIAL_ONBOARDING } from "./onboarding";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getOnboardingStep, hasSeenDaycareIntro, INITIAL_ONBOARDING, markDaycareIntroSeen } from "./onboarding";
 
 describe("onboarding guiado", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("muestra paso 1 para calentar y abrir el huevo", () => {
     const warm = getOnboardingStep({ status: "alive", stage: "egg", eggProgress: 40 }, INITIAL_ONBOARDING, true);
     expect(warm?.step).toBe(1);
@@ -28,5 +32,18 @@ describe("onboarding guiado", () => {
     expect(getOnboardingStep(pet, { status: "dismissed", fed: false, played: false }, true)).toBeNull();
     expect(getOnboardingStep(pet, { status: "done", fed: true, played: true }, true)).toBeNull();
     expect(getOnboardingStep(pet, INITIAL_ONBOARDING, false)).toBeNull();
+  });
+
+  it("recuerda si ya se mostró la explicación de la Guardería", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+      },
+    });
+    expect(hasSeenDaycareIntro()).toBe(false);
+    markDaycareIntroSeen();
+    expect(hasSeenDaycareIntro()).toBe(true);
   });
 });

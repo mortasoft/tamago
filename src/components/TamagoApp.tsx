@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
 import { getMood, getNeeds, MOOD_LABELS } from "@/lib/game/mood";
-import { getOnboardingStep, INITIAL_ONBOARDING, readOnboarding, saveOnboarding, type OnboardingState } from "@/lib/game/onboarding";
+import {
+  getOnboardingStep,
+  hasSeenDaycareIntro,
+  INITIAL_ONBOARDING,
+  markDaycareIntroSeen,
+  readOnboarding,
+  saveOnboarding,
+  type OnboardingState,
+} from "@/lib/game/onboarding";
 import { readBatterySaver, saveBatterySaver } from "@/lib/graphics";
 import { usePwa } from "@/lib/pwa";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
@@ -26,6 +34,7 @@ import type {
 import { AlbumModal } from "./AlbumModal";
 import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
+import { DaycareIntroModal } from "./DaycareIntroModal";
 import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
 import { HelpModal } from "./HelpModal";
 import {
@@ -75,7 +84,8 @@ type ActiveModal =
   | "bestiary"
   | "memorial"
   | "settings"
-  | "help";
+  | "help"
+  | "daycare_intro";
 
 /** Datos que acompañan a algunas acciones. */
 interface ActionExtra {
@@ -122,6 +132,7 @@ export function TamagoApp({
   const [offline, setOffline] = useState(false);
   const [batterySaver, setBatterySaver] = useState(false);
   const [onboarding, setOnboarding] = useState<OnboardingState>(INITIAL_ONBOARDING);
+  const [daycareIntroSeen, setDaycareIntroSeen] = useState(true);
   const pwa = usePwa();
   const [pulse, setPulse] = useState<ActionPulse | null>(null);
   const [lineage, setLineage] = useState<EggLineageChoice>("random");
@@ -151,6 +162,7 @@ export function TamagoApp({
   useEffect(() => {
     setBatterySaver(readBatterySaver());
     setOnboarding(readOnboarding());
+    setDaycareIntroSeen(hasSeenDaycareIntro());
   }, []);
 
   useEffect(() => {
@@ -512,6 +524,12 @@ export function TamagoApp({
 
   const alive = pet && pet.status !== "dead" ? pet : null;
   const isPaused = alive?.status === "paused";
+  useEffect(() => {
+    if (!isPaused || !alive || daycareIntroSeen || activeModal !== "none") return;
+    markDaycareIntroSeen();
+    setDaycareIntroSeen(true);
+    setActiveModal("daycare_intro");
+  }, [activeModal, alive, daycareIntroSeen, isPaused]);
   const isEgg = alive?.stage === "egg";
   const canCare = Boolean(alive && !isPaused && !isEgg);
   const evoReady = Boolean(canCare && alive?.pendingEvolutionSpeciesId);
@@ -961,6 +979,10 @@ export function TamagoApp({
       )}
 
       {activeModal === "help" && <HelpModal onClose={() => setActiveModal("none")} />}
+
+      {activeModal === "daycare_intro" && alive && (
+        <DaycareIntroModal petName={alive.name} onClose={close} />
+      )}
 
       {activeModal === "settings" && (
         <SettingsModal

@@ -3,6 +3,25 @@
 import type { PetDTO } from "./types";
 
 const ONBOARDING_KEY = "tamago-onboarding-v1";
+const DAYCARE_INTRO_KEY = "tamago-daycare-intro-v1";
+
+export function hasSeenDaycareIntro(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(DAYCARE_INTRO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markDaycareIntroSeen(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DAYCARE_INTRO_KEY, "1");
+  } catch {
+    // Sin almacenamiento disponible.
+  }
+}
 
 export interface OnboardingState {
   status: "active" | "done" | "dismissed";
