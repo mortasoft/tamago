@@ -16,6 +16,7 @@ const text = M_PLUS_Rounded_1c({
   weight: ["500", "700", "800"],
   variable: "--font-text",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
