@@ -18,6 +18,7 @@ import {
 } from "./simulation";
 import { EGG_SPECIES_BY_ID, SPECIES_CATALOG } from "./species";
 import { ANIMAL_SPRITES } from "./animal-sprites";
+import { FANTASY_SPRITES } from "./fantasy-sprites";
 import { ELEMENTAL_SPRITES } from "./elemental-sprites";
 import { CREATURE_SPRITES } from "./sprites";
 import { makePersonality } from "./personality";
@@ -112,7 +113,7 @@ describe("simulation engine", () => {
   });
 
   it("has valid 16x16 sprites and palette keys for every species and egg", () => {
-    const allSprites = { ...CREATURE_SPRITES, ...ANIMAL_SPRITES, ...ELEMENTAL_SPRITES };
+    const allSprites = { ...CREATURE_SPRITES, ...ANIMAL_SPRITES, ...ELEMENTAL_SPRITES, ...FANTASY_SPRITES };
     for (const species of SPECIES_CATALOG) {
       const def = allSprites[species.id];
       expect(def, `missing sprite for ${species.id}`).toBeDefined();

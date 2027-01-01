@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Frame, Look } from "./anatomy";
+import { FANTASY } from "./fantasy";
 import { BIRDS } from "./fauna/birds";
 import { PUPS } from "./fauna/pups";
 import { RABBITS } from "./fauna/rabbits";
@@ -361,6 +362,9 @@ export const LOOKS: Record<string, Look> = {
   ...FIGHTERS,
 
   ...GHOSTS,
+
+  // La línea Fantasía reemplaza a las versiones básicas de arriba.
+  ...FANTASY,
 };
 
 export const getLook = (speciesId: string): Look => LOOKS[speciesId] ?? LOOKS.pipo;

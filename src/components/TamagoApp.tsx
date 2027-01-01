@@ -260,7 +260,7 @@ export function TamagoApp({
       void fetch("/api/progress", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => data && absorb(data))
-        .catch(() => {});
+        .catch(() => { });
     };
     tick();
     const id = window.setInterval(tick, 60_000);
@@ -294,7 +294,7 @@ export function TamagoApp({
   // Registrar Service Worker PWA y detectar timezone inicial
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").catch(() => { });
     }
     const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (browserTz && initialUser.timezone === "America/Mexico_City" && browserTz !== initialUser.timezone) {
@@ -307,7 +307,7 @@ export function TamagoApp({
         .then((data) => {
           if (data?.user) setUser(data.user);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [initialUser.timezone]);
 
@@ -345,7 +345,7 @@ export function TamagoApp({
   }, [pet, refreshPet]);
 
   // Reintentar debe usar la versión vigente, no la que falló.
-  const performActionRef = useRef<(action: PetActionType, extra?: ActionExtra) => Promise<void>>(async () => {});
+  const performActionRef = useRef<(action: PetActionType, extra?: ActionExtra) => Promise<void>>(async () => { });
 
   const performAction = useCallback(
     async (action: PetActionType, extra: ActionExtra = {}) => {
@@ -587,17 +587,17 @@ export function TamagoApp({
     ? null
     : pet?.status === "dead"
       ? {
-          id: pet.id,
-          palette: pet.palette,
-          hat: pet.hat,
-          island: pet.island,
-          name: pet.name,
-          deathCause: pet.deathCause ?? "Descuido prolongado",
-          speciesId: pet.speciesId,
-          stage: pet.stage,
-          daysLived: pet.ageDays,
-          diedAt: pet.diedAt ?? pet.lastSimulatedAt,
-        }
+        id: pet.id,
+        palette: pet.palette,
+        hat: pet.hat,
+        island: pet.island,
+        name: pet.name,
+        deathCause: pet.deathCause ?? "Descuido prolongado",
+        speciesId: pet.speciesId,
+        stage: pet.stage,
+        daysLived: pet.ageDays,
+        diedAt: pet.diedAt ?? pet.lastSimulatedAt,
+      }
       : latestMemorial;
 
   // La despedida se ve una vez por muerte, también si ocurrió con la app cerrada.
@@ -638,14 +638,14 @@ export function TamagoApp({
   const homeIsland: IslandId = departed
     ? (departed.island ?? HOME_ISLAND[getSpecies(departed.speciesId).lineage])
     : alive
-    ? alive.speciesId === "egg"
-      ? "pradera"
-      : HOME_ISLAND[getSpecies(alive.speciesId).lineage]
-    : storedEgg
-      ? HOME_ISLAND[getSpecies(storedEgg.speciesId).lineage]
-      : lineage === "random"
+      ? alive.speciesId === "egg"
         ? "pradera"
-        : HOME_ISLAND[lineage];
+        : HOME_ISLAND[getSpecies(alive.speciesId).lineage]
+      : storedEgg
+        ? HOME_ISLAND[getSpecies(storedEgg.speciesId).lineage]
+        : lineage === "random"
+          ? "pradera"
+          : HOME_ISLAND[lineage];
   const outside: IslandId = isPaused ? "guarderia" : (alive?.island ?? homeIsland);
   const island: IslandId = indoors && alive && !isPaused ? "casa" : outside;
   const hasFarewell = Boolean(farewell);
@@ -765,7 +765,7 @@ export function TamagoApp({
     if (onboarding.status === "active" && !onboarding.fed) updateOnboarding({ fed: true });
     void requestJson("/api/pet/action", "POST", { action: "pet" })
       .then(({ ok, data }) => ok && absorb(data))
-      .catch(() => {});
+      .catch(() => { });
   };
 
   const handleBallCatch = () => {
@@ -793,11 +793,11 @@ export function TamagoApp({
   const weatherBonus = getWeatherBonus(currentWeather);
   const challengerHere = Boolean(
     canCare &&
-      !isEgg &&
-      island !== "casa" &&
-      island !== "guarderia" &&
-      !progress.challenger.doneToday &&
-      progress.challenger.island === island
+    !isEgg &&
+    island !== "casa" &&
+    island !== "guarderia" &&
+    !progress.challenger.doneToday &&
+    progress.challenger.island === island
   );
 
   const handleForage = async (kind: ForageKind) => {
@@ -824,7 +824,7 @@ export function TamagoApp({
     lastPlaydate.current = now;
     void requestJson("/api/pet/action", "POST", { action: "friend", friendId })
       .then(({ ok, data }) => ok && data.ok && absorb(data))
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -951,7 +951,7 @@ export function TamagoApp({
         onTemper={(temper) => {
           if (!alive) return;
           if (temper === 2) vibrate(40);
-          showMessage(temper === 1 ? `¡${alive.name} quiere jugar contigo!` : temper === 2 ? `${alive.name} está de morros: ¡quiere jugar!` : `${alive.name} ya no está de morros.`);
+          showMessage(temper === 1 ? `¡${alive.name} quiere jugar contigo!` : temper === 2 ? `${alive.name} está enojado: ¡quiere jugar!` : `${alive.name} ya no está enojado.`);
         }}
         onChallenger={() => challengerHere && !photo && setActiveModal("duel")}
         onPuddle={() => canCare && !photo && !actionBusy && void performAction("splash_puddle")}
@@ -994,16 +994,16 @@ export function TamagoApp({
         <>
           <div role="status" className="farewell-caption">
             <div key={deathPhase} className="farewell-line">
-            {deathPhase === "fall" && <p>{departed.name} se queda sin fuerzas…</p>}
-            {deathPhase === "soul" && <p>Adiós, {departed.name}.</p>}
-            {deathPhase === "grave" && (
-              <>
-                <p className="font-display text-2xl">{departed.name}</p>
-                <p className="text-sm">
-                  Vivió {departed.daysLived === 1 ? "1 día" : `${departed.daysLived} días`} contigo · {departed.deathCause}
-                </p>
-              </>
-            )}
+              {deathPhase === "fall" && <p>{departed.name} se queda sin fuerzas…</p>}
+              {deathPhase === "soul" && <p>Adiós, {departed.name}.</p>}
+              {deathPhase === "grave" && (
+                <>
+                  <p className="font-display text-2xl">{departed.name}</p>
+                  <p className="text-sm">
+                    Vivió {departed.daysLived === 1 ? "1 día" : `${departed.daysLived} días`} contigo · {departed.deathCause}
+                  </p>
+                </>
+              )}
             </div>
           </div>
           <button type="button" onClick={finishFarewell} className="farewell-skip">

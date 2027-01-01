@@ -33,7 +33,7 @@ describe("gestos espontáneos", () => {
     expect(tally({ night: true }).yawn!).toBeGreaterThan(tally({}).yawn! * 2);
   });
 
-  it("débil no baila; aburrida pide; enfadada patalea o se pone de morros", () => {
+  it("débil no baila; aburrida pide; enfadada patalea o se pone enojada", () => {
     expect(tally({ weak: true }).dance).toBeUndefined();
     expect(tally({ weak: true, tired: true }).yawn!).toBeGreaterThan(400);
     expect(tally({ temper: 1 }).beg!).toBeGreaterThan(800);
