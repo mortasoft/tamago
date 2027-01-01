@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { remember } from "@/lib/diary-service";
+import { dayKey, getWeather } from "@/lib/game/calendar";
 import { petStateToDTO } from "@/lib/game/mapper";
 import { applyMinigameResult } from "@/lib/game/simulation";
 import type { Deed } from "@/lib/game/missions";
+import { getSpecies } from "@/lib/game/species";
 import type { IslandGameType } from "@/lib/game/types";
+import { getWeatherBonus } from "@/lib/game/weather-effects";
+import { HOME_ISLAND } from "@/lib/world/island-list";
 import { ISLAND_GAME_GOALS } from "@/lib/world/games/goals";
-import { getProgress, payForGame, track } from "@/lib/progress-service";
+import { getProgress, grantCoins, payForGame, track } from "@/lib/progress-service";
 import { getSimulatedActivePet, persistPetState } from "@/lib/pet-service";
 
 const minigameSchema = z.object({
@@ -41,15 +45,24 @@ export async function POST(request: NextRequest) {
   }
 
   const { game, score } = parsed.data;
+  const currentIsland = pet.island ?? HOME_ISLAND[getSpecies(pet.speciesId).lineage];
+  const weather = getWeather(dayKey(now, user.timezone), currentIsland);
+  const weatherBonus = getWeatherBonus(weather);
+  const effectiveScore =
+    game === "setas" && weatherBonus.setasScoreBonus > 0
+      ? Math.min(50, score + weatherBonus.setasScoreBonus)
+      : score;
+
   const goal = ISLAND_GAME_GOALS[game as IslandGameType] as number | undefined;
   // En los juegos de isla la victoria la decide el marcador, no el navegador.
-  const won = goal === undefined ? parsed.data.won : score >= goal;
+  const won = goal === undefined ? parsed.data.won : effectiveScore >= goal;
   const result = applyMinigameResult(
     pet,
     game,
     won,
-    parsed.data.score,
-    now
+    effectiveScore,
+    now,
+    { xpMultiplier: weatherBonus.xpMultiplier }
   );
 
   let coins = 0;
@@ -63,7 +76,14 @@ export async function POST(request: NextRequest) {
     }
     await track(user, deeds, now);
     await remember(user, result.pet, [[won ? "win" : "lose"]], now);
-    coins = await payForGame(user, won, score, now);
+    coins = await payForGame(user, won, effectiveScore, now);
+    const extraCoins =
+      weatherBonus.extraMinigameCoins +
+      (game === "setas" ? weatherBonus.setasExtraCoins : 0);
+    if (extraCoins > 0) {
+      await grantCoins(user.id, extraCoins);
+      coins += extraCoins;
+    }
   }
 
   return NextResponse.json({

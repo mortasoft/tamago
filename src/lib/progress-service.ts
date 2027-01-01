@@ -18,16 +18,19 @@ import {
   type UserRow,
 } from "@/db/schema";
 import { HOME_ISLAND, isIsland, ISLANDS, type IslandId } from "@/lib/world/island-list";
-import { dayKey, eventClaimKey, getEvent } from "./game/calendar";
+import { dayKey, eventClaimKey, getEvent, getWeather } from "./game/calendar";
+import { challengerClaimKey, getDailyChallenger } from "./game/challenger";
 import { fits, slotsOf } from "./game/house";
 import { coinsForGame, forSale, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
 import { addBond } from "./game/lifecycle";
 import { ACHIEVEMENTS, getDailyMissions, MISSION_BOND, MISSION_BONUS, type Deed } from "./game/missions";
-import { inheritGenes, isPalette, isTrait, makePersonality, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
+import { INHERIT_RARE_CHANCE, inheritGenes, isPalette, isTrait, makePersonality, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
 import { pick } from "./game/random";
+import { addXp } from "./game/simulation";
 import { getEggSpeciesIdForLineage, getSpecies } from "./game/species";
 import { friendKey, readBooks, trickKey, type TrickId } from "./game/tricks";
 import type { AlbumEntryDTO, PetState, ProgressDTO, StoredEggDTO } from "./game/types";
+import { effectiveRareChance, type ForageKind, RAIN_MUSHROOMS_PER_DAY, RARE_STARS_PER_DAY } from "./game/weather-effects";
 import { createNewEgg, getSimulatedActivePet, persistPetState } from "./pet-service";
 
 type Db = ReturnType<typeof getDb>;
@@ -72,6 +75,11 @@ async function pay(tx: Tx, userId: string, amount: number) {
   await tx.update(users).set({ coins: sql`${users.coins} + ${amount}` }).where(eq(users.id, userId));
 }
 
+export async function grantCoins(userId: string, amount: number) {
+  if (amount <= 0) return;
+  await getDb().update(users).set({ coins: sql`${users.coins} + ${amount}` }).where(eq(users.id, userId));
+}
+
 /** Suma lo que acaba de hacer el jugador a sus misiones y logros. */
 export async function track(user: UserRow, deeds: Deed[], now = new Date()) {
   if (!deeds.length) return;
@@ -88,6 +96,7 @@ export async function track(user: UserRow, deeds: Deed[], now = new Date()) {
 export async function payForGame(user: UserRow, won: boolean, score: number, now = new Date()) {
   const key = `d:${dayKey(now, user.timezone)}:coins`;
   return getDb().transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
     await bump(tx, user.id, key, 0);
     const [row] = await tx
       .select({ value: userCounters.value })
@@ -147,6 +156,7 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
   const event = getEvent(day);
   const known = unlocks[0]?.total ?? 0;
   const away = new Map(trips.map((t) => [t.petId, { island: t.island as IslandId, returnsAt: t.returnsAt.toISOString() }]));
+  const dailyChallenger = getDailyChallenger(day);
 
   return {
     coins: account[0]?.coins ?? 0,
@@ -189,6 +199,16 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
     tricks,
     diary: diary[0] ?? null,
     mail: mail[0]?.total ?? 0,
+    challenger: {
+      ...dailyChallenger,
+      doneToday: claims.has(challengerClaimKey(day)),
+    },
+    weatherForage: {
+      mushrooms: counters[`${today}forage:mushroom`] ?? 0,
+      mushroomsMax: RAIN_MUSHROOMS_PER_DAY,
+      stars: counters[`${today}forage:star`] ?? 0,
+      starsMax: RARE_STARS_PER_DAY,
+    },
   };
 }
 
@@ -205,11 +225,15 @@ export async function buyItem(user: UserRow, itemId: string, now = new Date()): 
       .where(and(eq(users.id, user.id), gte(users.coins, item.price)));
     if (!affected(paid)) throw new GameError("No tienes monedas suficientes.");
     if (item.kind === "egg") {
+      const pet = await getSimulatedActivePet(user, now);
+      const currentIsland = pet ? pet.island ?? HOME_ISLAND[getSpecies(pet.speciesId).lineage] : "pradera";
+      const weather = getWeather(dayKey(now, user.timezone), currentIsland);
+      const chance = effectiveRareChance(SHOP_RARE_CHANCE, weather);
       await tx.insert(storedEggs).values({
         id: crypto.randomUUID(),
         userId: user.id,
         speciesId: getEggSpeciesIdForLineage("random"),
-        palette: Math.random() < SHOP_RARE_CHANCE ? pick(RARE_PALETTES, Math.random()) : "normal",
+        palette: Math.random() < chance ? pick(RARE_PALETTES, Math.random()) : "normal",
         origin: "tienda",
         createdAt: now,
       });
@@ -343,8 +367,13 @@ export async function ownsHat(userId: string, itemId: string): Promise<boolean> 
 }
 
 /** Pasa el huevo del nido a la mochila. Solo si la mascota sigue viva. */
-export async function collectNestEgg(pet: PetState, now = new Date()): Promise<void> {
+export async function collectNestEgg(pet: PetState, now = new Date(), timezone = "UTC"): Promise<void> {
   const genes = inheritGenes(pet);
+  const currentIsland = pet.island ?? HOME_ISLAND[getSpecies(pet.speciesId).lineage];
+  const weather = getWeather(dayKey(now, timezone), currentIsland);
+  if (genes.palette === "normal" && Math.random() < Math.max(0, effectiveRareChance(INHERIT_RARE_CHANCE, weather) - INHERIT_RARE_CHANCE)) {
+    genes.palette = pick(RARE_PALETTES, Math.random());
+  }
   await getDb().transaction(async (tx) => {
     const taken = await tx
       .update(pets)
@@ -470,4 +499,102 @@ export function parsePhoto(dataUrl: string): { type: string; data: Buffer } {
           : null;
   if (!type) throw new GameError("La foto no se pudo leer.");
   return { type, data };
+}
+
+/** Resuelve el duelo diario contra la mascota retadora (1 intento por día). */
+export async function resolveChallengerDuel(
+  user: UserRow,
+  won: boolean,
+  styleBonus: boolean,
+  now = new Date()
+): Promise<{
+  coins: number;
+  xp: number;
+  bond: number;
+  message: string;
+  pet: PetState | null;
+}> {
+  const day = dayKey(now, user.timezone);
+  const challenger = getDailyChallenger(day);
+  const key = challengerClaimKey(day);
+  const coins = won ? challenger.rewardCoins + (styleBonus ? 5 : 0) : challenger.loseCoins;
+  const xp = won ? challenger.winXp + (styleBonus ? 6 : 0) : challenger.loseXp;
+  const bond = won ? challenger.winBond : 2;
+
+  await getDb().transaction(async (tx) => {
+    // Primero la cuenta: así dos pulsaciones a la vez esperan turno en vez de bloquearse.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+    const claimed = await tx.insert(userClaims).ignore().values({ userId: user.id, key, claimedAt: now });
+    if (!affected(claimed)) throw new GameError("Ya jugaste el duelo de hoy. ¡Vuelve mañana!");
+    await pay(tx, user.id, coins);
+  });
+
+  let pet = await getSimulatedActivePet(user, now);
+  if (pet && pet.status === "alive" && pet.stage !== "egg") {
+    pet = addBond(addXp(pet, xp), bond, now);
+    pet.happiness = Math.min(100, Math.round(pet.happiness + (won ? 14 : 6)));
+    await persistPetState(pet);
+  }
+  await track(user, won ? ["play", "win"] : ["play"], now);
+
+  const message = won
+    ? `¡Abriste el cofre de ${challenger.name}! +${coins} monedas · +${xp} XP · +${bond} vínculo${styleBonus ? " (bonus de estilo)" : ""}`
+    : `${challenger.name} ganó esta vez, pero te dio +${coins} monedas · +${xp} XP. ¡Mañana habrá revancha!`;
+
+  return { coins, xp, bond, message, pet };
+}
+
+/** Recoge una seta (lluvia) o estrella (clima raro) de la isla con tope diario. */
+export async function collectWeatherForage(
+  user: UserRow,
+  kind: ForageKind,
+  now = new Date()
+): Promise<{
+  coins: number;
+  xp: number;
+  message: string;
+  pet: PetState | null;
+}> {
+  const day = dayKey(now, user.timezone);
+  const key = `d:${day}:forage:${kind}`;
+  const cap = kind === "mushroom" ? RAIN_MUSHROOMS_PER_DAY : RARE_STARS_PER_DAY;
+  const coins = kind === "mushroom" ? 6 : 9;
+  const xp = kind === "mushroom" ? 6 : 12;
+
+  await getDb().transaction(async (tx) => {
+    // Primero la cuenta: así dos pulsaciones a la vez esperan turno en vez de bloquearse.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+    await bump(tx, user.id, key, 0);
+    const [row] = await tx
+      .select({ value: userCounters.value })
+      .from(userCounters)
+      .where(and(eq(userCounters.userId, user.id), eq(userCounters.key, key)))
+      .for("update");
+    if ((row?.value ?? 0) >= cap) {
+      throw new GameError(
+        kind === "mushroom"
+          ? "Ya recogiste todas las setas de hoy."
+          : "Ya recogiste todas las estrellas de hoy."
+      );
+    }
+    await bump(tx, user.id, key, 1);
+    await pay(tx, user.id, coins);
+  });
+
+  let pet = await getSimulatedActivePet(user, now);
+  if (pet && pet.status === "alive" && pet.stage !== "egg") {
+    pet = addXp(pet, xp);
+    pet.happiness = Math.min(100, Math.round(pet.happiness + (kind === "star" ? 6 : 4)));
+    await persistPetState(pet);
+  }
+
+  return {
+    coins,
+    xp,
+    message:
+      kind === "mushroom"
+        ? `🍄 ¡Seta recogida! +${coins} monedas · +${xp} XP`
+        : `⭐ ¡Estrella recogida! +${coins} monedas · +${xp} XP`,
+    pet,
+  };
 }

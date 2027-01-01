@@ -3,7 +3,9 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { Mood } from "@/lib/game/mood";
 import { ICON_SPRITES } from "@/lib/game/sprites";
 import { getEvent, getSeason, getWeather } from "@/lib/game/calendar";
+import type { DailyChallenger } from "@/lib/game/challenger";
 import type { PaletteId, TraitId } from "@/lib/game/personality";
+import { isRainyWeather, isRareWeather, type ForageKind } from "@/lib/game/weather-effects";
 import { isTrick, type TrickId } from "@/lib/game/tricks";
 import type { Felt, Heard } from "@/lib/senses";
 import { getSpecies } from "@/lib/game/species";
@@ -71,6 +73,10 @@ export interface WorldState {
   trait?: TraitId | null;
   /** Trucos que ya domina. */
   tricks?: TrickId[];
+  /** Mascota retadora diaria si está presente en esta isla y aún no se jugó. */
+  challenger?: (DailyChallenger & { doneToday: boolean }) | null;
+  /** Recolección diaria por clima (setas en lluvia, estrellas en clima raro). */
+  forage?: { kind: ForageKind; remaining: number } | null;
 }
 
 export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}` | `play:${string}`;
@@ -103,6 +109,9 @@ export interface WorldHandlers {
   onContextLost?: (lost: boolean) => void;
   /** La mascota activa y una graduada empiezan a jugar. */
   onPlaydate?: (friendId: string, activity: Activity) => void;
+  onChallenger?: () => void;
+  onPuddle?: () => void;
+  onForage?: (kind: ForageKind) => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -110,6 +119,17 @@ const isEgg = (s: WorldState) => s.stage === "egg" || (s.speciesId !== null && i
 const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 4;
 const GRAVE_AT = new THREE.Vector3(-1.4, 0, 0.45);
 const NEST_AT = new THREE.Vector3(1.02, 0, -0.95);
+const CHALLENGER_AT = new THREE.Vector3(1.95, 0, 1.05);
+const CHEST_AT = new THREE.Vector3(1.38, 0, 1.28);
+const PUDDLE_SPOTS: Array<[number, number, number]> = [
+  [-0.9, 1.55, 0.56],
+  [0.65, 1.75, 0.44],
+];
+const FORAGE_SPOTS: Array<[number, number]> = [
+  [-1.85, 1.25],
+  [0.35, -1.65],
+  [2.05, -0.85],
+];
 const MAX_RESIDENTS = 3;
 /** x, z y giro; en la casa, además, altura y tamaño. */
 type Spot = [x: number, z: number, turn: number, y?: number, size?: number];
@@ -231,6 +251,13 @@ export class World {
   private season = "";
   private readonly decor = new Map<number, { itemId: string; live: LiveModel }>();
   private readonly residents = new Map<string, Creature>();
+  private challengerPet: Creature | null = null;
+  private challengerKey = "";
+  private challengerChest: THREE.Mesh | null = null;
+  private puddles: THREE.Mesh[] = [];
+  private puddleCooldown = 0;
+  private forageNodes: Array<{ kind: ForageKind; mesh: THREE.Object3D }> = [];
+  private forageKey = "";
   /** Rato de juego en marcha y su pelota. */
   private date: Playdate | null = null;
   private dateBall: THREE.Mesh | null = null;
@@ -354,6 +381,9 @@ export class World {
     this.syncDecor(travelled ? [] : (next.decor ?? []));
     if (travelled) this.syncDecor(next.decor ?? []);
     this.syncResidents(next.residents ?? []);
+    this.syncChallenger(next);
+    this.syncPuddles(next);
+    this.syncForage(next);
     if (next.dying) {
       if (!this.death && !this.evo) this.die(next);
       return;
@@ -712,6 +742,9 @@ export class World {
     this.islandId = id;
     if (this.pet) this.pet.gravity = next.gravity;
     this.endDate();
+    this.clearChallenger();
+    this.clearPuddles();
+    this.clearForage();
     // En casa el farolillo se arrima a la pared para dejar libre el rincón.
     if (id === "casa") this.lampStand.position.set(-1.05, 0, -1.95);
     else this.lampStand.position.set(-1.6, 0, -0.55);
@@ -823,6 +856,123 @@ export class World {
     this.pop(this.nest.root, 0.55);
     this.sparkle(NEST_AT.clone().setY(0.8), 10, ["heart", "star"]);
     if (this.time > 1) this.sound("lay");
+  }
+
+  private clearChallenger() {
+    if (this.challengerPet) {
+      this.challengerPet.dispose();
+      this.challengerPet = null;
+    }
+    if (this.challengerChest) {
+      disposeTree(this.challengerChest);
+      this.challengerChest = null;
+    }
+    this.challengerKey = "";
+  }
+
+  private syncChallenger(s: WorldState) {
+    const ch = s.challenger;
+    const outdoor = s.island !== "casa" && s.island !== "guarderia";
+    const visible = Boolean(ch && !ch.doneToday && ch.island === s.island && outdoor && !isEgg(s));
+    const key = visible && ch ? `${ch.day}:${ch.speciesId}:${ch.palette}:${ch.hat}:${s.island}` : "";
+    if (key === this.challengerKey) return;
+    this.clearChallenger();
+    if (!visible || !ch) return;
+    this.challengerKey = key;
+    const pet = this.makePet(ch.speciesId, getSpecies(ch.speciesId).stage, ch.palette);
+    pet.setHat(ch.hat);
+    pet.home.copy(CHALLENGER_AT);
+    pet.roam = 0.08;
+    pet.position.copy(CHALLENGER_AT);
+    pet.resize(0.88);
+    pet.root.rotation.y = -0.65;
+    this.challengerPet = pet;
+
+    const chest = buildSmall("cofre");
+    chest.position.copy(CHEST_AT);
+    chest.rotation.y = -0.45;
+    chest.scale.setScalar(0.68);
+    this.stage.add(chest);
+    this.pop(chest, 0.68);
+    this.challengerChest = chest;
+  }
+
+  private clearPuddles() {
+    this.puddles.forEach((m) => {
+      disposeTree(m);
+    });
+    this.puddles = [];
+  }
+
+  private syncPuddles(s: WorldState) {
+    const outdoor = s.island !== "casa" && s.island !== "guarderia";
+    const rain = Boolean(outdoor && s.day && isRainyWeather(getWeather(s.day, s.island)));
+    if (!rain) {
+      this.clearPuddles();
+      return;
+    }
+    if (this.puddles.length > 0) return;
+    PUDDLE_SPOTS.forEach(([x, z, r]) => {
+      const mesh = new THREE.Mesh(
+        new THREE.CircleGeometry(r, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({
+          color: "#6ec4f2",
+          roughness: 0.08,
+          metalness: 0.18,
+          transparent: true,
+          opacity: 0.72,
+        })
+      );
+      mesh.position.set(x, 0.025, z);
+      mesh.scale.set(1.18, 1, 0.86);
+      mesh.receiveShadow = true;
+      this.stage.add(mesh);
+      this.puddles.push(mesh);
+    });
+  }
+
+  private clearForage() {
+    this.forageNodes.forEach((n) => disposeTree(n.mesh));
+    this.forageNodes = [];
+    this.forageKey = "";
+  }
+
+  private syncForage(s: WorldState) {
+    const outdoor = s.island !== "casa" && s.island !== "guarderia";
+    const weather = s.day ? getWeather(s.day, s.island) : null;
+    const allowed =
+      outdoor &&
+      weather &&
+      ((s.forage?.kind === "mushroom" && isRainyWeather(weather)) ||
+        (s.forage?.kind === "star" && isRareWeather(weather)));
+    const count = allowed && s.forage ? Math.min(FORAGE_SPOTS.length, Math.max(0, s.forage.remaining)) : 0;
+    const key = count > 0 && s.forage ? `${s.island}:${s.forage.kind}:${count}` : "";
+    if (key === this.forageKey) return;
+    this.clearForage();
+    if (!count || !s.forage) return;
+    this.forageKey = key;
+    for (let i = 0; i < count; i++) {
+      const [x, z] = FORAGE_SPOTS[i];
+      let mesh: THREE.Object3D;
+      if (s.forage.kind === "mushroom") {
+        mesh = buildSmall("seta_buena");
+        mesh.scale.setScalar(0.62);
+        mesh.position.set(x, 0, z);
+      } else {
+        mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.24, 0),
+          new THREE.MeshStandardMaterial({
+            color: "#ffe169",
+            emissive: "#ffb703",
+            emissiveIntensity: 0.75,
+            roughness: 0.25,
+          })
+        );
+        mesh.position.set(x, 0.45, z);
+      }
+      this.stage.add(mesh);
+      this.forageNodes.push({ kind: s.forage.kind, mesh });
+    }
   }
 
   private syncPoops(count: number) {
@@ -1758,6 +1908,38 @@ export class World {
         this.handlers.onResident?.(id);
         return;
       }
+    if (this.challengerPet && hits(this.challengerPet.position.clone().setY(0.65), 0.75)) {
+      this.challengerPet.gesture("wave", 1.8);
+      this.sparkle(this.challengerPet.position.clone().setY(1.1), 5, ["star"]);
+      this.handlers.onChallenger?.();
+      return;
+    }
+    if (this.challengerChest && hits(CHEST_AT.clone().setY(0.35), 0.55)) {
+      this.sparkle(CHEST_AT.clone().setY(0.65), 5, ["star"]);
+      this.handlers.onChallenger?.();
+      return;
+    }
+    for (const node of this.forageNodes) {
+      if (hits(node.mesh.position.clone().setY(0.4), 0.52)) {
+        this.sparkle(node.mesh.position.clone().setY(0.5), 6, ["star"]);
+        this.sound("sparkle");
+        this.handlers.onForage?.(node.kind);
+        return;
+      }
+    }
+    for (const puddle of this.puddles) {
+      if (hits(puddle.position.clone().setY(0.05), 0.62)) {
+        if (this.pet && !this.pet.asleep && !this.busy && this.puddleCooldown <= 0) {
+          this.puddleCooldown = 2.2;
+          this.pet.walkTo(puddle.position.x, puddle.position.z);
+          this.pet.jump(4.4);
+          this.sound("splash");
+          this.sparkle(puddle.position.clone().setY(0.25), 7, ["bubble", "star"]);
+          this.handlers.onPuddle?.();
+        }
+        return;
+      }
+    }
     if (this.pet && !this.pet.asleep && !this.busy && !this.state?.paused) {
       const spots = this.islandId ? DECOR_SPOTS[this.islandId] : [];
       for (const [slot, item] of this.decor) {
@@ -1985,6 +2167,41 @@ export class World {
       friend.gravity = this.island?.gravity ?? 11;
       friend.update(dt, time);
     }
+    if (this.puddleCooldown > 0) this.puddleCooldown -= dt;
+    if (this.challengerPet) {
+      this.challengerPet.root.visible = !away;
+      this.challengerPet.viewYaw = this.yaw;
+      this.challengerPet.gravity = this.island?.gravity ?? 11;
+      this.challengerPet.update(dt, time);
+    }
+    if (this.challengerChest) {
+      this.challengerChest.visible = !away;
+      if (!this.calm && Math.random() < dt * 1.4) {
+        this.sparkle(CHEST_AT.clone().setY(0.62), 1, ["star"]);
+      }
+    }
+    for (let i = 0; i < this.forageNodes.length; i++) {
+      const node = this.forageNodes[i];
+      node.mesh.visible = !away;
+      if (node.kind === "star") {
+        node.mesh.rotation.y = time * 2.2 + i;
+        node.mesh.position.y = 0.42 + Math.sin(time * 3 + i) * 0.1;
+      }
+    }
+    if (
+      this.puddles.length > 0 &&
+      this.pet &&
+      !this.pet.asleep &&
+      !this.pet.ill &&
+      !this.busy &&
+      this.puddleCooldown <= 0 &&
+      Math.random() < dt * 0.03
+    ) {
+      const p = this.puddles[Math.floor(Math.random() * this.puddles.length)];
+      this.puddleCooldown = 14;
+      this.pet.walkTo(p.position.x, p.position.z);
+      this.sparkle(p.position.clone().setY(0.25), 4, ["bubble"]);
+    }
     if (this.photo && this.pet) this.focus.at.lerp(TMP.copy(this.pet.position).setY(this.pet.height * 0.55), Math.min(1, dt * 5));
     if (!visible) return;
     this.light(dt);
@@ -2118,6 +2335,9 @@ export class World {
     this.evo?.next.dispose();
     this.death?.ghost.dispose();
     this.residents.forEach((r) => r.dispose());
+    this.clearChallenger();
+    this.clearPuddles();
+    this.clearForage();
     disposeTree(this.scene);
     this.props.forEach((p) => {
       p.geometry.dispose();

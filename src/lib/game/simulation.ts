@@ -690,7 +690,8 @@ export function applyMinigameResult(
   game: MiniGameType,
   won: boolean,
   score: number,
-  now: Date
+  now: Date,
+  options?: { xpMultiplier?: number }
 ): ActionResult {
   let pet = clonePet(input);
   if (pet.status !== "alive" || pet.stage === "egg") {
@@ -705,7 +706,10 @@ export function applyMinigameResult(
 
   const boundedScore = Math.max(0, Math.min(50, Math.floor(score)));
   const glum = pet.happiness < 20;
-  const xpGain = Math.round(((won ? 28 : 14) + Math.min(18, boundedScore * 2)) * (glum ? 0.5 : 1));
+  const xpMult = Math.max(1, options?.xpMultiplier ?? 1);
+  const xpGain = Math.round(
+    ((won ? 28 : 14) + Math.min(18, boundedScore * 2)) * (glum ? 0.5 : 1) * xpMult
+  );
   const happinessGain = (won ? 22 : 10) * TRAITS[pet.trait].play;
 
   pet.gamesPlayed += 1;
@@ -734,8 +738,26 @@ export function applyMinigameResult(
     pet,
     ok: true,
     message: won
-      ? `¡Victoria en ${label}! +${xpGain} XP`
-      : `¡Buen intento en ${label}! +${xpGain} XP`,
+      ? `¡Victoria en ${label}! +${xpGain} XP${xpMult > 1 ? ` (×${xpMult})` : ""}`
+      : `¡Buen intento en ${label}! +${xpGain} XP${xpMult > 1 ? ` (×${xpMult})` : ""}`,
+  };
+}
+
+export function applySplashPuddle(
+  input: PetState,
+  now: Date
+): ActionResult {
+  const pet = clonePet(input);
+  if (pet.status !== "alive" || pet.stage === "egg" || pet.isSleeping) {
+    return { pet, ok: false, message: "Ahora no puede chapotear." };
+  }
+  pet.happiness = roundStat(clamp(pet.happiness + 7));
+  pet.hygiene = roundStat(clamp(pet.hygiene - 6));
+  const next = addBond(pet, 0.5, now);
+  return {
+    pet: next,
+    ok: true,
+    message: `¡Plof! ${pet.name} chapoteó en el charco (+7 felicidad, -6 higiene).`,
   };
 }
 

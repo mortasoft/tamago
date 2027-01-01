@@ -12,6 +12,7 @@ import { isTrait, makePersonality } from "@/lib/game/personality";
 import { simulatePet } from "@/lib/game/simulation";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import type { EggLineageChoice, MemorialEntryDTO, PetState } from "@/lib/game/types";
+import type { PaletteId } from "@/lib/game/personality";
 import { isIsland } from "@/lib/world/island-list";
 
 export async function persistPetState(
@@ -109,7 +110,8 @@ export async function createNewEgg(
   userId: string,
   name: string,
   egg: EggLineageChoice | StoredEggRow = "random",
-  db: Pick<ReturnType<typeof getDb>, "insert" | "select"> = getDb()
+  db: Pick<ReturnType<typeof getDb>, "insert" | "select"> = getDb(),
+  paletteOverride?: PaletteId
 ): Promise<PetState> {
   const now = new Date();
   const id = crypto.randomUUID();
@@ -157,7 +159,7 @@ export async function createNewEgg(
     lastPoopAt: now,
     totalPausedSeconds: 0,
     ...character,
-    palette: stored?.palette ?? "normal",
+    palette: paletteOverride ?? stored?.palette ?? "normal",
     generation: stored?.generation ?? 1,
     parentName: stored?.parentName ?? null,
   });

@@ -2464,3 +2464,149 @@ input {
 .visit-hud .zoom-controls {
   bottom: calc(9rem + env(safe-area-inset-bottom));
 }
+
+/* ── Retador diario y bonos de clima ───────────────────────── */
+.hud-weather-row {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 116px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.weather-bonus-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 248, 220, 0.94);
+  color: #6f4508;
+  border: 1px solid rgba(245, 184, 31, 0.65);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.challenger-cta {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff7849, #f54d6e);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 4px 12px rgba(245, 77, 110, 0.35);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.challenger-cta:hover {
+  transform: translateY(-1px) scale(1.02);
+}
+
+.archipelago-rival {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #ff7849, #f54d6e);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  border: 2px solid #ffffff;
+}
+
+.archipelago-chip-bonus {
+  background: #fff4d1;
+  color: #7c4a03;
+  border: 1px solid #f5cb5c;
+}
+
+.archipelago-chip-rival {
+  background: #ffe8e3;
+  color: #b22b1d;
+  border: 1px solid #ff9a85;
+}
+
+.duel-stage {
+  position: relative;
+  height: 210px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #b8e8ff 0%, #e7f6ff 68%, #c7ebbf 100%);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.duel-stage-hud {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  color: #1e293b;
+  pointer-events: none;
+}
+
+.duel-stage-hud span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.duel-trick-btn {
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.duel-trick-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #f8fafc;
+}
+
+.duel-trick-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.duel-trick-btn.is-lit {
+  background: #fef08a;
+  border-color: #eab308;
+  transform: scale(1.04);
+}
+
+/* En vertical la ficha ocupa todo el ancho: los avisos van debajo, entre las dos columnas de accesos. */
+@media (max-aspect-ratio: 1/1) {
+  .hud-weather-row {
+    top: calc(env(safe-area-inset-top) + 10.75rem);
+    width: calc(100% - 11rem);
+  }
+  .hud:has(.hud-weather-row) .dev-panel {
+    top: 15.5rem;
+  }
+}
