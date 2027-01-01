@@ -19,6 +19,7 @@ import { WeatherFx } from "./weather";
 import { Creature, figureMaterial } from "./creature";
 import { buildFigure } from "./figure";
 import { buildAngelKit, buildFlowers, buildTombstone, DeathFx } from "./death-fx";
+import { patsToForgive, temperAfter, type Temper } from "./habits";
 import { COLLAPSE, deathPhaseAt, FAREWELL, GRAVE, heartbeatAt, SOUL, STAR, THUD, type DeathPhase } from "./death-timing";
 import { EvolutionFx } from "./evolution-fx";
 import { CHARGE, MORPH, morphAt, REVEAL } from "./evolution-timing";
@@ -53,6 +54,8 @@ export interface WorldState {
   dying?: boolean;
   /** Sin fuerzas: espera a que alguien llegue para despedirse. */
   waiting?: boolean;
+  /** Cuánto le pesa que nadie juegue con ella (1 normal). Sin valor, no se enfada. */
+  craving?: number;
   /** Hora local, para la luz del día. */
   hour: number;
   /** Día local "AAAA-MM-DD": decide el tiempo, la estación y las fiestas. */
@@ -81,7 +84,7 @@ export interface WorldState {
   forage?: { kind: ForageKind; remaining: number } | null;
 }
 
-export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}` | `play:${string}`;
+export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}` | `play:${string}` | "played";
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
@@ -111,6 +114,8 @@ export interface WorldHandlers {
   onContextLost?: (lost: boolean) => void;
   /** La mascota activa y una graduada empiezan a jugar. */
   onPlaydate?: (friendId: string, activity: Activity) => void;
+  /** Cambia de humor porque nadie juega con ella. 0 es que ya se le ha pasado. */
+  onTemper?: (temper: Temper) => void;
   onChallenger?: () => void;
   onPuddle?: () => void;
   onForage?: (kind: ForageKind) => void;
@@ -237,9 +242,8 @@ export class World {
   private islandId: IslandId | null = null;
   private pet: Creature | null = null;
   private egg: EggModel | null = null;
-  private poops: THREE.Mesh[] = [];
-  /** Un enjambre por caca, en el mismo orden. */
-  private flies: Flies[] = [];
+  private poops: Array<{ mesh: THREE.Mesh; flies: Flies; spot: number }> = [];
+  private tappedPoopIndex: number | null = null;
   private readonly fleeing = new Set<Flies>();
   private chatter = 6;
   private snores = 0;
@@ -268,6 +272,10 @@ export class World {
   private readonly lampStand = new THREE.Group();
   private nest: EggModel | null = null;
   private photo = false;
+  /** Segundos sin que nadie juegue con ella. */
+  private alone = 0;
+  private temper: Temper = 0;
+  private pats = 0;
   private graduating = false;
 
   private night = 0;
@@ -457,12 +465,29 @@ export class World {
       },
       onStep: () => this.sound("step", pet),
       onJump: () => this.sound("jump", pet, { rate: 1.5 / Math.max(0.8, pet.height) }),
+      onBeat: (act) => {
+        const at = pet.position.clone();
+        if (act === "stomp") {
+          this.dust(at, 3);
+          this.sound("land", pet, { force: 0.5 });
+          // Echa humo por las orejas.
+          for (const side of [-1, 1]) this.emit("dust", at.clone().add(new THREE.Vector3(side * 0.32, pet.height * 0.85, 0)), { up: 0.9, spread: 0.3, gravity: 0.2, size: 0.07, life: 0.8 });
+        } else if (act === "sneeze") {
+          for (let i = 0; i < 5; i += 1) this.emit("dust", at.clone().add(new THREE.Vector3(Math.sin(pet.root.rotation.y) * 0.4, pet.height * 0.55, Math.cos(pet.root.rotation.y) * 0.4)), { up: 0.3, spread: 0.9, gravity: 0.8, size: 0.05, life: 0.6 });
+        } else if (act === "dance") this.emit("nota", at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.9, pet.height * 0.85, 0.2)), { up: 0.9, spread: 0.35, gravity: 0.25, size: 0.13, life: 1.5 });
+      },
       onAct: (act) => {
         if (act === "cheer" || act === "bathe") this.say(pet, "happy");
         else if (act === "wave") this.say(pet, "hello");
         else if (act === "refuse") this.say(pet, "no");
         else if (act === "look" && Math.random() < 0.4) this.say(pet, "curious");
         else if (act === "peck") this.sound("peck", pet);
+        else if (act === "yawn") this.say(pet, "tired");
+        else if (act === "stomp") this.say(pet, "angry");
+        else if (act === "sulk") this.say(pet, "no");
+        else if (act === "beg") this.say(pet, "hello");
+        else if (act === "dance" || act === "roll") this.say(pet, "happy");
+        else if (act === "sneeze") this.say(pet, "sneeze");
         else if (act === "shake") {
           if (pet.ill) this.say(pet, "sick");
           else this.sound("shake", pet);
@@ -470,6 +495,7 @@ export class World {
       },
     }, palette);
     pet.gravity = this.island?.gravity ?? 11;
+    pet.night = this.state ? this.state.hour >= 21 || this.state.hour < 6 : false;
     this.stage.add(pet.root);
     return pet;
   }
@@ -495,9 +521,60 @@ export class World {
     if (!pet || !state || state.paused || this.busy || this.evo || this.death || pet.asleep) return;
     if ((this.chatter -= dt) > 0) return;
     const moods: Partial<Record<WorldState["mood"], VoiceMood>> = { hungry: "hungry", sad: "sad", tired: "tired", sick: "sick" };
-    const complaint = moods[state.mood];
+    const complaint = moods[state.mood] ?? (this.temper === 2 ? "angry" : this.temper === 1 ? "sad" : undefined);
     this.chatter = (complaint ? 8 : 13) + Math.random() * 12;
     this.say(pet, complaint ?? (Math.random() < 0.5 ? "curious" : "happy"));
+  }
+
+  /** Si nadie juega con ella, primero lo pide y luego se enfada. */
+  private longing(dt: number) {
+    const { pet, state } = this;
+    if (!pet || !state) {
+      // La siguiente mascota no hereda el enfado.
+      this.alone = this.temper = this.pats = 0;
+      return;
+    }
+    pet.trait = state.trait ?? null;
+    pet.night = state.hour >= 21 || state.hour < 6;
+    if (this.date && this.date.includes(pet)) this.forgive(true);
+    const able = Boolean(state.craving) && !state.asleep && !pet.asleep && !state.paused && !this.evo && !this.death && !this.photo && (state.mood === "neutral" || state.mood === "happy" || state.mood === "sad");
+    if (able && !this.busy && !this.fetch && !this.drag?.petting) this.alone += dt * (state.craving ?? 0);
+    const next = temperAfter(this.alone, pet.trait);
+    if (able && next > this.temper) {
+      this.temper = next;
+      this.pats = 0;
+      if (state.mood !== "sad") pet.perform(next === 2 ? "stomp" : "beg");
+      this.handlers.onTemper?.(next);
+    }
+    pet.temper = able ? this.temper : 0;
+  }
+
+  /** Se le pasa. En silencio cuando ya está pasando otra cosa. */
+  private forgive(quiet = false) {
+    const was = this.temper;
+    this.alone = 0;
+    this.temper = 0;
+    this.pats = 0;
+    if (this.pet) this.pet.temper = 0;
+    if (was === 2 && this.pet && !quiet) {
+      this.pet.cheer(3);
+      this.sparkle(this.pet.position.clone().setY(this.pet.height * 0.8), 10, ["heart"]);
+    }
+    if (was === 2) this.handlers.onTemper?.(0);
+  }
+
+  /** Un mimo. Enfadada se aparta las primeras veces; devuelve si aún no lo acepta. */
+  private soothe() {
+    if (this.temper !== 2) {
+      this.forgive();
+      return false;
+    }
+    this.pats += 1;
+    if (this.pats >= patsToForgive(this.pet?.trait ?? null)) {
+      this.forgive();
+      return false;
+    }
+    return true;
   }
 
   private setBusy(next: boolean) {
@@ -550,7 +627,7 @@ export class World {
     this.evo = { old, next, fx };
     this.focus.at.set(at.x, Math.max(old.height, next.height) * 0.55, at.z);
     this.focus.goal = 1;
-    this.poops.forEach((p) => (p.visible = false));
+    this.poops.forEach((p) => (p.mesh.visible = false));
     this.handlers.onEvolve?.("start");
 
     let revealed = false;
@@ -590,7 +667,7 @@ export class World {
       fx.update(this.time, 1.35 * (1 - clamp01(after / 2.2)), 0, clamp01(after / 1.1), 1 - clamp01(after / 0.7), this.camera);
     }, () => {
       disposeTree(fx.root);
-      this.poops.forEach((p) => (p.visible = true));
+      this.poops.forEach((p) => (p.mesh.visible = true));
       this.evo = null;
       this.evoDark = 0;
       this.focus.goal = 0;
@@ -841,6 +918,7 @@ export class World {
       pet.roam = 0.55;
       pet.position.copy(pet.home);
       pet.resize(r.guest ? 0.9 : 0.72);
+      pet.trait = r.trait ?? null;
       this.residents.set(r.id, pet);
     });
   }
@@ -984,25 +1062,31 @@ export class World {
     const total = Math.min(count, POOP_SPOTS.length);
     if (this.time > 1 && total !== this.poops.length) this.sound(total > this.poops.length ? "poop" : "swarm");
     while (this.poops.length > total) {
-      const p = this.poops.pop()!;
-      const swarm = this.flies.pop()!;
-      swarm.scare();
-      this.fleeing.add(swarm);
-      this.tween(0.45, (t) => p.scale.setScalar(Math.max(0.001, 1 - t)), () => disposeTree(p));
+      const removed =
+        this.tappedPoopIndex !== null && this.tappedPoopIndex < this.poops.length
+          ? this.poops.splice(this.tappedPoopIndex, 1)[0]
+          : this.poops.pop()!;
+      this.tappedPoopIndex = null;
+      removed.flies.scare();
+      this.fleeing.add(removed.flies);
+      this.tween(0.45, (t) => removed.mesh.scale.setScalar(Math.max(0.001, 1 - t)), () => disposeTree(removed.mesh));
     }
     while (this.poops.length < total) {
-      const [x, z] = POOP_SPOTS[this.poops.length];
+      const used = new Set(this.poops.map((p) => p.spot));
+      const spot = POOP_SPOTS.findIndex((_, i) => !used.has(i));
+      if (spot < 0) break;
+      const [x, z] = POOP_SPOTS[spot];
       const p = buildDropping();
       p.position.set(x, 0, z);
       p.rotation.y = x;
       this.stage.add(p);
       this.pop(p, 1);
-      this.poops.push(p);
-      const swarm = new Flies(3, this.poops.length, this.calm);
+      const swarm = new Flies(3, spot + 1, this.calm);
       swarm.root.position.copy(p.position);
       this.stage.add(swarm.root);
-      this.flies.push(swarm);
+      this.poops.push({ mesh: p, flies: swarm, spot });
     }
+    this.tappedPoopIndex = null;
   }
 
   private syncGrave(show: boolean) {
@@ -1066,6 +1150,7 @@ export class World {
       this.sparkle(new THREE.Vector3(0, 0.9, 0.3), 3, ["heart"]);
       return;
     }
+    if (action === "played") return this.forgive();
     if (action.startsWith("play:")) return void this.playWith(action.slice(5));
     const pet = this.pet;
     if (!pet || this.busy) return;
@@ -1076,6 +1161,7 @@ export class World {
     if (action.startsWith("item:")) return this.serve(action);
     if (action.startsWith("trick:")) {
       const [, trick, skill] = action.split(":");
+      this.forgive(true);
       if (isTrick(trick)) this.perform(trick, Number(skill));
       return;
     }
@@ -1088,6 +1174,7 @@ export class World {
       pet.refuse(0.9);
       this.later(this.calm ? 250 : 900, () => this.setBusy(false));
     } else if (action === "happy") {
+      this.forgive(true);
       pet.cheer(3);
       this.sparkle(at, 8, ["heart", "star"]);
     } else if (action === "clean") {
@@ -1260,6 +1347,7 @@ export class World {
     }
     if (!pet || !this.free) return false;
     this.interrupt();
+    if (what !== "grito") this.soothe();
     const known = this.state?.tricks ?? [];
     if (what === "grito") {
       pet.jump(4.2);
@@ -1304,6 +1392,7 @@ export class World {
     }
     if (!pet || !this.free) return false;
     this.interrupt();
+    if (what !== "sacudida") this.soothe();
     if (what === "sacudida") {
       pet.jump(4.6);
       pet.shake(1.4);
@@ -1587,6 +1676,7 @@ export class World {
   throwBall(target?: { x: number; z: number }) {
     const pet = this.pet;
     if (!pet || pet.asleep || this.busy || this.evo || this.death || this.state?.paused || this.fetch) return;
+    this.forgive(true);
     let tx: number;
     let tz: number;
     if (target) {
@@ -1881,14 +1971,19 @@ export class World {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.pointer, this.camera);
     const hits = (center: THREE.Vector3, radius: number) => ray.ray.distanceToPoint(center) < radius;
-    if (this.poops.some((p) => hits(p.position.clone().setY(0.25), 0.36))) {
+    const hitIndex = this.poops.findIndex((p) => hits(p.mesh.position.clone().setY(0.25), 0.36));
+    if (hitIndex >= 0) {
+      this.tappedPoopIndex = hitIndex;
+      this.sparkle(this.poops[hitIndex].mesh.position.clone().setY(0.28), 6, ["bubble"]);
       this.handlers.onPoop?.();
       return;
     }
     if (this.pet && hits(this.pet.position.clone().setY(this.pet.position.y + this.pet.height * 0.5), this.pet.height * 0.55)) {
-      this.pet.poke();
+      const cross = !this.pet.asleep && this.soothe();
+      if (cross) this.pet.refuse(0.8);
+      else this.pet.poke();
       if (this.pet.asleep) this.say(this.pet, "tired");
-      if (!this.pet.asleep) this.sparkle(this.pet.position.clone().setY(this.pet.height), 3, ["heart"]);
+      else if (!cross) this.sparkle(this.pet.position.clone().setY(this.pet.height), 3, ["heart"]);
       this.handlers.onPet?.();
       return;
     }
@@ -2009,6 +2104,8 @@ export class World {
     const raw = this.last ? (now - this.last) / 1000 : 0.016;
     this.last = now;
     this.watchSpeed(raw);
+    // Con el tiempo real: en un equipo lento no debe tardar más en aburrirse.
+    this.longing(Math.min(raw, 1));
     // Con pocos fotogramas, el paso se parte para que los muelles no exploten.
     let left = Math.min(raw, 0.12);
     while (left > 0) {
@@ -2074,7 +2171,7 @@ export class World {
         }
         if (this.drag.voiceCd <= 0) {
           this.drag.voiceCd = PET_VOICE_INTERVAL;
-          this.say(this.pet, "happy");
+          this.say(this.pet, this.soothe() ? "no" : "happy");
           this.handlers.onPet?.();
         }
       }
@@ -2212,10 +2309,10 @@ export class World {
     this.light(dt);
     this.fx?.update(time, this.night);
     this.party?.update(time, this.night);
-    this.flies.forEach((swarm, i) => {
-      swarm.root.visible = this.poops[i].visible;
-      swarm.update(dt, time);
-    });
+    for (const p of this.poops) {
+      p.flies.root.visible = p.mesh.visible;
+      p.flies.update(dt, time);
+    }
     for (const swarm of this.fleeing)
       if (!swarm.update(dt, time)) {
         disposeTree(swarm.root);

@@ -3,6 +3,7 @@
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { petSong, petVoice, playSound } from "@/lib/audio";
+import type { Temper } from "@/lib/world/habits";
 import type { ForageKind } from "@/lib/game/weather-effects";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { Activity } from "@/lib/world/friends";
@@ -42,6 +43,7 @@ interface WorldViewProps {
   onBallCatch?: () => void;
   onDecorInteract?: (itemId: string, text: string) => void;
   onPlaydate?: (friendId: string, activity: Activity) => void;
+  onTemper?: (temper: Temper) => void;
   onChallenger?: () => void;
   onPuddle?: () => void;
   onForage?: (kind: ForageKind) => void;
@@ -71,6 +73,7 @@ export function WorldView({
   onBallCatch,
   onDecorInteract,
   onPlaydate,
+  onTemper,
   onChallenger,
   onPuddle,
   onForage,
@@ -80,10 +83,10 @@ export function WorldView({
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onChallenger, onPuddle, onForage, paused });
+  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, paused });
 
   useEffect(() => {
-    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onChallenger, onPuddle, onForage, paused };
+    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, paused };
   });
 
   useEffect(() => {
@@ -106,6 +109,7 @@ export function WorldView({
           onBallCatch: () => latest.current.onBallCatch?.(),
           onDecorInteract: (itemId, text) => latest.current.onDecorInteract?.(itemId, text),
           onPlaydate: (friendId, activity) => latest.current.onPlaydate?.(friendId, activity),
+          onTemper: (temper) => latest.current.onTemper?.(temper),
           onChallenger: () => latest.current.onChallenger?.(),
           onPuddle: () => latest.current.onPuddle?.(),
           onForage: (kind) => latest.current.onForage?.(kind),

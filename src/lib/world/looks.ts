@@ -153,55 +153,269 @@ const hairPuffs = (color: string): Extra => (s, f) => {
     s.blob("head", color, [f.head.r[0] * x, f.head.p[1] + f.head.r[1] * y, f.head.p[2] + z], [r, r * 0.86, r]);
 };
 
-/** Púas o crestas en la espalda del dragón. */
-const dragonHorns = (color: string, size = 1): Extra => (s, f) =>
-  both((side) =>
-    s.blob("head", color, [side * 0.28, top(f) + 0.08 * size, -0.04], [0.07 * size, 0.22 * size, 0.07 * size], {
-      rot: [-0.32, 0, -side * 0.34],
-      taper: 0.85,
-      bend: [0, -0.05],
-    })
-  );
+/** Cuernos de dragón curvados y segmentados. */
+const dragonHorns = (color: string, size = 1, sweep = 0.34, band?: string): Extra => (s, f) =>
+  both((side) => {
+    const base: V3 = [side * 0.26, top(f) - 0.01, -0.02];
+    const mid: V3 = [side * (0.34 + 0.14 * size), top(f) + 0.2 * size, -0.14 * size];
+    const tip: V3 = [side * (0.38 + sweep * 0.55 * size), top(f) + 0.42 * size, -0.3 * size];
+    s.tube("head", color, [base, mid, tip], 0.072 * size, 0.018 * size);
+    if (band) s.solid("head", band, new THREE.TorusGeometry(0.068 * size, 0.018 * size, 8, 16), mid, [0.8, 0, side * 0.4]);
+  });
 
-const dragonTail = (color: string, tip: string, size = 1): Extra => (s, f) => {
+/** Placas ventrales segmentadas en el pecho del dragón. */
+const bellyPlates = (color: string, count = 4): Extra => (s, f) => {
+  if (f.stage === "baby") return;
+  for (let i = 0; i < count; i += 1) {
+    const t = i / Math.max(1, count - 1);
+    const el = 0.38 - t * 0.92;
+    const w = 0.46 + Math.sin(t * Math.PI) * 0.16;
+    s.patch("body", color, f.body, [0, el], [w, 0.14], { lift: 0.032 });
+  }
+};
+
+/** Pluma de fuego en 3 capas reutilizable en cola, cabeza o lomo. */
+const flamePlume = (
+  s: Sculpt,
+  joint: JointName,
+  base: string,
+  mid: string,
+  tip: string,
+  at: V3,
+  size = 1,
+  rot: V3 = [0, 0, 0]
+) => {
+  s.blob(joint, base, at, [0.13 * size, 0.23 * size, 0.12 * size], { rot, taper: 0.8 });
+  s.blob(joint, mid, [at[0], at[1] + 0.04 * size, at[2] + 0.02 * size], [0.095 * size, 0.17 * size, 0.09 * size], { rot, taper: 0.82 });
+  s.blob(joint, tip, [at[0], at[1] + 0.06 * size, at[2] + 0.04 * size], [0.058 * size, 0.1 * size, 0.058 * size], { rot, taper: 0.88 });
+};
+
+/** Grupo de cristales facetados. */
+const crystalCluster = (
+  s: Sculpt,
+  joint: JointName,
+  color: string,
+  glow: string,
+  at: V3,
+  size = 1,
+  rot: V3 = [0, 0, 0]
+) => {
+  const gMain = new THREE.OctahedronGeometry(0.11 * size, 0);
+  gMain.scale(0.55, 1.55, 0.55);
+  s.solid(joint, color, gMain, at, rot);
+  const gSide = new THREE.OctahedronGeometry(0.075 * size, 0);
+  gSide.scale(0.55, 1.35, 0.55);
+  s.solid(joint, glow, gSide, [at[0] + 0.07 * size, at[1] - 0.03 * size, at[2] + 0.02 * size], [rot[0] + 0.2, rot[1], rot[2] - 0.55]);
+  s.solid(joint, color, gSide, [at[0] - 0.06 * size, at[1] - 0.04 * size, at[2] - 0.02 * size], [rot[0] - 0.15, rot[1], rot[2] + 0.48]);
+};
+
+/** Alas de dragón con membrana, costillas óseas y garra alar. */
+const dragonWings = (membrane: string, bone: string, claw: string, size = 1): Extra => (s, f) =>
+  both((side, tag) => {
+    const joint = `wing${tag}` as const;
+    const baby = f.stage === "baby";
+    const y = baby ? 0.54 : f.body.p[1] + f.body.r[1] * 0.36;
+    const z = baby ? -f.head.r[2] * 0.78 : -f.body.r[2] * 0.78;
+    const x0 = side * 0.14;
+    const k = size * (baby ? 0.62 : 1);
+    s.pivot(joint, [x0, y, z]);
+    const shoulder: V3 = [x0, y, z];
+    const wrist: V3 = [x0 + side * 0.46 * k, y + 0.44 * k, z - 0.1 * k];
+    const outer: V3 = [x0 + side * 0.98 * k, y + 0.34 * k, z - 0.16 * k];
+    const mid: V3 = [x0 + side * 0.84 * k, y - 0.1 * k, z - 0.14 * k];
+    const inner: V3 = [x0 + side * 0.48 * k, y - 0.18 * k, z - 0.09 * k];
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.lineTo(side * 0.46 * k, 0.44 * k);
+    shape.lineTo(side * 0.98 * k, 0.34 * k);
+    shape.quadraticCurveTo(side * 0.76 * k, 0.1 * k, side * 0.84 * k, -0.1 * k);
+    shape.quadraticCurveTo(side * 0.6 * k, 0.02 * k, side * 0.48 * k, -0.18 * k);
+    shape.quadraticCurveTo(side * 0.28 * k, -0.04 * k, 0, -0.14 * k);
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.032, bevelEnabled: false });
+    s.solid(joint, membrane, g, [x0, y, z - 0.016]);
+    s.tube(joint, bone, [shoulder, wrist, outer], 0.036 * k, 0.016 * k);
+    s.tube(joint, bone, [wrist, mid], 0.024 * k, 0.012 * k);
+    s.tube(joint, bone, [wrist, inner], 0.022 * k, 0.01 * k);
+    s.blob(joint, claw, [wrist[0], wrist[1] + 0.06 * k, wrist[2] + 0.02], [0.036 * k, 0.075 * k, 0.032 * k], { rot: [0.25, 0, -side * 0.25], taper: 0.85 });
+  });
+
+/** Alas emplumadas en capas para dragones celestiales. */
+const featheredWings = (primary: string, secondary: string, size = 1): Extra => (s, f) =>
+  both((side, tag) => {
+    const joint = `wing${tag}` as const;
+    const baby = f.stage === "baby";
+    const y = baby ? 0.56 : f.body.p[1] + f.body.r[1] * 0.34;
+    const z = baby ? -f.head.r[2] * 0.78 : -f.body.r[2] * 0.8;
+    const x0 = side * 0.14;
+    const k = size * (baby ? 0.64 : 1);
+    s.pivot(joint, [x0, y, z]);
+    for (let i = 0; i < 4; i += 1) {
+      const a = 0.55 - i * 0.36;
+      const len = (0.48 - i * 0.06) * k;
+      s.blob(
+        joint,
+        i % 2 ? secondary : primary,
+        [x0 + side * Math.cos(a) * len * 0.85, y + Math.sin(a) * len * 0.85, z - 0.04 - i * 0.015],
+        [len * 0.58, 0.13 * k, 0.032],
+        { rot: [0, 0, side * a], taper: -0.4 }
+      );
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const a = 0.3 - i * 0.34;
+      const len = (0.34 - i * 0.04) * k;
+      s.blob(
+        joint,
+        secondary,
+        [x0 + side * Math.cos(a) * len * 0.62, y + Math.sin(a) * len * 0.58, z + 0.01],
+        [len * 0.5, 0.1 * k, 0.028],
+        { rot: [0, 0, side * a], taper: -0.35 }
+      );
+    }
+  });
+
+const dragonTail = (color: string, tip: string, size = 1, kind: "arrow" | "club" | "flame" | "cloud" | "whip" = "arrow"): Extra => (s, f) => {
   const baby = f.stage === "baby";
   const y = baby ? 0.38 : f.body.p[1] - 0.18;
   const z = baby ? -0.34 : -0.3;
+  const k = size * (baby ? 0.72 : 1);
   s.pivot("tail", [0, y, z]);
-  s.tube(
-    "tail",
-    color,
-    [
-      [0, y, z + 0.05],
-      [0.24 * size, y - 0.1 * size, z - 0.26 * size],
-      [0.58 * size, y - 0.06 * size, z - 0.18 * size],
-      [0.82 * size, y + 0.16 * size, z],
-    ],
-    0.16 * size,
-    0.055 * size
-  );
-  s.blob("tail", tip, [0.88 * size, y + 0.25 * size, z + 0.02], [0.11 * size, 0.15 * size, 0.045], {
-    rot: [0, 0, -0.4],
-    taper: 0.8,
-  });
+  const pts: V3[] =
+    kind === "cloud"
+      ? [
+          [0, y, z + 0.04],
+          [0.24 * k, y + 0.08 * k, z - 0.28 * k],
+          [0.54 * k, y + 0.22 * k, z - 0.2 * k],
+          [0.74 * k, y + 0.48 * k, z - 0.06 * k],
+          [0.92 * k, y + 0.62 * k, z + 0.04],
+        ]
+      : [
+          [0, y, z + 0.05],
+          [0.24 * k, y - 0.08 * k, z - 0.26 * k],
+          [0.58 * k, y - 0.04 * k, z - 0.18 * k],
+          [0.84 * k, y + 0.18 * k, z],
+        ];
+  s.tube("tail", color, pts, (kind === "club" ? 0.18 : 0.15) * k, (kind === "whip" ? 0.032 : 0.052) * k);
+  const end = pts[pts.length - 1];
+  if (kind === "flame") {
+    flamePlume(s, "tail", tip, "#ffd166", "#fff8cc", [end[0] + 0.04 * k, end[1] + 0.14 * k, end[2]], 1.05 * k, [0, 0, -0.35]);
+  } else if (kind === "club") {
+    s.blob("tail", tip, [end[0] + 0.06 * k, end[1] + 0.08 * k, end[2]], [0.16 * k, 0.18 * k, 0.15 * k]);
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2;
+      s.blob("tail", "#e2e8f0", [end[0] + 0.06 * k + Math.cos(a) * 0.14 * k, end[1] + 0.08 * k + Math.sin(a) * 0.14 * k, end[2]], [0.045 * k, 0.085 * k, 0.045 * k], { rot: [0, 0, a - Math.PI / 2], taper: 0.85 });
+    }
+  } else if (kind === "cloud") {
+    for (const [dx, dy, r] of [[0, 0.06, 0.14], [0.1, 0.02, 0.11], [-0.08, 0.1, 0.11], [0.04, 0.16, 0.1]]) {
+      s.blob("tail", tip, [end[0] + dx * k, end[1] + dy * k, end[2]], [r * k, r * k, r * 0.9 * k]);
+    }
+  } else if (kind === "whip") {
+    s.blob("tail", tip, [end[0] + 0.06 * k, end[1] + 0.12 * k, end[2]], [0.09 * k, 0.22 * k, 0.032], { rot: [0, 0, -0.55], taper: 0.88 });
+    s.blob("tail", color, [end[0] - 0.04 * k, end[1] + 0.04 * k, end[2]], [0.06 * k, 0.12 * k, 0.028], { rot: [0, 0, 0.45], taper: 0.85 });
+  } else {
+    s.blob("tail", tip, [end[0] + 0.05 * k, end[1] + 0.1 * k, end[2] + 0.02], [0.11 * k, 0.16 * k, 0.042], { rot: [0, 0, -0.4], taper: 0.85 });
+  }
 };
 
-/** Alas de mariposa/hada conectadas a wingL y wingR para aletear. */
-const fairyWings = (upper: string, lower: string, size = 1): Extra => (s, f) =>
+/** Alas de mariposa ornamentadas (opcional: colas de golondrina). */
+const butterflyWings = (upper: string, lower: string, rim: string, spot: string, size = 1, swallowtail = false): Extra => (s, f) =>
   both((side, tag) => {
     const joint = `wing${tag}` as const;
-    const y = f.stage === "baby" ? 0.56 : f.body.p[1] + f.body.r[1] * 0.35;
-    const z = f.stage === "baby" ? -f.head.r[2] * 0.8 : -f.body.r[2] * 0.85;
+    const baby = f.stage === "baby";
+    const y = baby ? 0.56 : f.body.p[1] + f.body.r[1] * 0.34;
+    const z = baby ? -f.head.r[2] * 0.8 : -f.body.r[2] * 0.84;
+    const k = size * (baby ? 0.72 : 1);
     s.pivot(joint, [side * 0.14, y, z]);
-    s.blob(joint, upper, [side * 0.38 * size, y + 0.18 * size, z - 0.04], [0.34 * size, 0.22 * size, 0.032], {
-      rot: [0, 0, side * 0.38],
-      taper: -0.2,
-    });
-    s.blob(joint, lower, [side * 0.28 * size, y - 0.1 * size, z - 0.05], [0.24 * size, 0.16 * size, 0.028], {
-      rot: [0, 0, -side * 0.35],
-      taper: -0.25,
-    });
+    s.blob(joint, rim, [side * 0.44 * k, y + 0.24 * k, z - 0.055], [0.39 * k, 0.27 * k, 0.024], { rot: [0, 0, side * 0.44], taper: -0.25 });
+    s.blob(joint, upper, [side * 0.42 * k, y + 0.23 * k, z - 0.036], [0.34 * k, 0.22 * k, 0.028], { rot: [0, 0, side * 0.44], taper: -0.22 });
+    s.blob(joint, spot, [side * 0.54 * k, y + 0.31 * k, z - 0.015], [0.095 * k, 0.08 * k, 0.018]);
+    s.blob(joint, rim, [side * 0.32 * k, y - 0.11 * k, z - 0.06], [0.27 * k, 0.19 * k, 0.022], { rot: [0, 0, -side * 0.36], taper: -0.25 });
+    s.blob(joint, lower, [side * 0.31 * k, y - 0.1 * k, z - 0.042], [0.23 * k, 0.155 * k, 0.026], { rot: [0, 0, -side * 0.36], taper: -0.22 });
+    if (swallowtail) {
+      s.blob(joint, rim, [side * 0.44 * k, y - 0.3 * k, z - 0.05], [0.055 * k, 0.2 * k, 0.022], { rot: [0, 0, -side * 0.55], taper: 0.78 });
+    }
   });
+
+/** Alas finas de libélula (4 láminas iridiscentes). */
+const dragonflyWings = (color: string, tip: string, size = 1): Extra => (s, f) =>
+  both((side, tag) => {
+    const joint = `wing${tag}` as const;
+    const baby = f.stage === "baby";
+    const y = baby ? 0.56 : f.body.p[1] + f.body.r[1] * 0.36;
+    const z = baby ? -f.head.r[2] * 0.78 : -f.body.r[2] * 0.82;
+    const k = size * (baby ? 0.72 : 1);
+    s.pivot(joint, [side * 0.12, y, z]);
+    s.blob(joint, color, [side * 0.46 * k, y + 0.14 * k, z - 0.035], [0.42 * k, 0.085 * k, 0.02], { rot: [0, 0, side * 0.24], taper: -0.35 });
+    s.blob(joint, tip, [side * 0.76 * k, y + 0.21 * k, z - 0.028], [0.11 * k, 0.065 * k, 0.018], { rot: [0, 0, side * 0.24] });
+    s.blob(joint, color, [side * 0.38 * k, y - 0.04 * k, z - 0.05], [0.34 * k, 0.072 * k, 0.018], { rot: [0, 0, -side * 0.16], taper: -0.35 });
+  });
+
+/** Alas redondeadas de polilla lunar o hada de bosque. */
+const mothWings = (upper: string, lower: string, accent: string, size = 1, trailing = false): Extra => (s, f) =>
+  both((side, tag) => {
+    const joint = `wing${tag}` as const;
+    const baby = f.stage === "baby";
+    const y = baby ? 0.54 : f.body.p[1] + f.body.r[1] * 0.32;
+    const z = baby ? -f.head.r[2] * 0.8 : -f.body.r[2] * 0.84;
+    const k = size * (baby ? 0.72 : 1);
+    s.pivot(joint, [side * 0.14, y, z]);
+    s.blob(joint, upper, [side * 0.4 * k, y + 0.12 * k, z - 0.04], [0.34 * k, 0.26 * k, 0.028], { rot: [0, 0, side * 0.2], taper: -0.1 });
+    s.blob(joint, lower, [side * 0.3 * k, y - 0.14 * k, z - 0.05], [0.24 * k, 0.2 * k, 0.024], { rot: [0, 0, -side * 0.22] });
+    s.blob(joint, accent, [side * 0.46 * k, y + 0.12 * k, z - 0.018], [0.08 * k, 0.08 * k, 0.016]);
+    if (trailing) {
+      s.tube(joint, lower, [[side * 0.32 * k, y - 0.26 * k, z - 0.04], [side * 0.38 * k, y - 0.48 * k, z - 0.08], [side * 0.28 * k, y - 0.62 * k, z - 0.06]], 0.04 * k, 0.014 * k);
+    }
+  });
+
+/** Falda de pétalos en capas, siempre elevada sobre el suelo. */
+const petalSkirt = (outer: string, inner: string, layers = 1): Extra => (s, f) => {
+  if (f.stage === "baby") return;
+  const r = f.body.r[0];
+  const y = Math.max(0.28, f.body.p[1] - f.body.r[1] * 0.34);
+  for (let l = 0; l < layers; l += 1) {
+    const n = l === 0 ? 8 : 7;
+    const rad = r * (0.98 + l * 0.12);
+    const ly = Math.max(0.22, y - l * 0.08);
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + l * 0.45;
+      s.blob(
+        "body",
+        (i + l) % 2 ? inner : outer,
+        [Math.sin(a) * rad, ly, Math.cos(a) * rad],
+        [0.16 + l * 0.02, 0.14, 0.055],
+        { rot: [Math.cos(a) * 0.45, a, 0.2], taper: -0.4 }
+      );
+    }
+  }
+};
+
+/** Varita mágica en la mano derecha cuando hay brazos. */
+const magicWand = (shaft: string, head: string, accent: string, kind: "star" | "daisy" | "drop" | "orb" = "star"): Extra => (s, f) => {
+  if (!f.armLength) return;
+  const [sx, sy, sz] = f.shoulder;
+  const open = 0.58;
+  const hx = sx + Math.sin(open) * f.armLength + 0.06;
+  const hy = sy - Math.cos(open) * f.armLength + 0.04;
+  const hz = sz + 0.12;
+  s.solid("armR", shaft, new THREE.CylinderGeometry(0.022, 0.028, 0.56, 8), [hx + 0.06, hy + 0.24, hz], [0.1, 0, -0.22]);
+  const topP: V3 = [hx + 0.12, hy + 0.52, hz + 0.02];
+  if (kind === "star") {
+    star(s, "armR", head, topP, 0.115, [0, 0, -0.2]);
+    s.blob("armR", accent, [topP[0], topP[1], topP[2] + 0.02], [0.045, 0.045, 0.03]);
+  } else if (kind === "daisy") {
+    s.blob("armR", accent, topP, [0.065, 0.065, 0.05]);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      s.blob("armR", head, [topP[0] + Math.cos(a) * 0.09, topP[1] + Math.sin(a) * 0.09, topP[2]], [0.052, 0.034, 0.025], { rot: [0, 0, a] });
+    }
+  } else if (kind === "drop") {
+    s.blob("armR", head, topP, [0.08, 0.12, 0.08], { taper: 0.78 });
+    s.solid("armR", accent, new THREE.TorusGeometry(0.095, 0.016, 8, 20), topP, [0.2, 0.3, 0]);
+  } else {
+    s.blob("armR", head, topP, [0.09, 0.09, 0.09]);
+    s.solid("armR", accent, new THREE.TorusGeometry(0.125, 0.015, 8, 20), topP, [Math.PI / 2 - 0.35, 0, 0]);
+  }
+};
 
 /** Cinta marcial en la frente con nudo detrás. */
 const headband = (color: string): Extra => (s, f) => {
@@ -243,31 +457,33 @@ const luchadorMask = (color: string, accent: string): Extra => (s, f) => {
   s.patch("head", accent, f.head, [0, 0.6], [0.09, 0.36], { lift: 0.016, point: 0.5 });
 };
 
-/** Faldón espectral compacto para que apoye siempre sobre el suelo en todas las etapas. */
-const ghostSheet = (color: string, dark: string): Extra => (s, f) => {
+/** Faldón espectral acampanado, seguro sobre el suelo en todas las etapas. */
+const ghostSkirt = (color: string, dark: string, flare = 1): Extra => (s, f) => {
   const baby = f.stage === "baby";
-  const base = baby ? 0.16 : f.body.p[1] - f.body.r[1] * 0.48;
   const host = baby ? f.head : f.body;
-  const drop = baby ? 0.06 : 0.12;
-  for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * Math.PI * 2;
+  const ry = baby ? 0.085 : 0.13;
+  const y = baby ? 0.19 : Math.max(0.24, f.body.p[1] - f.body.r[1] * 0.42);
+  const n = 9;
+  for (let i = 0; i < n; i += 1) {
+    const a = (i / n) * Math.PI * 2;
+    const wave = (i % 2 ? 0.02 : -0.02);
     s.blob(
       baby ? "head" : "body",
       i % 2 ? dark : color,
-      [Math.sin(a) * host.r[0] * 0.64, base, Math.cos(a) * host.r[2] * 0.64],
-      [0.14, drop + 0.04, 0.13],
-      { taper: -0.45 }
+      [Math.sin(a) * host.r[0] * (0.64 + 0.08 * flare), y + wave, Math.cos(a) * host.r[2] * (0.64 + 0.08 * flare)],
+      [0.145 * flare, ry, 0.135 * flare],
+      { taper: -0.5 }
     );
   }
-  s.pivot("tail", [0, base, -host.r[2] * 0.5]);
-  s.blob("tail", color, [0.16, base + 0.05, -host.r[2] * 0.78], [0.12, 0.09, 0.14], { taper: 0.6 });
+  s.pivot("tail", [0, y, -host.r[2] * 0.52]);
+  s.blob("tail", color, [0.16, y + 0.04, -host.r[2] * 0.82], [0.13, 0.095, 0.16], { taper: 0.62 });
 };
 
-/** Llamita de vela o fuego fatuo sobre la cabeza. */
-const flameTop = (outer: string, inner: string): Extra => (s, f) => {
-  const y = top(f) + 0.1;
-  s.blob("hat", outer, [0, y + 0.12, 0], [0.13, 0.24, 0.13], { taper: 0.85 });
-  s.blob("hat", inner, [0, y + 0.08, 0.03], [0.075, 0.13, 0.075], { taper: 0.8 });
+/** Mecha oscura + llama de 3 capas sobre la cabeza. */
+const flameTop = (outer: string, mid: string, inner: string): Extra => (s, f) => {
+  const y = top(f) + 0.06;
+  s.solid("hat", "#35303d", new THREE.CylinderGeometry(0.018, 0.024, 0.08, 8), [0, y + 0.03, 0]);
+  flamePlume(s, "hat", outer, mid, inner, [0, y + 0.17, 0], 1.05);
 };
 
 // ── Especies ──────────────────────────────────────────────
@@ -621,70 +837,297 @@ export const LOOKS: Record<string, Look> = {
 
   // Dragones
   dragoncito: {
-    main: "#ff7b54", dark: "#d94e2a", light: "#fff3d6", pink: "#ff9ebb", hand: "#ff922b",
-    extra: all(dragonHorns("#ffd166", 0.72), dragonTail("#ff7b54", "#ffd166", 0.68)),
+    main: "#ff7b54", dark: "#d94e2a", light: "#fff3d6", pink: "#ff9ebb", hand: "#ffd166", eye: { color: "#a84400" },
+    extra: all(
+      dragonWings("#ffca6b", "#d94e2a", "#fff3d6", 0.72),
+      dragonTail("#ff7b54", "#ff5722", 0.82, "flame"),
+      (s, f) => {
+        // Cascarón roto inclinado en la cabeza con cuernitos asomando
+        const cy = top(f) - 0.03;
+        s.solid("hat", "#fff8ee", new THREE.SphereGeometry(f.head.r[0] * 0.62, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44), [0.04, cy - 0.02, -0.02], [0.18, 0, -0.2]);
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          s.blob("hat", i % 2 ? "#ff922b" : "#fff8ee", [Math.sin(a) * 0.26 + 0.04, cy + 0.03, Math.cos(a) * 0.24 - 0.02], [0.065, 0.095, 0.04], { rot: [Math.cos(a) * 0.3, a, -0.2], taper: 0.8 });
+        }
+        both((side) => s.blob("hat", "#ffd166", [side * 0.21, top(f) + 0.1, 0.04], [0.055, 0.11, 0.055], { rot: [0.15, 0, -side * 0.35], taper: 0.82 }));
+      }
+    ),
   },
   draco_brasa: {
-    main: "#f25c54", dark: "#b83227", light: "#fff3d6", pink: "#ff9f8a", hand: "#ff922b",
-    extra: all(dragonHorns("#ffd166", 0.88), dragonTail("#f25c54", "#ff922b", 0.82), backWings("#ff922b", "#d94e2a", 0.65), spikesOnBack("#ffd166")),
+    main: "#f25c54", dark: "#b83227", light: "#fff3d6", pink: "#ff9f8a", hand: "#ff922b", muzzle: "dog", nose: "#7f1d1d",
+    extra: all(
+      dragonHorns("#ffd166", 0.82, 0.32),
+      dragonWings("#ff922b", "#b83227", "#ffd166", 0.86),
+      dragonTail("#f25c54", "#ff5722", 0.92, "flame"),
+      bellyPlates("#ffe3b3", 4),
+      (s, f) => {
+        // Colmillos y cresta de fuego
+        both((side) => s.blob("head", "#ffffff", [side * 0.11, f.head.p[1] - 0.18, f.head.p[2] + f.head.r[2] * 0.92], [0.03, 0.055, 0.022], { taper: 0.85 }));
+        for (let i = 0; i < 4; i += 1) {
+          const e = 1.2 - i * 0.32;
+          flamePlume(
+            s,
+            "hat",
+            "#ff5722",
+            "#ff9f1c",
+            "#fff3b0",
+            [0, f.head.p[1] + Math.sin(e) * f.head.r[1] * 1.06, f.head.p[2] + Math.cos(e) * f.head.r[2] * 1.04 - 0.06],
+            0.62 - i * 0.07,
+            [0.25 - i * 0.18, 0, 0]
+          );
+        }
+      }
+    ),
   },
   draco_escama: {
-    main: "#5c8099", dark: "#385266", light: "#e2e8f0", pink: "#94a3b8", hand: "#385266", chub: 1.12,
-    extra: all(dragonHorns("#cbd5e1", 0.82), dragonTail("#5c8099", "#cbd5e1", 0.78), spikesOnBack("#cbd5e1")),
+    main: "#5c8099", dark: "#385266", light: "#cbd5e1", pink: "#94a3b8", hand: "#385266", chub: 1.24, belly: false,
+    extra: all(
+      dragonTail("#5c8099", "#385266", 0.88, "club"),
+      bellyPlates("#94a3b8", 4),
+      (s, f) => {
+        // Cuerno nasal + ceja acorazada + placas de piedra en el lomo (sin alas)
+        s.blob("head", "#cbd5e1", [0, f.head.p[1] - 0.02, f.head.p[2] + f.head.r[2] * 0.98], [0.065, 0.15, 0.065], { rot: [0.65, 0, 0], taper: 0.88 });
+        s.blob("head", "#385266", [0, f.head.p[1] + 0.28, f.head.p[2] + f.head.r[2] * 0.68], [0.36, 0.075, 0.14], { square: 3.2 });
+        both((side) => s.blob("head", "#cbd5e1", [side * 0.28, top(f) + 0.06, -0.02], [0.08, 0.16, 0.08], { rot: [-0.25, 0, -side * 0.55], taper: 0.78 }));
+        for (let i = 0; i < 6; i += 1) {
+          const e = 1.1 + i * 0.36;
+          s.blob("head", i % 2 ? "#cbd5e1" : "#64748b", [0, f.head.p[1] + Math.sin(e) * f.head.r[1] * 1.05, f.head.p[2] + Math.cos(e) * f.head.r[2] * 1.05], [0.1, 0.14, 0.12], { rot: [Math.PI / 2 - e, 0, 0], square: 3.6, taper: 0.55 });
+        }
+      }
+    ),
   },
   wyvern: {
-    main: "#4ea8de", dark: "#2a6f97", light: "#e0f7ff", pink: "#72efdd", hand: "#2a6f97", muzzle: "dog", nose: "#1f4f6e",
-    extra: all(dragonHorns("#ffd166", 1.0), dragonTail("#4ea8de", "#ffd166", 0.98), backWings("#ffd166", "#2a6f97", 1.15), spikesOnBack("#72efdd")),
+    main: "#4ea8de", dark: "#2a6f97", light: "#e0f7ff", pink: "#72efdd", arms: "wing", hand: "#2a6f97", feet: "bird", foot: "#ffd166", muzzle: "dog", nose: "#1f4f6e", chub: 0.9,
+    extra: all(
+      dragonWings("#ffd166", "#2a6f97", "#e0f7ff", 1.24),
+      dragonTail("#4ea8de", "#72efdd", 1.08, "whip"),
+      (s, f) => {
+        // Aletas de viento horizontales en la cabeza
+        both((side) => {
+          s.blob("head", "#72efdd", [side * 0.38, f.head.p[1] + 0.18, -0.18], [0.22, 0.075, 0.12], { rot: [0.1, -side * 0.55, side * 0.25], taper: 0.7 });
+          s.blob("head", "#ffd166", [side * 0.26, top(f) + 0.1, -0.12], [0.06, 0.22, 0.06], { rot: [-0.85, 0, -side * 0.22], taper: 0.86 });
+        });
+      }
+    ),
   },
   draco_jade: {
-    main: "#48b58a", dark: "#267355", light: "#e8fff5", pink: "#80ed99", hand: "#267355", muzzle: "dog", nose: "#1d5b42", chub: 1.08,
-    extra: all(dragonHorns("#f4e285", 0.95), dragonTail("#48b58a", "#f4e285", 0.95), backWings("#f4e285", "#267355", 0.92), spikesOnBack("#f4e285")),
+    main: "#48b58a", dark: "#267355", light: "#e8fff5", pink: "#80ed99", hand: "#f4e285", muzzle: "dog", nose: "#1d5b42", chub: 1.02,
+    extra: all(
+      ruff("#e8fff5", 1.22),
+      dragonTail("#48b58a", "#e8fff5", 1.02, "cloud"),
+      (s, f) => {
+        // Cornamenta de ciervo oriental + bigotes largos dorados + perla de jade
+        both((side) => {
+          const base: V3 = [side * 0.22, top(f), -0.02];
+          s.tube("hat", "#f4e285", [base, [side * 0.36, top(f) + 0.22, -0.06], [side * 0.42, top(f) + 0.44, -0.14]], 0.042, 0.018);
+          s.tube("hat", "#f4e285", [[side * 0.32, top(f) + 0.18, -0.05], [side * 0.48, top(f) + 0.28, 0.04]], 0.028, 0.014);
+          s.tube("head", "#f4e285", [[side * 0.16, f.head.p[1] - 0.1, f.head.p[2] + f.head.r[2] * 0.9], [side * 0.36, f.head.p[1] - 0.16, f.head.p[2] + f.head.r[2] * 0.8], [side * 0.52, f.head.p[1] - 0.28, f.head.p[2] + 0.2]], 0.024, 0.012);
+        });
+        if (f.armLength > 0) {
+          const [sx, sy, sz] = f.shoulder;
+          s.blob("armR", "#80ed99", [sx + 0.32, sy - 0.14, sz + 0.22], [0.11, 0.11, 0.11]);
+          s.solid("armR", "#f4e285", new THREE.TorusGeometry(0.135, 0.016, 8, 20), [sx + 0.32, sy - 0.14, sz + 0.22], [0.3, 0.2, 0]);
+        }
+      }
+    ),
   },
   dragon_rubi: {
-    main: "#d93848", dark: "#8f1d2c", light: "#ffe5b4", pink: "#ff7b54", hand: "#8f1d2c", muzzle: "dog", nose: "#69141f",
-    extra: all(dragonHorns("#ffca3a", 1.2), dragonTail("#d93848", "#ffca3a", 1.15), backWings("#ffca3a", "#8f1d2c", 1.32), spikesOnBack("#ffca3a")),
+    main: "#d93848", dark: "#8f1d2c", light: "#ffe5b4", pink: "#ff7b54", hand: "#8f1d2c", muzzle: "dog", nose: "#69141f", eye: { color: "#b52000", rim: "#ffd166" },
+    extra: all(
+      dragonHorns("#ffca3a", 1.24, 0.45, "#8f1d2c"),
+      dragonWings("#ff6b4a", "#8f1d2c", "#ffca3a", 1.42),
+      dragonTail("#d93848", "#ff5722", 1.14, "flame"),
+      bellyPlates("#ffca3a", 4),
+      spikesOnBack("#ffca3a"),
+      (s, f) => {
+        // Gema de rubí en el pecho + púas en mandíbula + colmillos
+        if (f.stage !== "baby") {
+          s.solid("body", "#ff2a4b", new THREE.OctahedronGeometry(0.13, 0), [0, f.body.p[1] + 0.12, f.body.r[2] * 0.99], [0, Math.PI / 4, 0]);
+        }
+        both((side) => {
+          s.blob("head", "#ffca3a", [side * f.head.r[0] * 0.88, f.head.p[1] - 0.14, 0.08], [0.06, 0.14, 0.055], { rot: [0.2, 0, -side * 1.15], taper: 0.82 });
+          s.blob("head", "#ffffff", [side * 0.12, f.head.p[1] - 0.19, f.head.p[2] + f.head.r[2] * 0.92], [0.032, 0.06, 0.024], { taper: 0.85 });
+        });
+      }
+    ),
   },
   dragon_celeste: {
-    main: "#56cfe1", dark: "#2b93b0", light: "#f0fdff", pink: "#90e0ef", hand: "#2b93b0", muzzle: "dog", nose: "#1e6e85",
-    extra: all(dragonHorns("#fff3b0", 1.18), dragonTail("#56cfe1", "#fff3b0", 1.15), backWings("#fff3b0", "#2b93b0", 1.3), spikesOnBack("#90e0ef")),
+    main: "#56cfe1", dark: "#2b93b0", light: "#f0fdff", pink: "#90e0ef", hand: "#fff3b0", muzzle: "dog", nose: "#1e6e85", eye: { color: "#0055aa" },
+    extra: all(
+      dragonHorns("#f0fdff", 1.12, 0.36, "#fff3b0"),
+      featheredWings("#f0fdff", "#90e0ef", 1.38),
+      dragonTail("#56cfe1", "#f0fdff", 1.1, "cloud"),
+      ruff("#f0fdff", 1.24),
+      (s, f) => {
+        // Halo celestial dorado con estrellas en la espalda
+        const hy = f.head.p[1] + 0.18;
+        s.solid("body", "#fff3b0", new THREE.TorusGeometry(0.76, 0.03, 10, 48), [0, hy, -0.52]);
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          star(s, "body", "#ffd166", [Math.sin(a) * 0.76, hy + Math.cos(a) * 0.76, -0.54], i % 2 ? 0.075 : 0.105, [0, 0, -a]);
+        }
+      }
+    ),
   },
   dragon_obsidiana: {
-    main: "#3d3b5c", dark: "#232138", light: "#c8c6e0", pink: "#6c63ff", hand: "#232138", muzzle: "dog", nose: "#191729", chub: 1.1,
-    extra: all(dragonHorns("#ff8c42", 1.16), dragonTail("#3d3b5c", "#ff8c42", 1.12), backWings("#ff8c42", "#232138", 1.28), spikesOnBack("#ff8c42")),
+    main: "#3d3b5c", dark: "#232138", light: "#c8c6e0", pink: "#ff8c42", hand: "#ff8c42", muzzle: "dog", nose: "#191729", chub: 1.14, eye: { color: "#ff7b00", rim: "#191729" },
+    extra: all(
+      dragonWings("#ff6a00", "#232138", "#ffca3a", 1.34),
+      dragonTail("#3d3b5c", "#ff8c42", 1.1, "club"),
+      (s, f) => {
+        // Grietas de magma y racimos de cristal ámbar
+        crystalCluster(s, "hat", "#ff8c42", "#ffd166", [0, top(f) + 0.1, -0.02], 1.15);
+        both((side) => {
+          crystalCluster(s, "head", "#ff8c42", "#ffd166", [side * 0.34, top(f) + 0.02, -0.04], 0.9, [0, 0, -side * 0.45]);
+          if (f.stage !== "baby") {
+            s.patch("body", "#ff7b00", f.body, [side * 0.45, 0.15], [0.06, 0.34], { lift: 0.036, roll: side * 0.55 });
+            crystalCluster(s, "body", "#ff8c42", "#ffd166", [side * f.body.r[0] * 0.82, f.body.p[1] + 0.25, -0.1], 0.85, [0, 0, -side * 0.7]);
+          }
+        });
+        s.patch("head", "#ff8c42", f.head, [0, 0.62], [0.055, 0.28], { lift: 0.025 });
+      }
+    ),
   },
 
   // Hadas
   hadita: {
-    main: "#ff9ed2", dark: "#e060a8", light: "#fff5fb", pink: "#ff6fae", hand: "#fff3b0",
-    extra: all(fairyWings("#fff5fb", "#ffd6eb", 0.72), (s, f) => star(s, "hat", "#fff3b0", [0, top(f) + 0.14, 0.04], 0.09)),
+    main: "#ff9ed2", dark: "#e060a8", light: "#fff5fb", pink: "#ff6fae", hand: "#fff3b0", eye: { color: "#c21875" },
+    extra: all(
+      butterflyWings("#fff5fb", "#ffd6eb", "#ff9ed2", "#fff3b0", 0.82),
+      (s, f) => {
+        // Cuello de capullo rosa y antenitas con estrella
+        const y = f.stage === "baby" ? 0.24 : f.body.p[1] - f.body.r[1] * 0.28;
+        const r = f.stage === "baby" ? 0.32 : f.body.r[0] * 0.92;
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          s.blob("body", i % 2 ? "#ffd6eb" : "#ff85c2", [Math.sin(a) * r, y, Math.cos(a) * r], [0.15, 0.14, 0.05], { rot: [Math.cos(a) * 0.4, a, 0], taper: -0.45 });
+        }
+        both((side, tag) => {
+          s.pivot(`ear${tag}`, [side * 0.2, top(f) - 0.04, 0]);
+          s.tube(`ear${tag}`, "#e060a8", [[side * 0.18, top(f) - 0.04, 0], [side * 0.28, top(f) + 0.14, 0.02], [side * 0.38, top(f) + 0.26, 0.04]], 0.022, 0.014);
+          star(s, `ear${tag}`, "#fff3b0", [side * 0.4, top(f) + 0.31, 0.04], 0.08, [0, 0, -side * 0.3]);
+        });
+      }
+    ),
   },
   petalo: {
-    main: "#ffb3d9", dark: "#e066a3", light: "#fff7fb", pink: "#ff75b5", hand: "#fff7fb",
-    extra: all(fairyWings("#fff7fb", "#8ce99a", 0.88), (s, f) => { leaf(s, "hat", "#8ce99a", [0.12, top(f) + 0.14, 0.04], 0.85, [0.2, 0, -0.7]); leaf(s, "hat", "#ffd43b", [-0.1, top(f) + 0.14, 0.04], 0.8, [0.2, 0, 0.7]); }),
+    main: "#ffb3d9", dark: "#e066a3", light: "#fff7fb", pink: "#ff75b5", hand: "#8ce99a",
+    extra: all(
+      butterflyWings("#fff7fb", "#8ce99a", "#e066a3", "#ffd43b", 0.94),
+      petalSkirt("#ff85c2", "#8ce99a", 1),
+      magicWand("#40916c", "#ffffff", "#ffd43b", "daisy"),
+      (s, f) => {
+        // Sombrero de tulipán invertido con tallito curvo
+        const y = top(f) - 0.02;
+        for (let i = 0; i < 5; i += 1) {
+          const a = (i / 5) * Math.PI * 2;
+          s.blob("hat", i % 2 ? "#ff75b5" : "#ffb3d9", [Math.sin(a) * 0.24, y + 0.09, Math.cos(a) * 0.22], [0.16, 0.2, 0.06], { rot: [Math.cos(a) * 0.45, a, 0], taper: 0.72 });
+        }
+        s.tube("hat", "#52b788", [[0, y + 0.2, 0], [0.06, y + 0.32, -0.02], [0.14, y + 0.3, 0]], 0.026, 0.016);
+      }
+    ),
   },
   duendecillo: {
-    main: "#80ed99", dark: "#38b000", light: "#f0fff4", pink: "#ff9ebb", hand: "#c7f9cc", ears: "pointy", earSize: 1.1,
-    extra: all(fairyWings("#c7f9cc", "#ffd166", 0.82), tuft("#38b000", 3, 0.9)),
+    main: "#80ed99", dark: "#38b000", light: "#f0fff4", pink: "#ff9ebb", hand: "#c7f9cc", ears: "pointy", earSize: 1.35,
+    extra: all(
+      dragonflyWings("#c7f9cc", "#ffd166", 0.98),
+      (s, f) => {
+        // Gorro puntiagudo de elfo con cascabel dorado y capa de hojas
+        const y = top(f) - 0.04;
+        s.tube("hat", "#38b000", [[0, y, -0.04], [0.08, y + 0.22, -0.14], [0.24, y + 0.32, -0.22]], 0.22, 0.03);
+        s.blob("hat", "#ffd166", [0.26, y + 0.31, -0.22], [0.065, 0.065, 0.065]);
+        both((side) => s.patch("head", "#2b8a3e", f.head, [side * 0.42, 0.36], [0.16, 0.045], { roll: side * 0.28 }));
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          leaf(s, "body", i % 2 ? "#52b788" : "#38b000", [Math.sin(a) * f.body.r[0] * 0.72, f.head.p[1] - f.head.r[1] * 0.88, Math.cos(a) * f.body.r[2] * 0.72], 0.72, [Math.cos(a) * 0.65, a, 0.6]);
+        }
+      }
+    ),
   },
   silfide: {
-    main: "#a0e7e5", dark: "#45b7c5", light: "#f0ffff", pink: "#ffd6e8", hand: "#f0ffff",
-    extra: all(fairyWings("#f0ffff", "#ffd6e8", 1.1), (s, f) => star(s, "hat", "#fff3b0", [0.22, top(f) + 0.12, 0.1], 0.095)),
+    main: "#a0e7e5", dark: "#45b7c5", light: "#f0ffff", pink: "#ffd6e8", hand: "#f0ffff", chub: 0.88,
+    extra: all(
+      butterflyWings("#f0ffff", "#ffd6e8", "#45b7c5", "#fff3b0", 1.18, true),
+      magicWand("#45b7c5", "#fff3b0", "#ff9ebb", "star"),
+      (s, f) => {
+        // Dos coletas cian flotantes + banda de viento en la cintura
+        both((side) => {
+          s.tube("head", "#72efdd", [[side * f.head.r[0] * 0.84, f.head.p[1] + 0.14, -0.02], [side * (f.head.r[0] + 0.22), f.head.p[1] - 0.06, -0.14], [side * (f.head.r[0] + 0.18), f.head.p[1] - 0.38, -0.18]], 0.095, 0.03);
+        });
+        if (f.stage !== "baby") {
+          s.solid("body", "#ffd6e8", new THREE.TorusGeometry(f.body.r[0] * 0.96, 0.04, 8, 32), [0, f.body.p[1] - 0.1, 0], [Math.PI / 2 - 0.22, 0, 0]);
+        }
+      }
+    ),
   },
   hada_rocio: {
-    main: "#c77dff", dark: "#7b2cbf", light: "#f9f0ff", pink: "#e0aaff", hand: "#f9f0ff",
-    extra: all(fairyWings("#e0aaff", "#72efdd", 1.08), (s, f) => s.blob("hat", "#72efdd", [0, top(f) + 0.14, 0.04], [0.11, 0.16, 0.11], { taper: 0.75 })),
+    main: "#c77dff", dark: "#7b2cbf", light: "#f9f0ff", pink: "#e0aaff", hand: "#72efdd",
+    extra: all(
+      mothWings("#e0aaff", "#90e0ef", "#72efdd", 1.12),
+      petalSkirt("#c77dff", "#e0aaff", 1),
+      magicWand("#7b2cbf", "#72efdd", "#fff3b0", "drop"),
+      (s, f) => {
+        // Hoja de loto con gota de rocío brillante
+        const y = top(f) + 0.02;
+        s.solid("hat", "#52b788", new THREE.CylinderGeometry(0.32, 0.28, 0.05, 20), [0, y, 0.02], [0.08, 0, -0.08]);
+        s.blob("hat", "#72efdd", [0.02, y + 0.16, 0.04], [0.11, 0.16, 0.11], { taper: 0.78 });
+        s.blob("hat", "#ffffff", [0.05, y + 0.18, 0.12], [0.035, 0.045, 0.02]);
+      }
+    ),
   },
   reina_hada: {
-    main: "#ff70c8", dark: "#c22585", light: "#fff0f8", pink: "#ff99d6", hand: "#fff0f8",
-    extra: all(fairyWings("#fff0f8", "#72efdd", 1.32), crown("#ffd43b", "#ff70c8")),
+    main: "#ff70c8", dark: "#c22585", light: "#fff0f8", pink: "#ff99d6", hand: "#ffd43b",
+    extra: all(
+      butterflyWings("#fff0f8", "#ff99d6", "#ffd43b", "#72efdd", 1.48, true),
+      petalSkirt("#ff70c8", "#fff0f8", 2),
+      crown("#ffd43b", "#72efdd"),
+      magicWand("#ffd43b", "#ff70c8", "#72efdd", "star"),
+      (s, f) => {
+        // Rizos reales a los lados de la cabeza
+        both((side) => s.blob("head", "#c22585", [side * f.head.r[0] * 0.92, f.head.p[1] - 0.06, -0.1], [0.12, 0.22, 0.12], { taper: 0.35 }));
+      }
+    ),
   },
   hada_aurora: {
-    main: "#72efdd", dark: "#38a3a5", light: "#e8fffb", pink: "#ff9ebb", hand: "#e8fffb",
-    extra: all(fairyWings("#ff9ebb", "#ffd166", 1.28), ruff("#e8fffb", 1.05)),
+    main: "#72efdd", dark: "#38a3a5", light: "#e8fffb", pink: "#ff9ebb", hand: "#ffd166",
+    extra: all(
+      dragonflyWings("#ff9ebb", "#72efdd", 1.38),
+      petalSkirt("#72efdd", "#ff9ebb", 1),
+      (s, f) => {
+        // Cinta de aurora boreal en arco sobre la cabeza con estrellas + tiara
+        const y = top(f) + 0.04;
+        const g = new THREE.OctahedronGeometry(0.11, 0);
+        g.scale(0.65, 1.4, 0.65);
+        s.solid("hat", "#72efdd", g, [0, y + 0.1, 0.12]);
+        const pts: V3[] = [
+          [-0.68, f.body.p[1] + 0.1, -0.38],
+          [-0.58, top(f) + 0.26, -0.3],
+          [0, top(f) + 0.46, -0.26],
+          [0.58, top(f) + 0.26, -0.3],
+          [0.68, f.body.p[1] + 0.1, -0.38],
+        ];
+        s.tube("body", (t) => (t < 0.33 ? "#72efdd" : t < 0.66 ? "#ff9ebb" : "#ffd166"), pts, 0.055, 0.032);
+        star(s, "body", "#fff3b0", [-0.52, top(f) + 0.32, -0.28], 0.085);
+        star(s, "body", "#fff3b0", [0.52, top(f) + 0.32, -0.28], 0.085);
+      }
+    ),
   },
   hada_musgo: {
-    main: "#52b788", dark: "#2d6a4f", light: "#d8f3dc", pink: "#ff9ebb", hand: "#d8f3dc",
-    extra: all(fairyWings("#d8f3dc", "#ffd166", 1.22), (s, f) => { leaf(s, "hat", "#2d6a4f", [0.16, top(f) + 0.15, 0], 1.1, [0.15, 0, -0.8]); leaf(s, "hat", "#52b788", [-0.14, top(f) + 0.18, 0], 1.0, [0.15, 0, 0.7]); }),
+    main: "#52b788", dark: "#2d6a4f", light: "#d8f3dc", pink: "#ff9ebb", hand: "#ffd166",
+    extra: all(
+      mothWings("#d8f3dc", "#95d5b2", "#ffd166", 1.28, true),
+      magicWand("#6e4524", "#ffd166", "#d8f3dc", "orb"),
+      (s, f) => {
+        // Sombrero grande de seta roja con lunares crema + capa de musgo
+        const y = top(f) - 0.02;
+        s.solid("hat", "#d64545", new THREE.SphereGeometry(f.head.r[0] * 1.02, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), [0, y - 0.02, -0.02], [0.06, 0, 0]);
+        s.solid("hat", "#fff3d6", new THREE.CylinderGeometry(f.head.r[0] * 0.96, f.head.r[0] * 0.96, 0.045, 20), [0, y - 0.03, -0.02], [0.06, 0, 0]);
+        for (const [dx, dy, dz, r] of [[0, 0.28, 0.14, 0.075], [-0.24, 0.18, 0.16, 0.06], [0.26, 0.2, 0.08, 0.065], [0.08, 0.24, -0.22, 0.065], [-0.18, 0.22, -0.18, 0.055]]) {
+          s.blob("hat", "#fff8ee", [dx, y + dy, dz], [r, r * 0.55, r]);
+        }
+        ruff("#2d6a4f", 1.15)(s, f);
+      }
+    ),
   },
 
   // Pelea
@@ -723,36 +1166,147 @@ export const LOOKS: Record<string, Look> = {
 
   // Fantasma
   fantasmin: {
-    main: "#e8e6ff", dark: "#b8b0f0", light: "#ffffff", pink: "#ff9ebb", feet: "none", hand: "#ffffff",
-    extra: ghostSheet("#e8e6ff", "#b8b0f0"),
+    main: "#e8e6ff", dark: "#b8b0f0", light: "#ffffff", pink: "#ff9ebb", feet: "none", hand: "#ffffff", eye: { rim: "#c4b5fd" },
+    extra: all(
+      ghostSkirt("#e8e6ff", "#b8b0f0", 1.12),
+      (s, f) => {
+        // Sábana clásica con parche lila cosido en la frente y mechón de tela
+        s.patch("head", "#c4b5fd", f.head, [0.34, 0.56], [0.18, 0.15], { lift: 0.015, roll: 0.2 });
+        s.tube("hat", "#e8e6ff", [[0, top(f) - 0.02, 0], [0.06, top(f) + 0.14, -0.04], [0.18, top(f) + 0.16, -0.08]], 0.08, 0.025);
+      }
+    ),
   },
   linternin: {
-    main: "#a29bfe", dark: "#6c5ce7", light: "#e8fffb", pink: "#ff9ebb", feet: "none", hand: "#72efdd",
-    extra: all(ghostSheet("#a29bfe", "#6c5ce7"), flameTop("#72efdd", "#ffffff")),
+    main: "#a29bfe", dark: "#6c5ce7", light: "#e8fffb", pink: "#72efdd", feet: "none", hand: "#72efdd",
+    extra: all(
+      ghostSkirt("#a29bfe", "#6c5ce7", 0.98),
+      (s, f) => {
+        // Techo pagoda de hierro forjado + anilla + 4 barrotes + 2 fuegos fatuos
+        const y = top(f) - 0.01;
+        s.solid("hat", "#2b2d42", new THREE.CylinderGeometry(0.18, 0.54, 0.2, 6), [0, y + 0.08, 0]);
+        s.solid("hat", "#2b2d42", new THREE.TorusGeometry(0.09, 0.022, 8, 18), [0, y + 0.26, 0]);
+        const host = f.stage === "baby" ? f.head : f.body;
+        const barH = host.r[1] * 1.45;
+        for (let i = 0; i < 4; i += 1) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+          s.solid(f.stage === "baby" ? "head" : "body", "#2b2d42", new THREE.CylinderGeometry(0.024, 0.024, barH, 6), [Math.sin(a) * host.r[0] * 0.92, host.p[1], Math.cos(a) * host.r[2] * 0.92]);
+        }
+        both((side) => flamePlume(s, "body", "#00bbf9", "#72efdd", "#ffffff", [side * (host.r[0] + 0.3), host.p[1] + 0.28, 0.06], 0.65));
+      }
+    ),
   },
   espectrin: {
-    main: "#6c5ce7", dark: "#4834d4", light: "#f0eeff", pink: "#ff9ebb", feet: "none", ears: "pointy", earSize: 0.9, hand: "#a29bfe",
-    extra: all(ghostSheet("#6c5ce7", "#4834d4"), (s, f) => both((side) => s.blob("head", "#ffffff", [side * 0.08, f.head.p[1] - 0.19, f.head.p[2] + f.head.r[2] * 0.93], [0.028, 0.045, 0.02], { taper: 0.8 }))),
+    main: "#6c5ce7", dark: "#4834d4", light: "#f0eeff", pink: "#ff4d94", feet: "none", ears: "pointy", earSize: 0.72, hand: "#ff4d94", eye: { rim: "#ff4d94" },
+    extra: all(
+      ghostSkirt("#6c5ce7", "#4834d4", 1.05),
+      brows("#ff4d94"),
+      (s, f) => {
+        // Gorro de bufón con cascabeles + collar en zig-zag + colmillos
+        both((side) => {
+          s.tube("hat", "#4834d4", [[side * 0.16, top(f) - 0.02, 0], [side * 0.36, top(f) + 0.2, -0.06], [side * 0.48, top(f) + 0.1, -0.04]], 0.095, 0.03);
+          s.blob("hat", "#ffd166", [side * 0.5, top(f) + 0.06, -0.02], [0.065, 0.065, 0.065]);
+          s.blob("head", "#ffffff", [side * 0.09, f.head.p[1] - 0.19, f.head.p[2] + f.head.r[2] * 0.93], [0.028, 0.052, 0.022], { taper: 0.85 });
+        });
+        const y = f.head.p[1] - f.head.r[1] * 0.88;
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          s.blob("body", i % 2 ? "#ff4d94" : "#4834d4", [Math.sin(a) * f.body.r[0] * 0.72, y, Math.cos(a) * f.body.r[2] * 0.72], [0.1, 0.14, 0.055], { rot: [Math.cos(a) * 0.55, a, 0], taper: 0.72 });
+        }
+      }
+    ),
   },
   polter: {
-    main: "#7f5af0", dark: "#4f2cc7", light: "#f5f3ff", pink: "#2cb67d", feet: "none", ears: "round", earSize: 0.8, hand: "#2cb67d",
-    extra: all(ghostSheet("#7f5af0", "#4f2cc7"), (s, f) => both((side) => s.blob("hat", "#2cb67d", [side * 0.56, top(f) + 0.02, 0], [0.11, 0.11, 0.11]))),
+    main: "#7f5af0", dark: "#4f2cc7", light: "#f5f3ff", pink: "#2cb67d", feet: "none", hand: "#2cb67d", eye: { color: "#2cb67d" },
+    extra: all(
+      ghostSkirt("#7f5af0", "#4f2cc7", 1.08),
+      (s, f) => {
+        // Cresta ectoplásmica eléctrica + objetos orbitando (libro, dado, estrella) + anillos psíquicos
+        for (const [dx, dy, dz, sz] of [[0, 0.18, 0, 1], [-0.18, 0.12, -0.04, 0.78], [0.18, 0.12, -0.04, 0.78]]) {
+          s.blob("hat", "#a78bfa", [dx, top(f) + dy, dz], [0.075 * sz, 0.19 * sz, 0.075 * sz], { rot: [0, 0, -dx * 1.8], taper: 0.85 });
+        }
+        // Objetos telequinéticos flotando
+        s.solid("hat", "#e63946", new THREE.BoxGeometry(0.18, 0.22, 0.05), [-0.58, top(f) - 0.04, 0.06], [0.2, 0.4, 0.25]);
+        s.solid("hat", "#ffd166", new THREE.BoxGeometry(0.13, 0.13, 0.13), [0.58, top(f) + 0.02, 0.08], [0.4, 0.6, 0.3]);
+        star(s, "hat", "#2cb67d", [0.42, top(f) + 0.34, -0.08], 0.09);
+        if (f.armLength > 0) {
+          both((side, tag) => {
+            const [sx, sy, sz] = f.shoulder;
+            s.solid(`arm${tag}` as const, "#2cb67d", new THREE.TorusGeometry(0.12, 0.02, 8, 18), [side * (sx + 0.24), sy - 0.22, sz + 0.06], [Math.PI / 2, 0, 0]);
+          });
+        }
+      }
+    ),
   },
   velita: {
     main: "#fff1d0", dark: "#e6cfa0", light: "#ffffff", pink: "#c77dff", feet: "none", hand: "#fff1d0",
-    extra: all(ghostSheet("#fff1d0", "#e6cfa0"), flameTop("#c77dff", "#ffd166")),
+    extra: all(
+      flameTop("#c77dff", "#ff9f43", "#fff8cc"),
+      (s, f) => {
+        // Gotas de cera derretida + platillo de candelabro de latón con asa
+        for (const [a, len] of [[-0.8, 0.14], [-0.35, 0.22], [0.45, 0.18], [0.95, 0.15]]) {
+          s.blob("head", "#fffaf0", [Math.sin(a) * f.head.r[0] * 0.9, top(f) - 0.12 - len * 0.35, Math.cos(a) * f.head.r[2] * 0.88], [0.058, len, 0.052], { taper: -0.5 });
+        }
+        const sy = f.stage === "baby" ? 0.14 : Math.max(0.18, f.body.p[1] - f.body.r[1] * 0.64);
+        const sr = f.stage === "baby" ? 0.42 : f.body.r[0] * 1.08;
+        s.solid(f.stage === "baby" ? "head" : "body", "#d4a33b", new THREE.CylinderGeometry(sr, sr * 0.82, 0.07, 24), [0, sy, 0]);
+        s.solid(f.stage === "baby" ? "head" : "body", "#d4a33b", new THREE.TorusGeometry(0.11, 0.024, 8, 18), [sr + 0.06, sy + 0.06, 0], [0, 0, -0.3]);
+      }
+    ),
   },
   rey_espectro: {
-    main: "#5e60ce", dark: "#3a3ca0", light: "#eef2ff", pink: "#72efdd", feet: "none", hand: "#72efdd",
-    extra: all(ghostSheet("#5e60ce", "#3a3ca0"), crown("#ffd166", "#72efdd")),
+    main: "#5e60ce", dark: "#3a3ca0", light: "#eef2ff", pink: "#72efdd", feet: "none", hand: "#72efdd", eye: { color: "#ffd166", rim: "#1f1f4a" },
+    extra: all(
+      ghostSkirt("#3a3ca0", "#1f1f4a", 1.24),
+      crown("#ffd166", "#72efdd"),
+      magicWand("#ffd166", "#72efdd", "#3a3ca0", "orb"),
+      (s, f) => {
+        // Cuello alto de manto real y medallón luminoso en el pecho
+        const y = f.head.p[1] - f.head.r[1] * 0.55;
+        s.solid("body", "#1f1f4a", new THREE.CylinderGeometry(0.56, 0.36, 0.36, 16, 1, true, Math.PI * 0.25, Math.PI * 1.5), [0, y + 0.1, -0.14]);
+        if (f.stage !== "baby") {
+          s.solid("body", "#72efdd", new THREE.OctahedronGeometry(0.11, 0), [0, f.body.p[1] + 0.1, f.body.r[2] * 0.98], [0, Math.PI / 4, 0]);
+        }
+      }
+    ),
   },
   dama_niebla: {
-    main: "#c8d5f7", dark: "#8ea4d6", light: "#ffffff", pink: "#ffd6e8", feet: "none", hand: "#ffffff",
-    extra: all(ghostSheet("#c8d5f7", "#8ea4d6"), (s, f) => s.blob("hat", "#90e0ef", [0, top(f) + 0.08, -0.04], [0.34, 0.12, 0.28], { taper: 0.35 })),
+    main: "#c8d5f7", dark: "#8ea4d6", light: "#ffffff", pink: "#ffd6e8", feet: "none", hand: "#ffffff", eye: { color: "#3d5a99" },
+    extra: all(
+      ghostSkirt("#c8d5f7", "#8ea4d6", 1.18),
+      (s, f) => {
+        // Velo de novia translúcido + media luna dorada en la frente + anillos de niebla
+        s.blob("hat", "#eef4ff", [0, top(f) + 0.04, -0.1], [0.46, 0.24, 0.32], { taper: 0.25 });
+        both((side) => s.blob("head", "#eef4ff", [side * f.head.r[0] * 0.88, f.head.p[1] - 0.1, -0.12], [0.12, 0.32, 0.14], { taper: 0.25 }));
+        const moon = new THREE.Shape();
+        moon.absarc(0, 0, 0.1, -1.2, 1.2 + Math.PI * 0.55, false);
+        moon.absarc(0.05, 0.02, 0.075, 1.2 + Math.PI * 0.45, -1.0, true);
+        s.solid("head", "#ffd166", new THREE.ExtrudeGeometry(moon, { depth: 0.026, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 }), [0, f.head.p[1] + 0.34, f.head.p[2] + f.head.r[2] * 0.78], [-0.55, 0, 2.4]);
+        const my = f.stage === "baby" ? 0.26 : Math.max(0.28, f.body.p[1] - 0.1);
+        s.solid(f.stage === "baby" ? "head" : "body", "#90e0ef", new THREE.TorusGeometry(0.62, 0.022, 8, 36), [0, my, 0], [Math.PI / 2 - 0.26, 0.18, 0]);
+        s.solid(f.stage === "baby" ? "head" : "body", "#eef4ff", new THREE.TorusGeometry(0.52, 0.018, 8, 36), [0, my + 0.12, 0], [Math.PI / 2 + 0.22, -0.2, 0]);
+      }
+    ),
   },
   calabazo: {
-    main: "#ff922b", dark: "#c95f00", light: "#fff4e6", pink: "#6c5ce7", feet: "none", hand: "#6c5ce7", chub: 1.18,
-    extra: all(ghostSheet("#ff922b", "#c95f00"), (s, f) => { s.solid("hat", "#52b788", new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), [0, top(f) + 0.12, 0], [0, 0, 0.18]); leaf(s, "hat", "#52b788", [0.16, top(f) + 0.18, 0], 0.9, [0.2, 0, -0.85]); }),
+    main: "#ff922b", dark: "#c95f00", light: "#ffd43b", pink: "#6c5ce7", feet: "none", hand: "#6c5ce7", chub: 1.2, eye: { color: "#ffd43b", rim: "#2b1d14" },
+    extra: all(
+      ghostSkirt("#6c5ce7", "#3a2c8a", 1.12),
+      brows("#2b1d14"),
+      (s, f) => {
+        // 8 costillas de calabaza + tallo retorcido + hoja otoñal + farolito en mano
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i / 8) * Math.PI * 2;
+          s.blob("head", i % 2 ? "#f76707" : "#ff922b", [Math.sin(a) * f.head.r[0] * 0.62, f.head.p[1], Math.cos(a) * f.head.r[2] * 0.62], [f.head.r[0] * 0.44, f.head.r[1] * 0.98, f.head.r[2] * 0.44]);
+        }
+        s.tube("hat", "#3f7d20", [[0, top(f) - 0.02, 0], [0.04, top(f) + 0.14, -0.02], [0.12, top(f) + 0.24, -0.04]], 0.068, 0.036);
+        leaf(s, "hat", "#f4a261", [-0.14, top(f) + 0.14, 0.02], 0.9, [0.2, 0, 0.85]);
+        if (f.armLength > 0) {
+          const [sx, sy, sz] = f.shoulder;
+          s.blob("armR", "#ff922b", [sx + 0.34, sy - 0.32, sz + 0.14], [0.11, 0.095, 0.11]);
+          s.blob("armR", "#ffd43b", [sx + 0.34, sy - 0.32, sz + 0.23], [0.04, 0.035, 0.02]);
+        }
+      }
+    ),
   },
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { playSound } from "@/lib/audio";
 
 /**
@@ -22,6 +22,7 @@ export function GameDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
+  const titleId = useId();
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -42,7 +43,7 @@ export function GameDialog({
     <dialog
       ref={ref}
       className="game-dialog"
-      aria-labelledby="game-dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onCloseRef.current();
@@ -63,7 +64,7 @@ export function GameDialog({
       >
         <div className="flex items-start justify-between gap-3 mb-3 shrink-0">
           <div className="min-w-0">
-            <h2 id="game-dialog-title" className="font-display text-xl sm:text-2xl leading-tight">
+            <h2 id={titleId} className="font-display text-xl sm:text-2xl leading-tight">
               {title}
             </h2>
             {subtitle && (

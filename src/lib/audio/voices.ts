@@ -2,7 +2,7 @@ import type { Stage } from "../game/types";
 import type { TraitId } from "../game/personality";
 import { cry, hiss, INSTRUMENTS, type Out, rand, tone } from "./synth";
 
-export type VoiceMood = "happy" | "hello" | "curious" | "no" | "hungry" | "sad" | "tired" | "sick" | "yum" | "snore" | "wake";
+export type VoiceMood = "happy" | "hello" | "curious" | "no" | "hungry" | "sad" | "tired" | "sick" | "yum" | "snore" | "wake" | "angry" | "sneeze";
 
 type Throat =
   | "pio" | "cuac" | "cacareo" | "kikiriki" | "graznido" | "ulular" | "chillido" | "pavo"
@@ -44,7 +44,7 @@ export const voiceOf = (speciesId: string): Voice => VOICES[speciesId] ?? v("blo
 const PITCH: Record<Stage, number> = { egg: 1.6, baby: 1.5, child: 1.28, teen: 1.1, adult: 1 };
 
 /** Cada ánimo es un gesto: cuántas sílabas, a qué ritmo y hacia dónde va el tono. */
-const GESTURE: Record<Exclude<VoiceMood, "snore" | "sick">, { notes: number[]; gap: number; long: number; end: number; g: number }> = {
+const GESTURE: Record<Exclude<VoiceMood, "snore" | "sick" | "sneeze">, { notes: number[]; gap: number; long: number; end: number; g: number }> = {
   happy: { notes: [1, 1.18, 1.34], gap: 0.17, long: 0.9, end: 1.15, g: 1 },
   hello: { notes: [1, 1.26], gap: 0.24, long: 1.15, end: 1.1, g: 0.95 },
   curious: { notes: [1.05], gap: 0, long: 1.2, end: 1.35, g: 0.7 },
@@ -52,6 +52,7 @@ const GESTURE: Record<Exclude<VoiceMood, "snore" | "sick">, { notes: number[]; g
   hungry: { notes: [1.05, 0.98], gap: 0.42, long: 1.7, end: 0.85, g: 0.7 },
   sad: { notes: [0.92], gap: 0, long: 2.4, end: 0.68, g: 0.65 },
   tired: { notes: [0.85], gap: 0, long: 2.8, end: 0.6, g: 0.55 },
+  angry: { notes: [0.78, 0.74, 0.9], gap: 0.19, long: 0.85, end: 0.7, g: 1 },
   yum: { notes: [1, 1.12, 1, 1.25], gap: 0.14, long: 0.7, end: 1.05, g: 0.8 },
   wake: { notes: [0.8, 1.2], gap: 0.5, long: 1.9, end: 1.2, g: 0.75 },
 };
@@ -117,6 +118,13 @@ export function speak(o: Out, t: number, speciesId: string, stage: Stage, mood: 
       say(o, t + at, f * 0.8, Math.min(0.12, d), 0.7, g * 0.5);
     }
     say(o, t + 0.75, f * 0.88, d * 2.2, 0.75, g * 0.55);
+    return;
+  }
+  if (mood === "sneeze") {
+    // Coge aire, se aguanta y estornuda.
+    say(o, t, f * 1.05, d * 1.3, 1.35, g * 0.35);
+    hiss(o, t + 0.62, { f: 2600 * PITCH[stage] ** 0.5, to: 1100, q: 0.7, d: 0.2, g: 0.26 });
+    say(o, t + 0.62, f * 1.25, Math.min(0.14, d), 0.7, g * 0.7);
     return;
   }
   if (voice.throat === "kikiriki" && mood === "happy" && stage === "adult") {

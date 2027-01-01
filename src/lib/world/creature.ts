@@ -3,8 +3,9 @@ import type { Mood } from "@/lib/game/mood";
 import { getSpecies } from "@/lib/game/species";
 import type { Stage } from "@/lib/game/types";
 import { buildSickKit, type SickKit } from "./sick-kit";
-import type { PaletteId } from "@/lib/game/personality";
+import type { PaletteId, TraitId } from "@/lib/game/personality";
 import { buildHat } from "./items";
+import { pickHabit, SECONDS, type Habit, type Temper } from "./habits";
 import { tintTree } from "./palette";
 import { buildAnatomy, type Anatomy } from "./anatomy";
 import { UNIT } from "./figure";
@@ -13,6 +14,8 @@ import type { FaceAnchor, JointName } from "./sculpt";
 
 const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 1.06, child: 1.1, teen: 1.07, adult: 1.07 };
 const FLOATERS = new Set(["sombro", "nubea", "umbra"]);
+/** Gestos con cara neutra: con ellos sí se le nota el asco. */
+const CALM_FACE = new Set<string>(["idle", "look", "sit", "wave", "peck", "shake"]);
 const INK = "#1c1230";
 const Z = new THREE.Vector3(0, 0, 1);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -107,6 +110,8 @@ interface Face {
   blink: (amount: number) => void;
   look: (x: number, y: number) => void;
   chew: (amount: number) => void;
+  /** Cejas de enfado: 0 no se ven, 1 ceño fruncido. */
+  frown: (amount: number) => void;
 }
 
 function arc(width: number, bend: number, radius: number) {
@@ -136,6 +141,7 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   const R = UNIT * 0.86 * figure.eyeScale;
   const balls: THREE.Group[] = [];
   const lids: Array<{ closed: THREE.Mesh; happy: THREE.Mesh; gross: THREE.Group }> = [];
+  const brows: THREE.Mesh[] = [];
   const grossBarGeo = new THREE.CapsuleGeometry(R * 0.16, R * 0.85, 4, 8);
   figure.eyes.forEach((eye, i) => {
     const side = i === 0 ? -1 : 1;
@@ -160,7 +166,12 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
     gross.add(upper, lower);
     closed.position.z = happy.position.z = R * 0.2;
     closed.visible = happy.visible = gross.visible = false;
-    node.add(ball, closed, happy, gross);
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(R * 0.2, R * 1.75, 4, 10), ink);
+    brow.rotation.z = Math.PI / 2 + (eye.position.x < 0 ? -0.5 : 0.5);
+    brow.position.set((eye.position.x < 0 ? 1 : -1) * R * 0.1, R * 1.25, R * 0.45);
+    brow.visible = false;
+    brows.push(brow);
+    node.add(ball, closed, happy, gross, brow);
     balls.push(ball);
     lids.push({ closed, happy, gross });
   });
@@ -235,6 +246,13 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
     look(x, y) {
       balls.forEach((b) => b.position.set(x * R * 0.34, y * R * 0.26, 0));
     },
+    frown(amount) {
+      for (const b of brows) {
+        b.visible = amount > 0.02;
+        b.scale.setScalar(Math.max(0.01, amount));
+        b.position.y = R * (1.75 - amount * 0.5);
+      }
+    },
     chew(amount) {
       if (jaw) jaw.position.y = -UNIT * (0.28 + amount * 0.45);
       if (mouths.open) mouths.open.scale.y = 0.3 + amount * 0.8;
@@ -245,13 +263,15 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
   return face;
 }
 
-export type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep" | "petted" | "sit" | "spin" | "sing" | "bow";
+export type Act = "wave" | "refuse" | "idle" | "walk" | "eat" | "cheer" | "shake" | "bathe" | "look" | "peck" | "sleep" | "petted" | "sit" | "spin" | "sing" | "bow" | Habit;
 
 export interface CreatureEvents {
   onStep?: () => void;
   onLand?: (force: number) => void;
   onJump?: () => void;
   onAct?: (act: Act) => void;
+  /** El momento fuerte de un gesto: el pisotón, el estornudo o cada paso de baile. */
+  onBeat?: (act: Act) => void;
 }
 
 /** Una mascota con física propia: gravedad, inercia, pasos, parpadeo y ganas de moverse. */
@@ -308,6 +328,13 @@ export class Creature {
   partner: { x: number; z: number } | null = null;
   /** Se inclina con el móvil: -1 izquierda, 1 derecha. */
   lean = 0;
+  /** Ganas de jugar sin atender: 1 lo pide, 2 está enfadada. */
+  temper: Temper = 0;
+  trait: TraitId | null = null;
+  night = false;
+  private anger = 0;
+  private beats = 0;
+  private habit = "";
   private turns = 1;
 
   private act: Act = "idle";
@@ -504,6 +531,7 @@ export class Creature {
   private set(act: Act, seconds: number) {
     this.act = act;
     this.clock = 0;
+    this.beats = 0;
     this.until = seconds;
     this.events.onAct?.(act);
   }
@@ -527,20 +555,39 @@ export class Creature {
       return;
     }
     const low = this.ill || this.mood === "sad" || this.mood === "tired" || this.mood === "hungry";
-    const roll = Math.random();
-    if (this.act !== "walk" && roll < (low ? 0.3 : 0.62)) {
+    if (this.act !== "walk" && Math.random() < (this.temper === 2 ? 0.15 : low || this.temper ? 0.3 : 0.5)) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random()) * this.roam;
       this.walkTo(this.home.x + Math.cos(a) * r, this.home.z + Math.sin(a) * r * 0.7);
       return;
     }
-    if (low) this.set(roll < 0.7 ? "idle" : "look", rand(1.8, 3.4));
-    else if (roll < 0.72) this.set("look", rand(1.4, 2.4));
-    else if (roll < 0.77) this.set("peck", 1.5);
-    else if (roll < 0.84) this.set("wave", 2);
-    else if (roll < 0.88) this.set("shake", 0.8);
-    else if (roll < 0.93) this.cheer(1);
-    else this.set("idle", rand(1.2, 2.8));
+    // Las almas solo flotan y miran.
+    if (this.soul) return this.set(Math.random() < 0.5 ? "idle" : "look", rand(1.4, 2.8));
+    const habit = pickHabit(Math.random(), { trait: this.trait, temper: low ? 0 : this.temper, weak: low || this.disgusted, tired: this.mood === "tired", night: this.night, last: this.habit });
+    this.habit = habit;
+    if (habit === "cheer") this.cheer(1);
+    else this.set(habit, rand(...SECONDS[habit]));
+  }
+
+  /** Hace un gesto concreto ahora mismo. */
+  perform(habit: Habit) {
+    if (this.asleep) return;
+    this.arrive = null;
+    this.faceTarget = null;
+    this.habit = habit;
+    if (habit === "cheer") this.cheer(1);
+    else this.set(habit, SECONDS[habit][1]);
+  }
+
+  /** Marca el compás de los gestos con golpe. */
+  private beat() {
+    const every = this.act === "stomp" ? 0.3 : this.act === "dance" ? 0.46 : this.act === "beg" ? 0.62 : 0;
+    const due = every ? Math.floor(this.clock / every) : this.act === "sneeze" && this.clock > 0.62 ? 1 : 0;
+    if (due <= this.beats) return;
+    this.beats = due;
+    if (this.act === "beg") this.jump(2.1);
+    else this.squashV += this.act === "sneeze" ? 7 : this.act === "stomp" ? 3.4 : 2;
+    this.events.onBeat?.(this.act);
   }
 
   /** Tamaño sobre el suyo propio (1 = normal). */
@@ -565,6 +612,10 @@ export class Creature {
       if (this.act === "walk" && done) done();
       else this.decide();
     }
+
+    this.beat();
+    const cross = this.temper === 2 && !low && !this.asleep && !this.soul && !["cheer", "petted", "eat", "bathe", "spin", "sing"].includes(this.act);
+    this.anger += ((cross ? 1 : 0) - this.anger) * Math.min(1, dt * 5);
 
     // Desplazamiento
     let heading: number | null = null;
@@ -610,6 +661,11 @@ export class Creature {
       want = this.viewYaw + THREE.MathUtils.clamp(Math.atan2(Math.sin(side), Math.cos(side)), -0.85, 0.85);
     } else if (this.act === "look" && !this.faceTarget) want = this.viewYaw + Math.sin(this.clock * 2.1) * 0.75;
     if (this.act === "refuse") want = this.viewYaw + Math.sin(this.clock * 22) * 0.48 * Math.max(0, 1 - this.clock / this.until);
+    if (this.act === "sulk") {
+      // Da la espalda, pero de vez en cuando mira de reojo si sigues ahí.
+      const peek = this.clock % 2.6 > 1.9 ? 1 : 0;
+      want = this.viewYaw + (peek ? 0.75 : 1.95);
+    } else if (this.act === "stomp" || this.act === "beg" || this.act === "dance") want = this.viewYaw + (this.act === "dance" ? Math.sin(this.clock * 3.4) * 0.5 : 0);
     if (this.asleep) want = 0.35;
     let diff = ((want - this.yaw + Math.PI) % (Math.PI * 2)) - Math.PI;
     if (diff < -Math.PI) diff += Math.PI * 2;
@@ -708,6 +764,36 @@ export class Creature {
       pitch -= 0.06;
       flat -= Math.abs(Math.sin(this.clock * 5)) * 0.04 * calm;
     }
+    const hold = Math.sin(Math.min(1, this.clock / this.until) * Math.PI) ** 0.5;
+    if (this.act === "yawn") {
+      pitch -= 0.1 * hold;
+      flat -= 0.05 * hold;
+    } else if (this.act === "stretch") {
+      pitch -= 0.1 * hold;
+      flat -= 0.13 * hold;
+      roll += Math.sin(this.clock * 2.9) * 0.1 * hold * calm;
+    } else if (this.act === "scratch") roll += (0.12 + Math.sin(this.clock * 26) * 0.02) * hold * calm;
+    else if (this.act === "groom") roll += Math.sin(this.clock * 4.2) * 0.05 * calm;
+    else if (this.act === "dance") {
+      x += Math.sin(this.clock * 6.8) * 0.1 * calm;
+      roll += Math.sin(this.clock * 6.8) * 0.14 * calm;
+      y += Math.abs(Math.sin(this.clock * 6.8)) * 0.07 * calm;
+    } else if (this.act === "sneeze") pitch += this.clock < 0.62 ? -0.24 * (this.clock / 0.62) : 0.42 * Math.max(0, 1 - (this.clock - 0.62) / 0.45);
+    else if (this.act === "doze") {
+      // Da cabezadas: cae despacio y se despierta de golpe.
+      const nod = (this.clock % 2.2) / 2.2;
+      pitch += (nod < 0.85 ? nod * 0.2 : (1 - nod) * 1.1) * calm;
+    } else if (this.act === "stomp") {
+      roll += Math.sin((this.clock / 0.3) * Math.PI) * 0.1 * calm;
+      pitch += 0.1;
+    } else if (this.act === "sulk") pitch += 0.06;
+    else if (this.act === "roll") {
+      // Panza arriba, rebozándose de lado a lado.
+      const down = THREE.MathUtils.smoothstep(this.clock, 0, 0.45) * (1 - THREE.MathUtils.smoothstep(this.clock, this.until - 0.5, this.until));
+      pitch -= 1.25 * down;
+      y += this.halfWidth * 0.3 * down;
+      roll += Math.sin(this.clock * 7) * 0.3 * down * calm;
+    }
     if (!this.asleep) roll -= this.lean * 0.28 * calm;
     if (this.act === "petted") {
       roll += Math.sin(time * 9) * 0.08 * calm;
@@ -724,7 +810,7 @@ export class Creature {
     this.body.rotation.set(pitch, 0, roll + this.topple);
     this.body.scale.set(1 + flat * 0.55 - breath * 0.5, 1 - flat + breath, 1 + flat * 0.55 - breath * 0.5);
 
-    const targetTint = !this.ill && this.mood === "sad" ? "#c6d0f0" : "#ffffff";
+    const targetTint = !this.ill && this.mood === "sad" ? "#c6d0f0" : this.anger > 0.5 && this.act === "stomp" ? "#ffae9c" : "#ffffff";
     this.tint.lerp(new THREE.Color(targetTint), 0.05);
     this.material.color.copy(this.tint);
     this.material.userData.sick.value = this.sickness * (0.82 + Math.sin(time * 1.6) * 0.08);
@@ -760,6 +846,7 @@ export class Creature {
     const joyful = this.act === "cheer" || this.mood === "happy";
     const gross =
       (this.disgusted || this.act === "refuse") &&
+      !(this.act in SECONDS && !CALM_FACE.has(this.act)) &&
       !this.soul &&
       this.faint === 0 &&
       !this.ill &&
@@ -778,13 +865,13 @@ export class Creature {
         ? "closed"
         : this.faint > 0
         ? "half"
-        : this.act === "sleep"
+        : this.act === "sleep" || this.act === "yawn" || this.act === "sneeze" || (this.act === "doze" && this.clock % 2.2 > 0.5)
         ? "closed"
-        : this.act === "cheer" || this.act === "bathe" || this.act === "petted" || this.act === "spin" || this.act === "sing" || eating
+        : this.act === "cheer" || this.act === "bathe" || this.act === "petted" || this.act === "spin" || this.act === "sing" || this.act === "stretch" || this.act === "groom" || this.act === "dance" || this.act === "roll" || eating
           ? "happy"
           : gross
             ? "gross"
-          : this.mood === "tired" || this.ill
+          : this.mood === "tired" || this.ill || this.act === "sulk" || this.act === "doze"
             ? "half"
             : this.act === "sit" && this.mood === "happy"
               ? "happy"
@@ -795,7 +882,7 @@ export class Creature {
         ? "smile"
         : this.faint > 0
         ? this.faint >= 1 ? "flat" : "sad"
-        : eating || this.act === "cheer" || this.act === "sing" || this.act === "spin"
+        : eating || this.act === "cheer" || this.act === "sing" || this.act === "spin" || this.act === "yawn" || this.act === "dance" || this.act === "roll" || this.act === "beg" || this.act === "stomp" || (this.act === "sneeze" && this.clock < 0.8)
         ? "open"
         : gross
         ? "gross"
@@ -803,13 +890,15 @@ export class Creature {
         ? "open"
         : this.ill
           ? "flat"
-          : this.mood === "sad"
+          : this.mood === "sad" || this.anger > 0.5
           ? "sad"
           : this.mood === "tired" || this.act === "sleep"
             ? "flat"
             : "smile"
     );
-    face.chew(gross ? 0 : this.act === "sing" ? 0.35 + Math.abs(Math.sin(this.clock * 7.5)) * 0.65 : eating ? Math.abs(Math.sin(this.clock * 9)) : joyful ? 0.9 : this.mood === "hungry" ? 0.55 + Math.sin(time * 3) * 0.2 : 0);
+    face.chew(gross ? 0 : this.act === "sing" ? 0.35 + Math.abs(Math.sin(this.clock * 7.5)) * 0.65 : eating ? Math.abs(Math.sin(this.clock * 9)) : this.act === "yawn" ? Math.sin(Math.min(1, this.clock / this.until) * Math.PI) * 1.5 : this.act === "stomp" ? 0.4 + Math.abs(Math.sin(this.clock * 10)) * 0.6 : this.act === "beg" || this.act === "dance" || this.act === "roll" ? 0.8 : joyful ? 0.9 : this.mood === "hungry" ? 0.55 + Math.sin(time * 3) * 0.2 : 0);
+
+    face.frown(this.anger);
 
     if (time > this.nextBlink) {
       this.blinkT = 0;
@@ -844,7 +933,7 @@ export class Creature {
     const stride = Math.sin(this.phase);
     const asleep = act === "sleep" || this.faint >= 1;
     const cheering = act === "cheer";
-    this.sit += ((act === "sleep" || act === "sit" ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
+    this.sit += ((act === "sleep" || act === "sit" || act === "doze" ? 1 : 0) - this.sit) * Math.min(1, dt * 5);
 
     // Cabeza: mira, asiente y va un pelín por detrás del cuerpo.
     const nod = act === "eat" ? 0.14 + Math.abs(Math.sin(clock * 9)) * 0.16 : act === "peck" ? Math.max(0, Math.sin(clock * 8.4)) * 0.55 * calm : 0;
@@ -858,6 +947,11 @@ export class Creature {
       const tuck = air ? (this.hopper || cheering ? 0.75 : 0.45) : 0;
       ease(`leg${tag}`, this.hopper && this.sit < 0.05 ? tuck * (this.vy > 0 ? 1.1 : -0.7) : (-step * 0.85 + tuck * 0.5) * (1 - this.sit) - this.sit * 1.3, 0, air ? side * 0.28 : this.sit * side * 0.3, Math.min(1, dt * 22));
 
+      const leg = joints[`leg${tag}`];
+      if (leg && act === "stomp") leg.rotation.x = -Math.max(0, Math.sin((clock / 0.3) * Math.PI + (side > 0 ? 0 : Math.PI))) * 0.9;
+      else if (leg && act === "roll") leg.rotation.x = -0.5 + Math.sin(clock * 11 + side * 1.5) * 0.5 * calm;
+      else if (leg && act === "sulk" && side > 0) leg.rotation.x = -Math.max(0, Math.sin(clock * 9)) * 0.3 * calm;
+
       // Brazos: `lift` los separa del cuerpo, `reach` los echa hacia delante.
       let lift = 0.04 + Math.sin(time * 2.1 + side) * 0.035 * calm;
       let reach = step * 0.8;
@@ -869,6 +963,33 @@ export class Creature {
       else if (act === "shake") reach = Math.sin(clock * 30) * 0.4 * calm;
       if (act === "wave" && side > 0) lift = this.winged ? 1.2 + Math.sin(clock * 11) * 0.35 * calm : 1.95 + Math.sin(clock * 10) * 0.38 * calm;
       if (act === "spin") lift = this.winged ? 1.25 : 1.45;
+      const hold = Math.sin(Math.min(1, clock / this.until) * Math.PI) ** 0.5;
+      if (act === "yawn" && side > 0) {
+        reach = -1.75 * hold;
+        lift = -0.45 * hold;
+      } else if (act === "stretch") lift = (this.winged ? 1.5 : 2.5) * hold;
+      else if (act === "scratch" && side > 0) {
+        lift = (this.winged ? 1.3 : 2.2) * hold;
+        reach = Math.sin(clock * 26) * 0.45 * calm * hold;
+      } else if (act === "groom") {
+        // Se frota la cara con las dos manos.
+        reach = -1.75 + Math.sin(clock * 9 + side) * 0.3 * calm;
+        lift = -0.45 + Math.cos(clock * 9 + side) * 0.15 * calm;
+      } else if (act === "dance") lift = 1.1 + Math.sin(clock * 6.8 + (side > 0 ? 0 : Math.PI)) * 0.8 * calm;
+      else if (act === "roll") {
+        lift = 1 + Math.sin(clock * 9 + side) * 0.4 * calm;
+        reach = -0.7;
+      } else if (act === "beg") {
+        reach = -1.5 + Math.sin(clock * 10) * 0.2 * calm;
+        lift = -0.25;
+      } else if (act === "stomp") {
+        reach = Math.sin(clock * 21 + side) * 0.35 * calm;
+        lift = 0.4;
+      } else if (act === "sulk") {
+        // Brazos cruzados.
+        reach = -1.05;
+        lift = -0.62;
+      }
       if (act === "bow") reach = side > 0 ? -0.9 : 0.5;
       if (act === "sing") {
         // Una mano al pecho y la otra acompaña.
@@ -905,7 +1026,7 @@ export class Creature {
     }
 
     // Cola: cuanto más contenta, más rápido.
-    const joy = cheering || act === "spin" || act === "sing" ? 15 : act === "petted" ? 14 : this.mood === "happy" ? 9 : moving > 0.3 ? 7 : 2.6;
+    const joy = cheering || act === "spin" || act === "sing" || act === "dance" || act === "beg" ? 15 : act === "petted" ? 14 : this.mood === "happy" ? 9 : moving > 0.3 ? 7 : 2.6;
     this.wag += dt * joy;
     const swing = asleep || low ? 0.05 : cheering ? 0.4 : 0.2;
     ease("tail", low ? -0.2 : 0, Math.sin(this.wag) * swing * calm, Math.sin(this.wag) * swing * 0.35 * calm - this.sway.x * 0.2, Math.min(1, dt * 18));

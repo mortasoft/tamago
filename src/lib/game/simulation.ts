@@ -609,11 +609,31 @@ export function applyCleanPoop(input: PetState, now: Date): ActionResult {
   if (pet.poopCount === 0 && pet.hygiene >= 95) {
     return { pet, ok: false, message: "¡Todo está reluciente!" };
   }
-  const cleaned = Math.max(1, pet.poopCount);
-  pet.poopCount = 0;
+  if (pet.poopCount > 0) {
+    pet.poopCount -= 1;
+    pet.poopsCleaned += 1;
+    if (pet.poopCount > 0) {
+      pet.hygiene = roundStat(clamp(pet.hygiene + 25, 0, 90));
+      pet.happiness = roundStat(clamp(pet.happiness + 4));
+      pet = addBond(addXp(pet, 8), 0.4, now);
+      return {
+        pet,
+        ok: true,
+        message: `¡Limpiaste una caca! Todavía ${pet.poopCount === 1 ? "queda 1" : `quedan ${pet.poopCount}`}. (+8 XP)`,
+      };
+    }
+    pet.hygiene = 100;
+    pet.happiness = roundStat(clamp(pet.happiness + 8));
+    pet = addBond(addXp(pet, 14), 0.8, now);
+    return {
+      pet,
+      ok: true,
+      message: `¡Limpiaste todo y ${pet.name} está feliz! (+14 XP)`,
+    };
+  }
   pet.hygiene = 100;
   pet.happiness = roundStat(clamp(pet.happiness + 8));
-  pet.poopsCleaned += cleaned;
+  pet.poopsCleaned += 1;
   pet = addBond(addXp(pet, 14), 0.8, now);
   return {
     pet,

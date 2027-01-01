@@ -385,7 +385,7 @@ export function TamagoApp({
             updateOnboarding({ fed: true });
             animate("feed_snack");
           } else if (action === "clean") {
-            animate("clean");
+            if ((data.pet?.poopCount ?? 0) === 0) animate("clean");
           } else if (action === "use_item" && extra.itemId) {
             const potion = extra.itemId === "vitaminas";
             if (extra.itemId === "peluche") playSound("sparkle");
@@ -472,7 +472,8 @@ export function TamagoApp({
           absorb(data);
           if (data.message) showMessage(data.message);
           playSound(won ? "win" : "lose");
-          if (won) animate("happy");
+          // Jugar le quita el enfado, gane o pierda.
+          animate(won ? "happy" : "played");
           if (onboarding.status === "active") updateOnboarding({ played: true, status: "done" }, true);
         } catch {
           setOffline(true);
@@ -712,6 +713,7 @@ export function TamagoApp({
       asleep: Boolean(alive?.isSleeping && !isPaused),
       paused: Boolean(isPaused),
       eggProgress: alive?.eggProgress ?? 0,
+      craving: canCare ? ((alive?.happiness ?? 100) < 45 ? 1.7 : 1) : undefined,
       evoReady,
       poops: isPaused ? 0 : (alive?.poopCount ?? 0),
       grave: hasFarewell,
@@ -946,6 +948,11 @@ export function TamagoApp({
         onBallCatch={handleBallCatch}
         onDecorInteract={(_itemId, text) => alive && showMessage(`${alive.name} ${text}`)}
         onPlaydate={handlePlaydate}
+        onTemper={(temper) => {
+          if (!alive) return;
+          if (temper === 2) vibrate(40);
+          showMessage(temper === 1 ? `¡${alive.name} quiere jugar contigo!` : temper === 2 ? `${alive.name} está de morros: ¡quiere jugar!` : `${alive.name} ya no está de morros.`);
+        }}
         onChallenger={() => challengerHere && !photo && setActiveModal("duel")}
         onPuddle={() => canCare && !photo && !actionBusy && void performAction("splash_puddle")}
         onForage={(kind) => canCare && !photo && void handleForage(kind)}
@@ -1214,6 +1221,7 @@ export function TamagoApp({
           knownTricks={knownTricks(tricks[alive.id])}
           onResolved={(data) => {
             absorb(data);
+            animate("played");
             if (data.message) showMessage(data.message);
           }}
           onClose={() => setActiveModal("none")}

@@ -269,9 +269,18 @@ describe("simulation engine", () => {
     expect(pet.hunger).toBe(58);
     expect(pet.mealsFed).toBe(1);
 
-    pet = applyCleanPoop(pet, now).pet;
-    expect(pet.poopCount).toBe(0);
-    expect(pet.hygiene).toBe(100);
+    const firstClean = applyCleanPoop(pet, now);
+    expect(firstClean.ok).toBe(true);
+    expect(firstClean.pet.poopCount).toBe(1);
+    expect(firstClean.pet.poopsCleaned).toBe(1);
+    expect(firstClean.pet.hygiene).toBe(65);
+
+    const secondClean = applyCleanPoop(firstClean.pet, now);
+    expect(secondClean.ok).toBe(true);
+    expect(secondClean.pet.poopCount).toBe(0);
+    expect(secondClean.pet.poopsCleaned).toBe(2);
+    expect(secondClean.pet.hygiene).toBe(100);
+    pet = secondClean.pet;
 
     pet = applyHeal(pet, now).pet;
     expect(pet.isSick).toBe(false);
