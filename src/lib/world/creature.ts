@@ -13,7 +13,7 @@ import { getLook } from "./looks";
 import type { FaceAnchor, JointName } from "./sculpt";
 
 const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 1.06, child: 1.1, teen: 1.07, adult: 1.07 };
-const FLOATERS = new Set(["sombro", "nubea", "umbra", "draco_jade"]);
+const FLOATERS = new Set(["sombro", "nubea", "umbra", "draco_jade", "maestro_zen"]);
 /** Gestos con cara neutra: con ellos sí se le nota el asco. */
 const CALM_FACE = new Set<string>(["idle", "look", "sit", "wave", "peck", "shake"]);
 const INK = "#1c1230";

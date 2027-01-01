@@ -5,11 +5,11 @@ import { Creature, putHat } from "../creature";
 import { buildAnatomy } from "../anatomy";
 import { getLook } from "../looks";
 
-const MYTHIC = SPECIES_CATALOG.filter((s) => s.lineage === "dragones" || s.lineage === "hadas" || s.lineage === "fantasma");
+const MYTHIC = SPECIES_CATALOG.filter((s) => s.lineage === "dragones" || s.lineage === "hadas" || s.lineage === "fantasma" || s.lineage === "pelea");
 
-describe("dragones, hadas y fantasmas", () => {
+describe("dragones, hadas, fantasmas y luchadores", () => {
   it("cada una tiene cuerpo propio y proporciones distintas", () => {
-    expect(MYTHIC).toHaveLength(24);
+    expect(MYTHIC).toHaveLength(32);
     const shapes = MYTHIC.map((s) => {
       const look = getLook(s.id);
       expect(look.sculpt, s.id).toBeDefined();
@@ -17,7 +17,7 @@ describe("dragones, hadas y fantasmas", () => {
       const size = new THREE.Box3().setFromObject(a.joints.root).getSize(new THREE.Vector3());
       return [size.x, size.y, size.z].map((v) => v.toFixed(2)).join("×");
     });
-    expect(new Set(shapes).size).toBe(24);
+    expect(new Set(shapes).size).toBe(32);
   });
 
   it("las que vuelan despegan y vuelven al suelo; las hadas y dragones alados tienen alas", () => {

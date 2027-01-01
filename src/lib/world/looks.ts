@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import type { Frame, Look } from "./anatomy";
+import { BIRDS } from "./fauna/birds";
+import { PUPS } from "./fauna/pups";
+import { RABBITS } from "./fauna/rabbits";
+import { RODENTS } from "./fauna/rodents";
 import { DRAGONS } from "./mythic/dragons";
 import { FAIRIES } from "./mythic/fairies";
+import { FIGHTERS } from "./mythic/fighters";
 import { GHOSTS } from "./mythic/ghosts";
 import type { JointName, Sculpt, V3 } from "./sculpt";
 
@@ -154,46 +159,6 @@ const facialDiscs = (color: string): Extra => (s, f) => both((side) => s.patch("
 const hairPuffs = (color: string): Extra => (s, f) => {
   for (const [x, y, z, r] of [[0, 0.98, 0.1, 0.24], [-0.42, 0.84, 0.08, 0.2], [0.42, 0.84, 0.08, 0.2], [0, 0.95, -0.35, 0.24], [-0.7, 0.5, -0.15, 0.18], [0.7, 0.5, -0.15, 0.18]])
     s.blob("head", color, [f.head.r[0] * x, f.head.p[1] + f.head.r[1] * y, f.head.p[2] + z], [r, r * 0.86, r]);
-};
-
-/** Cinta marcial en la frente con nudo detrás. */
-const headband = (color: string): Extra => (s, f) => {
-  const y = f.head.p[1] + f.head.r[1] * 0.44;
-  s.solid("head", color, new THREE.TorusGeometry(f.head.r[0] * 0.92, 0.055, 10, 32), [0, y, f.head.p[2]], [Math.PI / 2, 0, 0]);
-  both((side) =>
-    s.blob("head", color, [side * 0.09, y - 0.08, f.head.p[2] - f.head.r[2] * 0.98], [0.055, 0.16, 0.028], {
-      rot: [0.35, 0, side * 0.35],
-      square: 3,
-    })
-  );
-};
-
-/** Cinturón de dojo o campeón. */
-const belt = (color: string, buckle?: string): Extra => (s, f) => {
-  const y = f.body.p[1] - f.body.r[1] * 0.28;
-  s.solid("body", color, new THREE.TorusGeometry(f.body.r[0] * 0.94, 0.06, 10, 32), [0, y, f.body.p[2]], [Math.PI / 2, 0, 0]);
-  if (buckle) s.blob("body", buckle, [0, y, f.body.r[2] * 0.98], [0.11, 0.08, 0.035], { square: 3 });
-};
-
-/** Guantes de boxeo en las manos (solo en etapas con brazos). */
-const boxingGloves = (color: string): Extra => (s, f) => {
-  if (!f.armLength) return;
-  both((side, tag) => {
-    const [sx, sy, sz] = f.shoulder;
-    const open = 0.62;
-    const c: V3 = [
-      side * (sx + Math.sin(open) * f.armLength),
-      sy - Math.cos(open) * f.armLength,
-      sz + 0.06,
-    ];
-    s.blob(`arm${tag}` as const, color, c, [f.armRadius * 1.65, f.armRadius * 1.55, f.armRadius * 1.55]);
-  });
-};
-
-/** Antifaz de luchador en la cara. */
-const luchadorMask = (color: string, accent: string): Extra => (s, f) => {
-  both((side) => s.patch("head", color, f.head, [side * 0.45, 0.06], [0.32, 0.22], { lift: 0.015 }));
-  s.patch("head", accent, f.head, [0, 0.6], [0.09, 0.36], { lift: 0.016, point: 0.5 });
 };
 
 // ── Especies ──────────────────────────────────────────────
@@ -381,207 +346,19 @@ export const LOOKS: Record<string, Look> = {
     },
   },
 
-  // Aves
-  pollito: { main: "#ffe066", dark: "#f5b82e", light: "#fff6c9", pink: "#ff9d8a", feet: "bird", foot: "#ff922b", beak: { color: "#ff922b", kind: "cone" }, extra: all(tuft("#ffd23f", 3, 0.8), (s, f) => both((side, tag) => { s.pivot(`arm${tag}`, [side * 0.58, 0.62, 0]); s.blob(`arm${tag}`, "#f9ca3f", [side * 0.65, 0.53, 0], [0.07, 0.16, 0.15], { rot: [0, 0, side * 0.5] }); })) },
-  pato: { main: "#ffd93b", dark: "#f2b01e", light: "#fff3b8", pink: "#ff9d8a", arms: "wing", hand: "#f2b01e", feet: "web", foot: "#ff7a2f", beak: { color: "#ff7a2f", kind: "bill" }, tail: "bird", chub: 1.12, extra: all(tuft("#f2b01e", 2, 0.9), scarf("#4db5f0")) },
-  polluelo: { main: "#f0ab66", dark: "#c96a22", light: "#fff0dc", pink: "#ff8787", arms: "wing", feet: "bird", foot: "#f2801e", beak: { color: "#f2801e", kind: "cone" }, tail: "bird", extra: all(tuft("#c96a22", 5, 1.25), (s, f) => { for (const [a, e] of [[-0.9, 0.5], [0.95, 0.35], [-0.2, 0.75]]) s.patch("head", "#c96a22", f.head, [a, e], [0.11, 0.08], { roll: 0.5 }); }) },
-  halcon: {
-    main: "#8f6b48", dark: "#54351f", light: "#f7ead6", pink: "#e8a07a", arms: "wing", feet: "bird", foot: "#ffc23d", beak: { color: "#ffc23d", kind: "hook" }, tail: "bird", blush: false, chub: 1.05,
-    extra: all(tuft("#54351f", 4, 1.15), (s, f) => {
-      both((side) => {
-        s.patch("head", "#f7ead6", f.head, [side * 0.5, -0.2], [0.46, 0.42], { lift: 0.007 });
-        s.patch("head", "#54351f", f.head, [side * 0.42, 0.4], [0.32, 0.07], { roll: side * 0.35, lift: 0.045 });
-        s.patch("head", "#54351f", f.head, [side * 0.66, -0.32], [0.06, 0.26], { point: 0.6, roll: Math.PI });
-      });
-      for (let r = 0; r < 3; r += 1) for (let i = 0; i <= r + 1; i += 1) s.patch("body", "#a9825c", f.body, [(i - (r + 1) / 2) * 0.36, 0.25 - r * 0.34], [0.05, 0.09], { lift: 0.055, point: 0.7, roll: Math.PI });
-    }),
-  },
-  gallina: { main: "#fffaf0", dark: "#e3d2ae", light: "#fff3da", pink: "#ff9ebb", arms: "wing", hand: "#eadbb9", feet: "bird", foot: "#ff9f43", beak: { color: "#ff9f43", kind: "cone" }, chub: 1.42, extra: all(comb("#f0445c", 0.85), (s, f) => { s.pivot("tail", [0, 0.72, -0.3]); for (const a of [-0.6, -0.2, 0.2, 0.6]) s.blob("tail", a * a > 0.1 ? "#e3d2ae" : "#fffaf0", [Math.sin(a) * 0.34, 0.95, -0.42], [0.12, 0.34, 0.07], { rot: [-0.55, 0, -a], taper: -0.2 }); }) },
-  gallo_rey: {
-    main: "#f28a2e", dark: "#a83c12", light: "#ffd98a", pink: "#ff8f8f", arms: "wing", hand: "#c4501a", feet: "bird", foot: "#ffc23d", beak: { color: "#ffc23d", kind: "cone" }, blush: false,
-    extra: all(comb("#ee2f4a", 1.45), ruff("#ffc23d", 1.35), (s, f) => {
-      const y = f.body.p[1];
-      s.pivot("tail", [0, y, -0.38]);
-      ["#146b62", "#1f9c8a", "#e0452f", "#1f9c8a", "#146b62"].forEach((c, i) => {
-        const x = (i - 2) * 0.24;
-        s.tube("tail", c, [[x * 0.2, y, -0.34], [x * 0.9, y + 0.55, -0.62], [x * 1.9, y + 1.0, -0.6], [x * 2.9, y + 0.85 - Math.abs(x) * 0.5, -0.5]], 0.12, 0.05);
-      });
-    }),
-  },
-  pavo_real: {
-    main: "#1fa8c4", dark: "#13667f", light: "#4dd6c8", pink: "#7ee0d2", arms: "wing", hand: "#13667f", feet: "bird", foot: "#d9a441", beak: { color: "#ffd166", kind: "cone" }, chub: 0.88, headSize: 0.92, blush: false, eye: { rim: "#ffffff" },
-    extra: (s, f) => {
-      for (const a of [-0.35, 0, 0.35]) {
-        const e: V3 = [Math.sin(a) * 0.36, top(f) + 0.26, -0.02];
-        s.tube("hat", "#13667f", [[Math.sin(a) * 0.08, top(f) - 0.04, 0], [Math.sin(a) * 0.22, top(f) + 0.12, 0], e], 0.018, 0.014);
-        s.blob("hat", "#ffd166", e, [0.05, 0.06, 0.04]);
-      }
-      // Abanico con ocelos
-      const [cy, z] = [0.72, -0.44];
-      s.pivot("tail", [0, cy, z]);
-      for (const [n, R, off] of [[11, 1.18, 0], [10, 0.88, 0.5]] as const)
-        for (let i = 0; i < n; i += 1) {
-          const a = ((i + off) / (n - 1 + off * 2) - 0.5) * 3.35;
-          const lay = R > 1 ? -0.06 : 0;
-          const dir: V3 = [Math.sin(a), Math.cos(a), 0];
-          s.blob("tail", R > 1 ? "#2aa678" : "#37c48c", [dir[0] * R * 0.58, cy + dir[1] * R * 0.58, z + lay], [0.15, R * 0.52, 0.03], { rot: [0, 0, -a], taper: -0.7 });
-          for (const [c, r, up] of [["#ffd166", 0.115, 0.02], ["#2f6fe0", 0.08, 0.035], ["#13224f", 0.045, 0.05]] as const)
-            s.blob("tail", c, [dir[0] * R * 0.9, cy + dir[1] * R * 0.9, z + lay + up], [r, r * 1.15, 0.02], { rot: [0, 0, -a] });
-        }
-    },
-  },
-  pinguino: {
-    main: "#3b4560", dark: "#252c42", light: "#ffffff", pink: "#ff9ebb", arms: "flipper", hand: "#2c3550", feet: "web", foot: "#ff9f43", beak: { color: "#ff9f43", kind: "cone" }, tail: "stub", chub: 1.18,
-    extra: all(scarf("#ff5c6c"), (s, f) => {
-      both((side) => s.patch("head", "#ffffff", f.head, [side * 0.38, -0.1], [0.42, 0.52], { lift: 0.008 }));
-      s.patch("body", "#ffffff", f.body, [0, -0.1], [0.86, 0.98], { lift: 0.045 });
-    }),
-  },
+  ...BIRDS,
 
-  // Conejos
-  gazapo: { main: "#ffe9ef", dark: "#f3b5c9", light: "#ffffff", ears: "rabbit", earSize: 0.85, tail: "puff", feet: "rabbit" },
-  conejo_miel: { main: "#f3bd84", dark: "#cc8a4e", light: "#fff4e6", ears: "rabbit", tail: "puff", feet: "rabbit", muzzle: "rabbit", nose: "#ff7fa0", hand: "#fff4e6", extra: tuft("#fff4e6", 3, 0.8) },
-  conejo_lop: { main: "#cbb8ff", dark: "#9775fa", light: "#fbf8ff", ears: "lop", earColor: "#a98cf5", tail: "puff", feet: "rabbit", muzzle: "rabbit", nose: "#ff7fa0", hand: "#fbf8ff", extra: all(tuft("#fbf8ff", 3, 1), (s, f) => both((side) => s.blob("body", "#ff8cb8", [side * 0.1, f.body.p[1] + f.body.r[1] * 0.78, f.body.r[2] * 0.86], [0.1, 0.075, 0.045], { rot: [0, 0, side * 0.35] }))) },
-  liebre: { main: "#d99f6c", dark: "#7d4f2e", light: "#fff1de", ears: "rabbit", earSize: 1.28, tail: "puff", tailTip: "#7d4f2e", feet: "rabbit", muzzle: "rabbit", nose: "#e0567a", hand: "#7d4f2e", chub: 0.88, extra: all((s, f) => { s.solid("head", "#ff4d4d", new THREE.TorusGeometry(f.head.r[0] * 0.93, 0.055, 12, 44), [0, f.head.p[1] + 0.2, f.head.p[2]], [Math.PI / 2 - 0.12, 0, 0]); both((side, tag) => s.blob(`ear${tag}`, "#7d4f2e", [side * (0.36 * f.head.r[0] + 0.19), top(f) + 1.0, -0.12], [0.1, 0.16, 0.075], { rot: [-0.08, 0, -side * 0.16], taper: 0.3 })); }) },
-  conejo_nieve: { main: "#f4f9ff", dark: "#bcd3f2", light: "#ffffff", pink: "#ffb3d1", ears: "rabbit", earSize: 0.95, tail: "puff", feet: "rabbit", muzzle: "rabbit", nose: "#ff8fb8", hand: "#cfe2fa", chub: 1.12, extra: all(ruff("#ffffff", 1.15), scarf("#5fb3f2"), (s, f) => { for (const [a, e] of [[0, 0.68], [-0.32, 0.82], [0.32, 0.82]]) s.patch("head", "#bfe0ff", f.head, [a, e], [0.055, 0.055]); }) },
-  conejo_luna: {
-    main: "#ddd2ff", dark: "#9c80f0", light: "#ffffff", ears: "rabbit", earSize: 1.12, earColor: "#cbbcff", tail: "puff", tailTip: "#fff0a8", feet: "rabbit", muzzle: "rabbit", nose: "#ff8fb8", hand: "#ffffff", eye: { color: "#3a2a7a" },
-    extra: all(ruff("#ffffff", 1.15), (s, f) => {
-      // Luna en la frente y aureola de estrellas a la espalda
-      const moon = new THREE.Shape();
-      moon.absarc(0, 0, 0.12, -1.2, 1.2 + Math.PI * 0.55, false);
-      moon.absarc(0.055, 0.02, 0.09, 1.2 + Math.PI * 0.45, -1.0, true);
-      s.solid("head", "#ffd23f", new THREE.ExtrudeGeometry(moon, { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3 }), [0, f.head.p[1] + 0.36, f.head.p[2] + f.head.r[2] * 0.78], [-0.75, 0, 2.4]);
-      s.solid("body", "#ffe07a", new THREE.TorusGeometry(0.86, 0.028, 10, 72), [0, 1.42, -0.5]);
-      for (let i = 0; i < 7; i += 1) {
-        const a = (i / 6 - 0.5) * 4;
-        star(s, "body", "#ffd23f", [Math.sin(a) * 0.86, 1.42 + Math.cos(a) * 0.86, -0.52], i % 2 ? 0.08 : 0.115, [0, 0, -a]);
-      }
-    }),
-  },
-  conejo_zanahoria: {
-    main: "#ffd09a", dark: "#d98f4a", light: "#fff6ea", ears: "rabbit", earSize: 1.02, tail: "puff", feet: "rabbit", muzzle: "rabbit", nose: "#f0607f", chub: 1.1, belly: false,
-    extra: (s, f) => {
-      // Gorro de chef, delantal y zanahoria
-      for (const [x, y, z, r] of [[0, 0.3, 0, 0.22], [-0.17, 0.25, 0.04, 0.17], [0.17, 0.25, 0.04, 0.17], [0, 0.25, 0.15, 0.17], [0, 0.25, -0.14, 0.17]]) s.blob("hat", "#ffffff", [x, top(f) + y, z + 0.12], [r, r * 0.8, r]);
-      s.solid("hat", "#ffffff", new THREE.CylinderGeometry(0.21, 0.21, 0.24, 28), [0, top(f) + 0.06, 0.12]);
-      s.patch("body", "#ffffff", f.body, [0, -0.2], [0.78, 0.86], { lift: 0.05 });
-      s.patch("body", "#ff8c42", f.body, [0, -0.35], [0.26, 0.17], { lift: 0.085 });
-      const [x, y] = [0.42 * 1.1 + 0.36, 0.66];
-      s.blob("armR", "#ff7f24", [x + 0.02, y + 0.02, 0.24], [0.12, 0.36, 0.12], { rot: [0, 0, 2.75], taper: 0.82 });
-      for (const a of [-0.5, 0, 0.5]) leaf(s, "armR", "#51b84f", [x + 0.12 + a * 0.14, y + 0.44, 0.24], 0.85, [0, 0, -a - 0.3]);
-    },
-  },
-  conejo_bosque: {
-    main: "#b48860", dark: "#70492b", light: "#f3e5d0", ears: "rabbit", earSize: 1.2, tail: "puff", feet: "rabbit", muzzle: "rabbit", nose: "#c9586e", hand: "#70492b", chub: 0.94,
-    extra: all(scarf("#4fae5a"), (s, f) => {
-      // Corona de hojas y mochila
-      for (let i = 0; i < 9; i += 1) {
-        const a = (i / 9) * Math.PI * 2;
-        leaf(s, "head", i % 2 ? "#5cc265" : "#3f9a4a", [Math.sin(a) * f.head.r[0] * 0.8, f.head.p[1] + 0.33, f.head.p[2] + Math.cos(a) * f.head.r[2] * 0.8], 0.85, [Math.cos(a) * 0.5, a, 0.9]);
-      }
-      s.blob("body", "#8a5a34", [0, 0.88, -0.5], [0.32, 0.33, 0.19], { square: 3.2 });
-      s.blob("body", "#a9713f", [0, 1.06, -0.55], [0.33, 0.14, 0.18], { square: 3 });
-      for (const [a, e] of [[-0.95, 0.2], [0.95, 0.2], [-1.1, -0.1], [1.1, -0.1]]) s.patch("head", "#8f6440", f.head, [a, e], [0.07, 0.05]);
-    }),
-  },
+  ...RABBITS,
 
-  // Roedores
-  ratoncito: { main: "#d3dce1", dark: "#90a4ae", light: "#ffffff", ears: "round", earSize: 1.25, tail: "mouse" },
-  hamster: { main: "#f5bd78", dark: "#cf8a3f", light: "#fffaf0", ears: "nub", earSize: 1.3, tail: "stub", muzzle: "mouse", nose: "#ff7f96", hand: "#ffd9c2", chub: 1.42, headSize: 1.06, extra: (s, f) => both((side) => { s.blob("head", "#fffaf0", [side * 0.4, f.head.p[1] - 0.19, f.head.p[2] + 0.2], [0.27, 0.24, 0.28]); s.patch("head", "#ff9ebb", { p: [side * 0.4, f.head.p[1] - 0.19, f.head.p[2] + 0.2], r: [0.27, 0.24, 0.28] }, [side * 0.35, 0.1], [0.36, 0.26]); s.patch("head", "#cf8a3f", f.head, [side * 0.16, 1.0], [0.05, 0.26]); }) },
-  raton_pillo: { main: "#93a0ae", dark: "#55626f", light: "#eef1f4", ears: "round", earSize: 1.42, tail: "mouse", muzzle: "mouse", nose: "#ff6f9c", hand: "#ffc2d2", chub: 0.95, extra: all(scarf("#e0453f"), (s, f) => { tuft("#55626f", 3, 0.9)(s, f); s.patch("head", "#55626f", f.head, [0.47, 0.05], [0.33, 0.4], { lift: 0.009 }); s.patch("head", "#eef1f4", f.head, [0.47, 0.04], [0.23, 0.3], { lift: 0.016 }); }) },
-  ardilla: { main: "#dd6f4c", dark: "#96401f", light: "#fff2df", ears: "pointy", earSize: 0.92, tail: "bushy", tailTip: "#f6b45a", muzzle: "mouse", nose: "#5a2618", hand: "#96401f", extra: (s, f) => { both((side) => s.blob(`ear${side < 0 ? "L" : "R"}`, "#96401f", [side * 0.47, top(f) + 0.4, -0.03], [0.045, 0.13, 0.04], { rot: [0, 0, -side * 0.4], taper: 0.8 })); s.blob("armL", "#a8713c", [-0.56, 0.55, 0.2], [0.12, 0.14, 0.12], { taper: -0.5 }); s.blob("armL", "#6e4524", [-0.56, 0.65, 0.2], [0.135, 0.07, 0.135]); s.blob("armL", "#6e4524", [-0.56, 0.74, 0.2], [0.02, 0.05, 0.02]); } },
-  erizo: { main: "#ecd3b8", dark: "#6e5645", light: "#fff4e6", ears: "nub", earSize: 1.2, muzzle: "mouse", nose: "#3b2a26", hand: "#cfa988", chub: 1.12, extra: quills },
-  capibara: {
-    main: "#b97f52", dark: "#75492a", light: "#9c6740", pink: "#8f5a38", ears: "nub", earSize: 0.8, blush: false, muzzle: "capybara", nose: "#4a2c1d", hand: "#75492a", chub: 1.36, headSize: 1.04, belly: false, tail: "stub", eye: { size: 0.78, spread: 0.72 },
-    extra: (s, f) => {
-      // Párpados de paz absoluta
-      both((side) => s.patch("head", "#a87047", f.head, [side * 0.72, 0.24], [0.2, 0.1], { roll: side * -0.2, lift: 0.1 }));
-      s.patch("body", "#d19c6e", f.body, [0, -0.15], [0.68, 0.8], { lift: 0.03 });
-      s.blob("hat", "#ff9326", [0, top(f) + 0.13, 0.04], [0.2, 0.185, 0.2]);
-      s.blob("hat", "#5a7d32", [0, top(f) + 0.31, 0.04], [0.035, 0.03, 0.035]);
-      leaf(s, "hat", "#5cc265", [0.12, top(f) + 0.33, 0.04], 0.85, [0.3, 0, -1.2]);
-    },
-  },
-  raton_queso: {
-    main: "#b3bfcb", dark: "#6d7a88", light: "#fbfcfd", ears: "round", earSize: 1.38, tail: "mouse", muzzle: "mouse", nose: "#ff6f9c", hand: "#ffc2d2", chub: 1.16,
-    extra: (s, f) => {
-      // Cuña de queso y servilleta
-      const wedge = new THREE.Shape();
-      wedge.moveTo(-0.24, -0.13).lineTo(0.24, -0.13).lineTo(0.24, 0.15).lineTo(-0.24, -0.13);
-      const [x, y] = [0.42 * 1.16 + 0.36, 0.68];
-      s.solid("armR", "#ffd23f", new THREE.ExtrudeGeometry(wedge, { depth: 0.2, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3 }), [x, y + 0.1, 0.18]);
-      for (const [dx, dy, r] of [[0.1, 0.06, 0.045], [0.02, 0.0, 0.03], [0.17, 0.0, 0.028]]) s.blob("armR", "#e09f1f", [x + dx, y + dy + 0.03, 0.415], [r, r, 0.015]);
-      s.blob("body", "#ff5c6c", [0, f.body.p[1] + 0.2, f.body.r[2] * 0.92], [0.25, 0.22, 0.05], { rot: [-0.35, 0, 0], taper: -0.8 });
-      both((side) => s.blob("hat", "#ff5c6c", [side * 0.13, top(f) + 0.02, 0.2], [0.02, 0.02, 0.02]));
-      s.blob("hat", "#ffffff", [0, top(f) + 0.12, 0.02], [0.27, 0.13, 0.27]);
-      s.solid("hat", "#ffffff", new THREE.CylinderGeometry(0.19, 0.19, 0.12, 24), [0, top(f) + 0.02, 0.02]);
-    },
-  },
-  chinchilla: { main: "#cfd6e2", dark: "#8d98ad", light: "#ffffff", pink: "#ff99c8", ears: "round", earSize: 1.5, earColor: "#aab4c6", muzzle: "mouse", nose: "#ff7fae", hand: "#ffd6e6", chub: 1.24, extra: all(ruff("#ffffff", 1.35), (s, f) => { const y = f.body.p[1] - 0.25; s.pivot("tail", [0, y, -0.38]); for (const [x, h, r] of [[0.3, 0.02, 0.17], [0.56, 0.18, 0.23], [0.72, 0.48, 0.25], [0.7, 0.8, 0.19]]) s.blob("tail", r > 0.22 ? "#aab4c6" : "#cfd6e2", [x, y + h, -0.46], [r, r * 1.05, r * 0.85]); both((side) => { for (const e of [-0.3, 0]) s.blob("head", "#e6ebf3", [side * f.head.r[0] * 0.95, f.head.p[1] + e * 0.6, 0], [0.15, 0.16, 0.16]); }); }) },
+  ...RODENTS,
 
-  // Cachorros
-  cachorrito: { main: "#f2c79f", dark: "#a5683d", light: "#fff8ee", ears: "floppy", earColor: "#a5683d", tail: "dog", extra: (s, f) => s.patch("head", "#a5683d", f.head, [0.47, 0.06], [0.33, 0.38], { lift: 0.007 }) },
-  perrito_shiba: { main: "#f09a4a", dark: "#c96f2d", light: "#fffaf0", ears: "cat", earSize: 0.92, tail: "curl", tailTip: "#fffaf0", muzzle: "dog", hand: "#fffaf0", extra: all(mask("#fffaf0", 0), brows("#fffaf0"), scarf("#e0453f")) },
-  gatito_michi: { main: "#c3cad3", dark: "#6c7683", light: "#ffffff", ears: "cat", tail: "cat", tailTip: "#6c7683", muzzle: "cat", nose: "#ff7fa0", hand: "#ffffff", extra: all(stripes("#6c7683"), (s, f) => { s.solid("body", "#4db5f0", new THREE.TorusGeometry(f.body.r[0] * 0.6, 0.05, 12, 32), [0, f.head.p[1] - f.head.r[1] * 0.9, 0.01], [Math.PI / 2, 0, 0]); s.blob("body", "#ffd23f", [0, f.head.p[1] - f.head.r[1] * 1.02, f.body.r[2] * 0.82], [0.08, 0.08, 0.07]); }) },
-  corgi: { main: "#f5a54e", dark: "#c97b2c", light: "#ffffff", ears: "pointy", earSize: 1.12, tail: "stub", muzzle: "dog", hand: "#ffffff", chub: 1.24, extra: all(mask("#ffffff", 0.15), ruff("#ffffff", 1.1)) },
-  gatito_calico: { main: "#fffaf2", dark: "#4b4550", light: "#ffffff", ears: "cat", earSize: 1.05, tail: "cat", tailTip: "#4b4550", muzzle: "cat", nose: "#ff7fa0", extra: (s, f) => { s.patch("head", "#f2994a", f.head, [0.62, 0.52], [0.5, 0.46], { lift: 0.007 }); s.patch("head", "#4b4550", f.head, [-0.7, 0.62], [0.42, 0.36], { lift: 0.007, roll: 0.4 }); s.patch("body", "#f2994a", f.body, [1.1, 0.1], [0.45, 0.4]); s.patch("body", "#4b4550", f.body, [-1.2, -0.3], [0.4, 0.45]); s.blob("legR", "#f2994a", [0.18, 0.2, 0.0], [0.135, 0.13, 0.135]); s.blob("hat", "#ff5c8a", [0.34, top(f) - 0.02, 0.24], [0.045, 0.045, 0.045]); for (const a of [0.55, 2.6]) s.blob("hat", "#ff5c8a", [0.34 + Math.cos(a) * 0.1, top(f) - 0.02 + Math.sin(a) * 0.06, 0.23], [0.1, 0.075, 0.04], { rot: [0, 0, a > 1 ? -0.3 : 0.3] }); } },
-  lobo_nieve: { main: "#7f8da3", dark: "#465065", light: "#ffffff", ears: "pointy", earSize: 1.02, tail: "none", muzzle: "dog", nose: "#262b38", hand: "#ffffff", eye: { color: "#1f6fc4" }, extra: all(mask("#ffffff", 0.07), brows("#ffffff"), ruff("#ffffff", 1.35), (s, f) => { const y = f.body.p[1] - 0.15; s.pivot("tail", [0, y, -0.36]); s.blob("tail", "#7f8da3", [0.34, y + 0.16, -0.48], [0.18, 0.34, 0.17], { rot: [0, 0, -0.95] }); s.blob("tail", "#7f8da3", [0.66, y + 0.6, -0.44], [0.24, 0.42, 0.21], { rot: [0, 0, -0.05], taper: 0.2 }); s.blob("tail", "#ffffff", [0.62, y + 0.96, -0.42], [0.2, 0.28, 0.19], { rot: [0, 0, 0.35], taper: 0.6 }); }) },
-  panda_oso: {
-    main: "#ffffff", dark: "#33363f", light: "#ffffff", ears: "round", earSize: 0.95, earColor: "#33363f", muzzle: "dog", hand: "#33363f", chub: 1.28, belly: false, tail: "stub", eye: { rim: "#ffffff" },
-    extra: (s, f) => {
-      both((side, tag) => {
-        s.patch("head", "#33363f", f.head, [side * 0.52, -0.03], [0.32, 0.42], { roll: side * -0.5, lift: 0.011 });
-        const [sx, sy, sz] = f.shoulder;
-        s.blob(`arm${tag}`, "#33363f", [side * (sx + 0.13), sy - 0.18, sz + 0.02], [0.14, 0.33, 0.14], { rot: [0, 0, side * 0.62], square: 2.8 });
-        s.blob(`leg${tag}`, "#33363f", [side * f.hip[0], 0.28, 0], [0.17, 0.27, 0.17], { square: 3 });
-      });
-      s.patch("body", "#33363f", f.body, [0, 0.95], [0.95, 0.4], { lift: 0.02 });
-      const [x, y] = [0.42 * 1.28 + 0.36, 0.66];
-      for (let i = 0; i < 4; i += 1) s.solid("armR", i % 2 ? "#69c15c" : "#4fa84a", new THREE.CylinderGeometry(0.05, 0.055, 0.21, 14), [x + 0.02, y - 0.26 + i * 0.21, 0.24]);
-      leaf(s, "armR", "#7ed36a", [x + 0.14, y + 0.52, 0.24], 0.95, [0, 0, -0.9]);
-      leaf(s, "armR", "#5cc265", [x - 0.08, y + 0.56, 0.24], 0.9, [0, 0, 0.6]);
-    },
-  },
-  tigre_mini: { main: "#ff962e", dark: "#3a2f33", light: "#fffaf0", ears: "round", earSize: 0.88, tail: "none", muzzle: "dog", nose: "#e0607a", hand: "#fffaf0", chub: 1.08, extra: all(stripes("#3a2f33"), ruff("#fffaf0", 1), (s, f) => { const y = f.body.p[1] - 0.2; s.pivot("tail", [0, y, -0.36]); s.tube("tail", (t) => (t > 0.86 || Math.floor(t * 11) % 2 ? "#3a2f33" : "#ff962e"), [[0, y, -0.3], [0.36, y - 0.04, -0.55], [0.76, y + 0.24, -0.45], [0.76, y + 0.7, -0.35], [0.98, y + 0.96, -0.3]], 0.1, 0.115); }) },
+  ...PUPS,
 
   ...DRAGONS,
 
   ...FAIRIES,
 
-  // Pelea
-  punos: {
-    main: "#f4a261", dark: "#c96f2d", light: "#fff3e0", pink: "#ff9ebb", hand: "#e63946",
-    extra: all(headband("#e63946"), tuft("#c96f2d", 2, 0.7)),
-  },
-  karatekin: {
-    main: "#f4a261", dark: "#c96f2d", light: "#f8f9fa", pink: "#ff9ebb", hand: "#f8f9fa",
-    extra: all(headband("#e63946"), belt("#2b2d42")),
-  },
-  boxin: {
-    main: "#457b9d", dark: "#1d3557", light: "#f1faee", pink: "#ff9ebb", hand: "#e63946", chub: 1.08,
-    extra: all(boxingGloves("#e63946"), belt("#ffd166")),
-  },
-  ninjato: {
-    main: "#3a405a", dark: "#1f2438", light: "#f1faee", pink: "#8d99ae", hand: "#1f2438", ears: "pointy", earSize: 0.9,
-    extra: all(headband("#e63946"), scarf("#e63946")),
-  },
-  sumoko: {
-    main: "#e9c46a", dark: "#c9973e", light: "#fff8e6", pink: "#ff9ebb", hand: "#e9c46a", chub: 1.32,
-    extra: all(belt("#264653", "#e76f51"), (s, f) => s.blob("hat", "#264653", [0, top(f) + 0.1, -0.02], [0.15, 0.12, 0.15], { taper: 0.4 })),
-  },
-  maestro_zen: {
-    main: "#f4a261", dark: "#c96f2d", light: "#f1faee", pink: "#ff9ebb", hand: "#f1faee",
-    extra: all(headband("#d62828"), belt("#d62828", "#ffd166"), brows("#f1faee")),
-  },
-  campeon_ring: {
-    main: "#e63946", dark: "#9b1c26", light: "#fff8e6", pink: "#ff9ebb", hand: "#ffd166", chub: 1.15,
-    extra: all(boxingGloves("#ffd166"), belt("#2b2d42", "#ffd166"), crown("#ffd166", "#e63946")),
-  },
-  luchador_tigre: {
-    main: "#ff9f1c", dark: "#2b2d42", light: "#fff8e6", pink: "#ff9ebb", hand: "#e63946", ears: "cat", earSize: 0.95,
-    extra: all(luchadorMask("#2b2d42", "#e63946"), belt("#e63946", "#ffd166")),
-  },
+  ...FIGHTERS,
 
   ...GHOSTS,
 };

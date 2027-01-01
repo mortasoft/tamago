@@ -28,6 +28,8 @@ export interface Figure {
   /** Acimut y elevación de los ojos sobre la cabeza. */
   eyes: [number, number];
   mouth: V3;
+  /** Dónde nace el pico, si la especie lo lleva. */
+  beak?: V3;
   /** Coronilla y anchura, para los sombreros. */
   crown: V3;
   hatWidth?: number;
@@ -358,10 +360,11 @@ function finish(s: Sculpt, look: Look, stage: Stage, material: THREE.Material, f
 export function buildAnatomy(look: Look, stage: Stage, material: THREE.Material): Anatomy {
   if (look.sculpt) {
     const s = new Sculpt();
-    const { head, body, eyes, mouth, crown, hatWidth } = look.sculpt(s, stage);
+    const { head, body, eyes, mouth, beak, crown, hatWidth } = look.sculpt(s, stage);
     return finish(s, look, stage, material, {
       eyes: [-eyes[0], eyes[0]].map((a) => onSurface(head, a, eyes[1])),
       mouth: { position: new THREE.Vector3(...mouth), normal: new THREE.Vector3(0, 0, 1) },
+      beak: beak && { position: new THREE.Vector3(...beak), normal: new THREE.Vector3(0, 0, 1) },
       crown,
       halfWidth: body.r[0],
       headWidth: hatWidth ?? head.r[0] * 2,
