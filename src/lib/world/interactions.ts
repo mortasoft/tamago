@@ -32,6 +32,9 @@ export const DECOR_BEHAVIORS: Record<string, DecorBehavior> = {
   mesa_te: { act: "sit", duration: 4, offset: 0.9, sparkle: "heart", message: "se sienta a tomar el té." },
   baul: { act: "cheer", duration: 2.2, offset: 0.8, sparkle: "star", message: "rebusca entre los juguetes." },
   lampara_lava: { act: "look", duration: 3.4, offset: 0.75, sparkle: null, message: "se queda mirando las burbujas." },
+  lampara_seta: { act: "sit", duration: 4, offset: 0.75, sparkle: "star", message: "se acurruca bajo la seta." },
+  bola_nieve: { act: "look", duration: 3.6, offset: 0.75, sparkle: "star", message: "mira caer la nieve de la bola." },
+  telescopio: { act: "look", duration: 4, offset: 0.8, sparkle: "star", message: "busca la Luna con el telescopio." },
 };
 
 const MAX_APPROACH_RADIUS = 1.85;

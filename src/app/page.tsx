@@ -4,6 +4,7 @@ import { TamagoApp } from "@/components/TamagoApp";
 import { getDb } from "@/db";
 import { bestiaryUnlocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { writeDiary } from "@/lib/diary-service";
 import { petStateToDTO, rowToUserPublic } from "@/lib/game/mapper";
 import { SPECIES_CATALOG } from "@/lib/game/species";
 import { getProgress } from "@/lib/progress-service";
@@ -26,6 +27,7 @@ export default async function HomePage({
 
   const now = new Date();
   const pet = await getSimulatedActivePet(user, now);
+  await writeDiary(user, pet, now);
   const db = getDb();
   const unlocks = await db
     .select({ speciesId: bestiaryUnlocks.speciesId })

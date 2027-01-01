@@ -59,14 +59,21 @@ export interface WorldState {
   nestEgg?: string | null;
   decor?: DecorDTO[];
   /** Graduadas que viven en esta isla. */
-  residents?: Array<Pick<ResidentDTO, "id" | "speciesId" | "palette"> & { trait?: TraitId; tricks?: TrickId[] }>;
+  residents?: Array<
+    Pick<ResidentDTO, "id" | "speciesId" | "palette"> & {
+      trait?: TraitId | null;
+      tricks?: TrickId[];
+      /** Mascota que viene de visita: conserva su edad, su tamaño y su sombrero. */
+      guest?: { stage: Stage; hat: string | null };
+    }
+  >;
   /** Carácter, si ya se conoce: decide a qué juega y qué canta. */
   trait?: TraitId | null;
   /** Trucos que ya domina. */
   tricks?: TrickId[];
 }
 
-export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}`;
+export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}` | `play:${string}`;
 
 export type EvolvePhase = "start" | "reveal" | "end";
 
@@ -790,12 +797,12 @@ export class World {
         if (here.home.x !== x || here.home.z !== z) here.position.copy(here.home.set(x, 0, z));
         return;
       }
-      const pet = this.makePet(r.speciesId, getSpecies(r.speciesId).stage, r.palette);
-      pet.setHat("birrete");
+      const pet = this.makePet(r.speciesId, r.guest?.stage ?? getSpecies(r.speciesId).stage, r.palette);
+      pet.setHat(r.guest ? r.guest.hat : "birrete");
       pet.home.set(x, 0, z);
       pet.roam = 0.55;
       pet.position.copy(pet.home);
-      pet.resize(0.72);
+      pet.resize(r.guest ? 0.9 : 0.72);
       this.residents.set(r.id, pet);
     });
   }
@@ -904,6 +911,7 @@ export class World {
       this.sparkle(new THREE.Vector3(0, 0.9, 0.3), 3, ["heart"]);
       return;
     }
+    if (action.startsWith("play:")) return void this.playWith(action.slice(5));
     const pet = this.pet;
     if (!pet || this.busy) return;
     if (action === "feed_meal" || action === "feed_snack" || action.startsWith("item:") || action === "clean" || action === "heal" || action.startsWith("trick:")) {
@@ -1745,7 +1753,7 @@ export class World {
       if (hits(friend.position.clone().setY(friend.position.y + friend.height * 0.36), friend.height * 0.42)) {
         if (this.playWith(id)) return;
         friend.gesture("wave", 2.4);
-        this.handlers.onVoice?.(friend.speciesId, "adult", "hello", this.panOf(friend.position));
+        this.handlers.onVoice?.(friend.speciesId, this.friend(id)?.guest?.stage ?? "adult", "hello", this.panOf(friend.position));
         this.sparkle(friend.position.clone().setY(friend.height * 0.75), 3, ["heart"]);
         this.handlers.onResident?.(id);
         return;

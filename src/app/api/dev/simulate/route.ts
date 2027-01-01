@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -12,7 +12,10 @@ import {
 import { GRADUATION } from "@/lib/game/lifecycle";
 import { getProgress } from "@/lib/progress-service";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { diaryEntries, diaryFacts, expeditions, users } from "@/db/schema";
+import { writeDiary } from "@/lib/diary-service";
+import { dayKey } from "@/lib/game/calendar";
+import { previousDay } from "@/lib/game/diary";
 import { SPECIES_BY_ID } from "@/lib/game/species";
 import {
   createNewEgg,
@@ -33,6 +36,8 @@ const devSimSchema = z.object({
     "add_coins",
     "nest_egg",
     "ready_graduate",
+    "trip_back",
+    "write_diary",
   ]),
   hours: z.number().min(0.1).max(168).optional(),
   xp: z.number().int().min(10).max(5000).optional(),
@@ -169,6 +174,20 @@ export async function POST(request: NextRequest) {
       pet.isSick = false;
       pet.careScoreSum = 90;
       pet.careScoreTicks = 1;
+      break;
+    }
+    case "trip_back": {
+      await getDb().update(expeditions).set({ returnsAt: now }).where(and(eq(expeditions.userId, user.id), isNull(expeditions.claimedAt)));
+      break;
+    }
+    case "write_diary": {
+      // Lo vivido hoy pasa a ser de ayer, y se escribe ya.
+      const today = dayKey(now, user.timezone);
+      const yesterday = previousDay(today);
+      await getDb().delete(diaryEntries).where(and(eq(diaryEntries.petId, pet.id), eq(diaryEntries.day, yesterday)));
+      await getDb().delete(diaryFacts).where(and(eq(diaryFacts.petId, pet.id), eq(diaryFacts.day, yesterday)));
+      await getDb().update(diaryFacts).set({ day: yesterday }).where(and(eq(diaryFacts.petId, pet.id), eq(diaryFacts.day, today)));
+      await writeDiary(user, pet, now);
       break;
     }
     case "kill": {

@@ -311,6 +311,95 @@ export const ROOM: Record<string, () => LiveModel> = {
     };
   },
 
+  lampara_seta: () => {
+    const live = still((k) => {
+      k.add(cyl(0.34, 0.38, 0.08, 28), "#7a5334", { p: [0, 0.04, 0], top: "#a87a4e" }).add(cyl(0.1, 0.16, 0.8, 20), "#f5ead6", { p: [0, 0.45, 0], top: "#ffffff" });
+      k.add(cyl(0.05, 0.07, 0.24, 12), "#f5ead6", { p: [0.24, 0.18, 0.12] });
+    })();
+    const glow = new THREE.MeshStandardMaterial({ color: "#63bdf5", emissive: "#3f9fff", emissiveIntensity: 0.25, roughness: 0.45 });
+    const cap = (r: number, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), glow);
+      mesh.position.set(x, y, z);
+      const under = new THREE.Mesh(new THREE.CircleGeometry(r, 30), glow);
+      under.rotation.x = Math.PI / 2;
+      under.position.copy(mesh.position);
+      live.root.add(mesh, under);
+    };
+    cap(0.48, 0, 0.82, 0);
+    cap(0.15, 0.24, 0.29, 0.12);
+    const dots = new Kit();
+    [[0, 1.16, 0.33], [-0.27, 1.04, 0.32], [0.29, 1.03, 0.31], [0.05, 1.29, 0.08], [-0.38, 1.03, -0.05], [0.38, 1.05, -0.03]].forEach(([x, y, z]) => dots.add(ball(0.055, 12, 8), "#f4ffff", { p: [x, y, z] }));
+    live.root.add(dots.build());
+    return { root: live.root, update: (time, night) => void (glow.emissiveIntensity = 0.25 + night * (1 + Math.sin(time * 1.3) * 0.2)) };
+  },
+  bola_nieve: () => {
+    const live = still((k) => {
+      k.add(cyl(0.4, 0.46, 0.5, 30), "#a86a3c", { p: [0, 0.25, 0], top: "#dca06a" }).add(cyl(0.34, 0.38, 0.14, 30), "#d9434f", { p: [0, 0.57, 0], top: "#ff8a7a" });
+      k.add(new THREE.SphereGeometry(0.34, 26, 10, 0, Math.PI * 2, 0, Math.PI / 2), "#dff1ff", { p: [0, 0.64, 0], s: [1, 0.3, 1], top: "#ffffff" });
+      k.add(box(0.2, 0.16, 0.18, 0.02), "#e9a06a", { p: [-0.08, 0.82, 0] }).add(cone(0.19, 0.16, 4), "#ffffff", { p: [-0.08, 0.97, 0], r: [0, Math.PI / 4, 0] });
+      k.add(cone(0.1, 0.18, 10), "#2f8f63", { p: [0.16, 0.84, 0.03], top: "#8fd9b0" }).add(cone(0.075, 0.15, 10), "#2f8f63", { p: [0.16, 0.95, 0.03], top: "#ffffff" });
+    })();
+    const snowGeo = ball(0.014, 6, 4);
+    const snowMat = new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.35 });
+    const flakes = Array.from({ length: 16 }, () => {
+      const f = new THREE.Mesh(snowGeo, snowMat);
+      live.root.add(f);
+      return f;
+    });
+    const glass = new THREE.Mesh(ball(0.42, 32, 22), new THREE.MeshPhysicalMaterial({ color: "#dff4ff", transparent: true, opacity: 0.22, roughness: 0.03, depthWrite: false }));
+    glass.position.y = 0.95;
+    glass.renderOrder = 2;
+    live.root.add(glass);
+    return {
+      root: live.root,
+      update: (time) =>
+        flakes.forEach((f, i) => {
+          const fall = (time * (0.09 + (i % 4) * 0.02) + i * 0.137) % 1;
+          const y = 0.3 - fall * 0.52;
+          const reach = Math.sqrt(Math.max(0, 0.37 ** 2 - y * y)) * (0.25 + ((i * 7) % 10) / 14);
+          const a = i * 2.4 + Math.sin(time * 0.5 + i) * 0.3;
+          f.position.set(Math.cos(a) * reach, 0.95 + y, Math.sin(a) * reach);
+        }),
+    };
+  },
+  telescopio: still((k) => {
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      k.add(cyl(0.03, 0.035, 0.95, 10), "#8f5a30", { p: [Math.cos(a) * 0.2, 0.43, Math.sin(a) * 0.2], r: [Math.sin(a) * -0.42, 0, Math.cos(a) * 0.42], top: "#c98d52" });
+    }
+    k.add(ball(0.1), "#e8b83d", { p: [0, 0.9, 0], top: "#ffe9a0" });
+    const tilt: [number, number, number] = [0, 0, -0.95];
+    const along = (d: number): [number, number, number] => [Math.sin(0.95) * d, 1.02 + Math.cos(0.95) * d, 0];
+    k.add(cyl(0.13, 0.13, 0.62, 24), "#3f55b8", { p: along(0.1), r: tilt, top: "#7f95f0" }).add(cyl(0.165, 0.165, 0.34, 24), "#3f55b8", { p: along(0.5), r: tilt, top: "#7f95f0" }).add(cyl(0.085, 0.085, 0.3, 20), "#2b3a86", { p: along(-0.32), r: tilt });
+    [[0.68, 0.18], [0.33, 0.175], [-0.2, 0.14], [-0.48, 0.1]].forEach(([d, r]) => k.add(cyl(r, r, 0.05, 24), "#e8b83d", { p: along(d), r: tilt, top: "#ffe9a0" }));
+    k.add(cyl(0.14, 0.14, 0.06, 24), "#bfe8ff", { p: along(0.69), r: tilt });
+  }),
+
+  cuadro_flores: still((k) => {
+    k.add(box(0.9, 0.9, 0.07, 0.03), "#ffffff", { top: "#f6efe2" }).add(box(0.74, 0.74, 0.02, 0.005), "#dff0d8", { p: [0, 0, 0.035], top: "#fbfff4" });
+    [[-0.17, 0.06, "#e85f93"], [0.15, 0.15, "#7a8cf0"], [0.03, -0.08, "#ffb13d"]].forEach(([x, y, color]) => {
+      const [cx, cy] = [x as number, y as number];
+      k.add(new THREE.PlaneGeometry(0.018, 0.24 + cy), "#5f9a4c", { p: [cx * 0.75, (cy - 0.28) / 2, 0.048], r: [0, 0, -cx * 0.7] });
+      for (let i = 0; i < 6; i += 1) k.add(new THREE.CircleGeometry(0.052, 16), color as string, { p: [cx + Math.cos(i * 1.047) * 0.072, cy + Math.sin(i * 1.047) * 0.072, 0.052] });
+      k.add(new THREE.CircleGeometry(0.04, 16), "#fff3b0", { p: [cx, cy, 0.056] });
+    });
+  }),
+  movil_conchas: moving(
+    (k) => k.add(ball(0.05), "#8f5a30", { p: [0, 0.42, 0.14] }).add(cyl(0.02, 0.02, 0.2, 8), "#8f5a30", { p: [0, 0.42, 0.05], r: [Math.PI / 2, 0, 0] }),
+    (k) => {
+      k.add(cyl(0.026, 0.026, 1.0, 10), "#b9824f", { r: [0, 0, Math.PI / 2], p: [0, -0.1, 0], top: "#e2b07a" }).add(cyl(0.008, 0.008, 0.12, 6), "#f5ead6", { p: [0, -0.04, 0] });
+      [-0.42, -0.21, 0, 0.21, 0.42].forEach((x, i) => {
+        const drop = 0.28 + (i % 2) * 0.16;
+        k.add(cyl(0.006, 0.006, drop, 6), "#f5ead6", { p: [x, -0.1 - drop / 2, 0] });
+        for (let j = 0; j < 5; j += 1) {
+          const a = (j - 2) * 0.36;
+          k.add(ball(0.035, 12, 8), ["#ff977c", "#ffd166", "#8fd0f0"][i % 3], { p: [x + Math.sin(a) * 0.05, -0.17 - drop + Math.cos(a) * 0.05, 0], s: [0.7, 2, 0.5], r: [0, 0, -a], top: "#fff4ea" });
+        }
+      });
+    },
+    [0, 0.4, 0.14],
+    (node, time) => void node.rotation.set(Math.sin(time * 1.1) * 0.05, 0, Math.sin(time * 0.9) * 0.09)
+  ),
   cuadro_isla: still((k) => {
     k.add(box(0.98, 0.74, 0.07, 0.03), "#c98d52", { top: "#f0bd86" }).add(box(0.84, 0.6, 0.02, 0.005), "#7cc7f2", { p: [0, 0, 0.035], top: "#d6f0ff" });
     k.add(new THREE.CircleGeometry(0.08, 20), "#ffd84d", { p: [0.24, 0.16, 0.05] });

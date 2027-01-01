@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { getEvent } from "@/lib/game/calendar";
 import { fits, slotsOf } from "@/lib/game/house";
-import { ITEMS, ITEMS_BY_ID, type ItemDef, type ItemKind } from "@/lib/game/items";
+import { forSale, ITEMS, ITEMS_BY_ID, type ItemDef, type ItemKind } from "@/lib/game/items";
 import { PALETTES } from "@/lib/game/personality";
 import { getSpecies } from "@/lib/game/species";
 import type { PetDTO, ProgressDTO } from "@/lib/game/types";
@@ -19,6 +19,7 @@ const KIND_LABELS: Record<ItemKind, string> = {
   decor: "Muebles de exterior",
   room: "Para la casa",
   egg: "Huevos",
+  material: "Materiales",
 };
 const KINDS: ItemKind[] = ["food", "tool", "hat", "decor", "room", "egg"];
 
@@ -48,6 +49,8 @@ export function BagModal({
   const indoors = island === "casa";
   const place = ISLANDS.find((i) => i.id === island);
   const furniture = [...owned("decor"), ...owned("room")];
+  const crafts = ITEMS.filter((i) => i.craft);
+  const travels = progress.residents.length > 0 || owned("material").length > 0;
   const empty = progress.eggs.length === 0 && Object.keys(progress.inventory).length === 0;
 
   async function send(url: string, body: unknown) {
@@ -191,6 +194,65 @@ export function BagModal({
             </section>
           )}
 
+          {travels && (
+            <section>
+              <h3 className="section-title">Recuerdos de viaje</h3>
+              <p className="text-sm font-semibold mb-1">
+                Los materiales los traen las graduadas de sus expediciones. Con ellos haces cosas para la casa que no están en la tienda.
+              </p>
+              {owned("material").length > 0 && (
+                <ul className="item-grid my-2">
+                  {owned("material").map((item) => (
+                    <li key={item.id} className="item-tile">
+                      <ItemSprite id={item.id} size={56} />
+                      <span>{item.name}</span>
+                      <span className="item-count">
+                        <span aria-hidden>×{count(item)}</span>
+                        <span className="sr-only">{count(item)} en la mochila</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <ul className="row-list">
+                {crafts.map((item) => {
+                  const parts = Object.entries(item.craft!).map(([id, need]) => ({ id, need, have: progress.inventory[id] ?? 0 }));
+                  return (
+                    <li key={item.id} className="flex items-center gap-3 py-2">
+                      <ItemSprite id={item.id} size={56} className="shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-extrabold">
+                          {item.name}
+                          {count(item) > 0 && <span className="font-bold"> · tienes {count(item)}</span>}
+                        </p>
+                        <ul className="flex flex-wrap gap-x-3 text-sm font-semibold">
+                          {parts.map((p) => (
+                            <li key={p.id} className="inline-flex items-center gap-1">
+                              <ItemSprite id={p.id} size={22} />
+                              <span className="tabular-nums">
+                                {Math.min(p.have, p.need)} de {p.need}
+                                <span className="sr-only"> {ITEMS_BY_ID[p.id].name}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || parts.some((p) => p.have < p.need)}
+                        onClick={() => void send("/api/progress", { op: "craft", itemId: item.id })}
+                        aria-label={`Hacer ${item.name}`}
+                        className="claim-button"
+                      >
+                        Hacer
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           {progress.eggs.length > 0 && (
             <section>
               <h3 className="section-title">Huevos</h3>
@@ -198,7 +260,7 @@ export function BagModal({
                 {progress.eggs.map((egg) => (
                   <li key={egg.id} className="item-tile">
                     <CreatureSprite speciesId={egg.speciesId} palette={egg.palette} size={64} />
-                    <span>{egg.parentName ? `De ${egg.parentName}` : getSpecies(egg.speciesId).name}</span>
+                    <span>{egg.parentName ? `De ${egg.parentName}` : egg.origin === "expedicion" ? "De expedición" : getSpecies(egg.speciesId).name}</span>
                     <span className="text-xs font-bold">{PALETTES[egg.palette].name}</span>
                   </li>
                 ))}
@@ -210,7 +272,7 @@ export function BagModal({
       ) : (
         KINDS.map((kind) => {
           const event = getEvent(progress.day)?.id;
-          const items = ITEMS.filter((i) => i.kind === kind && (!i.event || i.event === event));
+          const items = ITEMS.filter((i) => i.kind === kind && forSale(i) && (!i.event || i.event === event));
           return (
             <section key={kind}>
               <h3 className="section-title">{KIND_LABELS[kind]}</h3>

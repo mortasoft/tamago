@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { remember } from "@/lib/diary-service";
 import { petStateToDTO } from "@/lib/game/mapper";
 import { applyMinigameResult } from "@/lib/game/simulation";
 import type { Deed } from "@/lib/game/missions";
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
       if (won) deeds.push(`win_${game}` as Deed);
     }
     await track(user, deeds, now);
+    await remember(user, result.pet, [[won ? "win" : "lose"]], now);
     coins = await payForGame(user, won, score, now);
   }
 

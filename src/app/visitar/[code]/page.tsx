@@ -13,7 +13,7 @@ export default async function VisitPage({ params }: { params: Promise<{ code: st
   const anon = cookieStore.get("tamago_visitor")?.value ?? null;
   const visitorId = user ? `u:${user.id.slice(0, 12)}` : anon ? `g:${anon}` : null;
 
-  const visit = await getVisitIsland(code, visitorId, user?.id ?? null);
+  const visit = await getVisitIsland(code, visitorId, user);
   if (!visit) {
     return (
       <main className="min-h-dvh grid place-items-center p-6 bg-gradient-to-b from-[#6cc3ff] to-[#e6f6d8] text-[#1f2438]">

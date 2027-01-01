@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { remember, type Memory } from "@/lib/diary-service";
 import { petStateToDTO, rowToUserSettings } from "@/lib/game/mapper";
 import {
   applyCleanPoop,
@@ -99,6 +100,8 @@ export async function POST(request: NextRequest) {
   const settings = rowToUserSettings(user);
   const itemId = parsed.data.itemId ?? null;
   const deeds: Deed[] = [];
+  /** Lo que contará esta noche en su diario. */
+  const memories: Memory[] = [];
   let result;
   let saved = false;
   try {
@@ -111,23 +114,34 @@ export async function POST(request: NextRequest) {
       if (result.ok) {
         deeds.push("hatch");
         if (pet.palette !== "normal") deeds.push("rare");
+        memories.push(["hatch"]);
         await addMoment(result.pet, "nacer", now);
       }
       break;
     case "feed_meal":
       result = applyFeed(pet, "meal", now);
-      if (result.ok) deeds.push("feed");
+      if (result.ok) {
+        deeds.push("feed");
+        memories.push(["feed"]);
+      }
       break;
     case "feed_snack":
       result = applyFeed(pet, "snack", now);
-      if (result.ok) deeds.push("feed");
+      if (result.ok) {
+        deeds.push("feed");
+        memories.push(["feed"]);
+      }
       break;
     case "clean":
       result = applyCleanPoop(pet, now);
-      if (result.ok) deeds.push("clean");
+      if (result.ok) {
+        deeds.push("clean");
+        memories.push(["clean"]);
+      }
       break;
     case "heal":
       result = applyHeal(pet, now);
+      if (result.ok && pet.isSick) memories.push(["heal"]);
       break;
     case "toggle_lights":
       result = applyToggleLights(pet, settings, now);
@@ -139,25 +153,38 @@ export async function POST(request: NextRequest) {
       result = applyConfirmEvolution(pet, now);
       if (result.ok) {
         if (result.pet.stage === "adult") deeds.push("adult");
+        memories.push(["evolve", getSpecies(result.pet.speciesId).name]);
         await addMoment(result.pet, "evolucionar", now);
       }
       break;
     case "pet":
       result = applyPetting(pet, now);
-      if (result.ok) deeds.push("pet");
+      if (result.ok) {
+        deeds.push("pet");
+        memories.push(["pet"]);
+      }
       break;
     case "travel":
       result = applyTravel(pet, parsed.data.island ?? "", now);
-      if (result.ok && pet.stage !== "egg") deeds.push("travel");
+      if (result.ok && pet.stage !== "egg") {
+        deeds.push("travel");
+        memories.push(["travel", parsed.data.island!]);
+      }
       break;
     case "use_item": {
       result = applyItem(pet, itemId ?? "", now);
       if (result.ok) {
         await spendItem(user, itemId!, result.pet);
         saved = true;
-        if (ITEMS_BY_ID[itemId!].kind === "food") deeds.push("feed", "special");
+        if (ITEMS_BY_ID[itemId!].kind === "food") {
+          deeds.push("feed", "special");
+          memories.push([result.favorite ? "favorite" : "special", itemId!]);
+        } else if (pet.isSick && !result.pet.isSick) memories.push(["heal"]);
         if (result.favorite) deeds.push("favorite");
-      } else await persistPetState(result.pet); // Recuerda lo que no le gusta.
+      } else {
+        await persistPetState(result.pet); // Recuerda lo que no le gusta.
+        if (itemId === pet.dislikedFood && result.pet.discoveries.includes("dislike")) memories.push(["refuse", itemId]);
+      }
       break;
     }
     case "equip": {
@@ -176,6 +203,7 @@ export async function POST(request: NextRequest) {
       result = { pet: { ...pet, nestEgg: false }, ok: true, message: "¡Huevo guardado en la mochila!" };
       saved = true;
       deeds.push("egg");
+      memories.push(["egg"]);
       break;
     case "trick": {
       const { trick } = parsed.data;
@@ -185,6 +213,7 @@ export async function POST(request: NextRequest) {
       if (practice.ok) {
         deeds.push("trick");
         if (practice.learned) deeds.push("learn");
+        memories.push([practice.learned ? "learn" : "trick", trick]);
         if (practice.gain) {
           await savePractice(practice.pet, trick, practice.gain);
           saved = true;
@@ -195,7 +224,7 @@ export async function POST(request: NextRequest) {
     case "friend":
       result = applyPlaydate(pet, now);
       if (result.ok) {
-        await savePlaydate(result.pet, parsed.data.friendId ?? "");
+        memories.push(["friend", await savePlaydate(result.pet, parsed.data.friendId ?? "")]);
         saved = true;
         deeds.push("friend");
       }
@@ -207,6 +236,7 @@ export async function POST(request: NextRequest) {
         saved = true;
         await addMoment(result.pet, "graduar", now);
         deeds.push("graduate");
+        memories.push(["graduate"]);
       }
       break;
   }
@@ -215,6 +245,7 @@ export async function POST(request: NextRequest) {
     await persistPetState(result.pet);
   }
   await track(user, deeds, now);
+  await remember(user, result.pet, memories, now);
   } catch (error) {
     if (!(error instanceof GameError)) throw error;
     return NextResponse.json({ ok: false, message: error.message, pet: petStateToDTO(pet, now) });

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  expeditions,
   pets,
   pushAlertLogs,
   pushSubscriptions,
@@ -10,6 +11,7 @@ import {
 import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
 import { evaluatePushAlerts, simulatePet } from "@/lib/game/simulation";
 import type { AlertType } from "@/lib/game/types";
+import { destination, ofPlace } from "@/lib/game/expeditions";
 import { persistPetState } from "@/lib/pet-service";
 import {
   ensureWebPushConfigured,
@@ -59,6 +61,39 @@ const ALERT_COPY: Record<AlertType, (name: string) => { title: string; body: str
   }),
 };
 
+/** Envía un aviso a todos los dispositivos de un jugador. Devuelve a cuántos llegó. */
+async function notify(subs: Array<typeof pushSubscriptions.$inferSelect>, payload: { title: string; body: string; tag: string }) {
+  let sent = 0;
+  for (const sub of subs) {
+    const res = await sendWebPushNotification(sub, { ...payload, url: "/" });
+    if (res.ok) sent += 1;
+    else if (res.expired) await getDb().delete(pushSubscriptions).where(eq(pushSubscriptions.id, sub.id));
+  }
+  return sent;
+}
+
+/** Avisa una sola vez de cada graduada que ha vuelto de su expedición. */
+async function announceReturns(userId: string, subs: Array<typeof pushSubscriptions.$inferSelect>, now: Date) {
+  const db = getDb();
+  const back = await db
+    .select({ id: expeditions.id, island: expeditions.island, name: pets.name })
+    .from(expeditions)
+    .innerJoin(pets, eq(pets.id, expeditions.petId))
+    .where(and(eq(expeditions.userId, userId), isNull(expeditions.claimedAt), isNull(expeditions.notifiedAt), lte(expeditions.returnsAt, now)));
+  let sent = 0;
+  for (const trip of back) {
+    const place = destination(trip.island);
+    const delivered = await notify(subs, {
+      title: `¡${trip.name} ha vuelto!`,
+      body: `Regresa ${place ? ofPlace(place.label) : "de su expedición"} con la mochila llena. Ve al Santuario a recibirla.`,
+      tag: `tamago-trip-${trip.id}`,
+    });
+    if (delivered) await db.update(expeditions).set({ notifiedAt: now }).where(eq(expeditions.id, trip.id));
+    sent += delivered;
+  }
+  return sent;
+}
+
 async function runOnce(): Promise<void> {
   const pushReady = ensureWebPushConfigured();
   const db = getDb();
@@ -90,6 +125,8 @@ async function runOnce(): Promise<void> {
   for (const userId of userIds) {
     const user = userMap.get(userId);
     if (!user) continue;
+    const userSubs = subsByUser.get(userId) ?? [];
+    if (pushReady) sentCount += await announceReturns(userId, userSubs, now);
 
     const activePets = await db
       .select()
@@ -114,8 +151,6 @@ async function runOnce(): Promise<void> {
     const alerts = evaluatePushAlerts(simulated);
     if (alerts.length === 0) continue;
 
-    const userSubs = subsByUser.get(userId) ?? [];
-
     for (const alertType of alerts) {
       const cooldownSince = new Date(now.getTime() - (SLOW_COOLDOWN_MS[alertType] ?? COOLDOWN_MS));
       const recent = await db
@@ -133,24 +168,8 @@ async function runOnce(): Promise<void> {
       if (recent[0]) continue;
 
       const copy = ALERT_COPY[alertType](simulated.name);
-      let delivered = false;
-
-      for (const sub of userSubs) {
-        const res = await sendWebPushNotification(sub, {
-          title: copy.title,
-          body: copy.body,
-          url: "/",
-          tag: `tamago-${simulated.id}-${alertType}`,
-        });
-        if (res.ok) {
-          delivered = true;
-          sentCount += 1;
-        } else if (res.expired) {
-          await db
-            .delete(pushSubscriptions)
-            .where(eq(pushSubscriptions.id, sub.id));
-        }
-      }
+      const delivered = await notify(userSubs, { ...copy, tag: `tamago-${simulated.id}-${alertType}` });
+      sentCount += delivered;
 
       if (delivered) {
         await db.insert(pushAlertLogs).values({

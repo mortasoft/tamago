@@ -15,6 +15,38 @@ const bowl = () => new THREE.LatheGeometry([[0.001, 0], [0.3, 0], [0.62, 0.3], [
 
 /** Comidas y utensilios: apoyados en el suelo, de unos 1,5 de alto. */
 const SMALL: Record<string, Model> = {
+  flor_prensada: (k) => {
+    k.add(box(1.25, 1.5, 0.06, 0.04), "#f3e6c8", { p: [0, 0.78, 0], r: [-0.12, 0, 0.06], top: "#fffaf0" });
+    k.add(cyl(0.025, 0.025, 0.75, 8), "#5f9a4c", { p: [0.02, 0.5, 0.11], r: [-0.12, 0, 0.1] }).add(ball(0.14), "#6fb45a", { p: [0.18, 0.5, 0.11], s: [1.2, 0.5, 0.15], r: [0, 0, 0.6] });
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      k.add(ball(0.17), "#e85f93", { p: [Math.cos(a) * 0.23 - 0.02, 1.02 + Math.sin(a) * 0.23, 0.06], s: [1, 1, 0.16], top: "#ffb3cf" });
+    }
+    k.add(ball(0.13), "#f5b83d", { p: [-0.02, 1.02, 0.1], s: [1, 1, 0.35], top: "#ffe08a" });
+  },
+  concha: (k) => {
+    for (let i = 0; i < 7; i += 1) {
+      const a = (i - 3) * 0.27;
+      k.add(ball(0.24), i % 2 ? "#ffb59a" : "#ff977c", { p: [Math.sin(a) * 0.55, 0.28 + Math.cos(a) * 0.55, -Math.abs(i - 3) * 0.03], s: [0.62, 2.3, 0.55], r: [0, 0, -a], top: "#ffe9dc" });
+    }
+    k.add(box(0.62, 0.2, 0.26, 0.09), "#f08468", { p: [0, 0.14, 0], top: "#ffb59a" });
+  },
+  seta_luz: (k) => {
+    k.add(cyl(0.16, 0.24, 0.75, 20), "#f5ead6", { p: [0, 0.37, 0], top: "#ffffff" }).add(dome(0.66), "#3f7fe0", { p: [0, 0.66, 0], s: [1, 0.95, 1], top: "#8ff0ff" }).add(cyl(0.64, 0.5, 0.08, 30), "#cfeeff", { p: [0, 0.64, 0] });
+    [[0, 1.12, 0.42, 0.11], [-0.36, 0.92, 0.38, 0.08], [0.38, 0.95, 0.34, 0.09], [0.1, 1.27, 0.05, 0.08]].forEach(([x, y, z, r]) => k.add(ball(r, 14, 10), "#eaffff", { p: [x, y, z] }));
+    k.add(cyl(0.06, 0.09, 0.28, 12), "#f5ead6", { p: [0.48, 0.14, 0.2] }).add(dome(0.22), "#3f7fe0", { p: [0.48, 0.26, 0.2], top: "#8ff0ff" });
+  },
+  cristal_hielo: (k) => {
+    [[0, 0.75, 0, 0.27, 1.25, 0], [-0.33, 0.48, 0.08, 0.19, 0.8, 0.38], [0.34, 0.52, 0.05, 0.2, 0.86, -0.36], [0.1, 0.36, 0.3, 0.15, 0.55, -0.15]].forEach(([x, y, z, r, h, tilt]) =>
+      k.add(cyl(r * 0.9, r, h, 6), "#5fb4ec", { p: [x, y - 0.12, z], r: [0, 0.3, tilt], top: "#dff6ff" }).add(new THREE.ConeGeometry(r * 0.9, r * 1.3, 6), "#dff6ff", { p: [x - Math.sin(tilt) * (h / 2 + r * 0.62), y - 0.12 + Math.cos(tilt) * (h / 2 + r * 0.62), z], r: [0, 0.3, tilt], top: "#ffffff" })
+    );
+  },
+  polvo_lunar: (k) => {
+    k.add(new THREE.LatheGeometry([[0.001, 0], [0.5, 0.02], [0.58, 0.2], [0.58, 0.72], [0.4, 0.95], [0.3, 1.0], [0.3, 1.1]].map(([x, y]) => new THREE.Vector2(x, y)), 34), "#8f86e8", { top: "#dcd6ff" });
+    k.add(cyl(0.27, 0.3, 0.24, 24), "#b9824f", { p: [0, 1.2, 0], top: "#e2b07a" });
+    k.add(starShape(0.24, 0.06), "#ffe27a", { p: [0, 0.48, 0.56] });
+    [[-0.34, 0.72, 0.42], [0.36, 0.3, 0.44], [0.3, 0.75, 0.42]].forEach(([x, y, z]) => k.add(ball(0.05, 10, 8), "#fff6c9", { p: [x, y, z] }));
+  },
   manzana: (k) => {
     k.add(ball(0.55), "#c9203a", { p: [0, 0.52, 0], s: [1.08, 0.96, 1.08], top: "#ff6a5e" });
     k.add(cyl(0.035, 0.05, 0.32, 8), "#6b4326", { p: [0.02, 1.12, 0], r: [0, 0, -0.2] });

@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
-import { and, count, desc, eq, gte, inArray, isNotNull, like, notLike, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, notLike, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   albumEntries,
   bestiaryUnlocks,
+  diaryEntries,
+  expeditions,
   inventoryItems,
   islandDecor,
   pets,
@@ -11,12 +13,14 @@ import {
   userClaims,
   userCounters,
   users,
+  visitNotes,
+  type PetRow,
   type UserRow,
 } from "@/db/schema";
-import { HOME_ISLAND, isIsland, ISLANDS } from "@/lib/world/island-list";
+import { HOME_ISLAND, isIsland, ISLANDS, type IslandId } from "@/lib/world/island-list";
 import { dayKey, eventClaimKey, getEvent } from "./game/calendar";
 import { fits, slotsOf } from "./game/house";
-import { coinsForGame, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
+import { coinsForGame, forSale, GAME_COINS_PER_DAY, ITEMS_BY_ID } from "./game/items";
 import { addBond } from "./game/lifecycle";
 import { ACHIEVEMENTS, getDailyMissions, MISSION_BOND, MISSION_BONUS, type Deed } from "./game/missions";
 import { inheritGenes, isPalette, isTrait, makePersonality, RARE_PALETTES, SHOP_RARE_CHANCE } from "./game/personality";
@@ -27,7 +31,7 @@ import type { AlbumEntryDTO, PetState, ProgressDTO, StoredEggDTO } from "./game/
 import { createNewEgg, getSimulatedActivePet, persistPetState } from "./pet-service";
 
 type Db = ReturnType<typeof getDb>;
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export const MAX_PHOTOS = 24;
 export const MAX_PHOTO_BYTES = 400_000;
@@ -35,17 +39,21 @@ export const MAX_PHOTO_BYTES = 400_000;
 /** Error que el jugador puede entender; se devuelve con código 400. */
 export class GameError extends Error {}
 
-const affected = (result: unknown) => (result as [{ affectedRows: number }])[0].affectedRows;
-const palette = (value: string) => (isPalette(value) ? value : "normal");
+export const affected = (result: unknown) => (result as [{ affectedRows: number }])[0].affectedRows;
+export const palette = (value: string) => (isPalette(value) ? value : "normal");
+export const traitOf = (row: Pick<PetRow, "id" | "trait">) => (isTrait(row.trait) ? row.trait : makePersonality(row.id).trait);
+/** Isla donde vive una graduada. */
+export const residence = (row: Pick<PetRow, "favoriteIsland" | "speciesId">): IslandId =>
+  isIsland(row.favoriteIsland) ? row.favoriteIsland : HOME_ISLAND[getSpecies(row.speciesId).lineage];
 
-async function bump(tx: Tx, userId: string, key: string, amount: number) {
+export async function bump(tx: Tx, userId: string, key: string, amount: number) {
   await tx
     .insert(userCounters)
     .values({ userId, key, value: amount })
     .onDuplicateKeyUpdate({ set: { value: sql`${userCounters.value} + ${amount}` } });
 }
 
-async function addItem(tx: Tx, userId: string, itemId: string, qty = 1) {
+export async function addItem(tx: Tx, userId: string, itemId: string, qty = 1) {
   await tx
     .insert(inventoryItems)
     .values({ userId, itemId, qty })
@@ -99,7 +107,7 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
   const db = getDb();
   const day = dayKey(now, user.timezone);
   const today = `d:${day}:`;
-  const [account, counterRows, todayRows, claimRows, items, eggs, decor, graduates, unlocks] = await Promise.all([
+  const [account, counterRows, todayRows, claimRows, items, eggs, decor, graduates, unlocks, trips, diary, mail] = await Promise.all([
     db.select({ coins: users.coins }).from(users).where(eq(users.id, user.id)),
     db.select().from(userCounters).where(and(eq(userCounters.userId, user.id), notLike(userCounters.key, "d:%"))),
     db.select().from(userCounters).where(and(eq(userCounters.userId, user.id), like(userCounters.key, `${today}%`))),
@@ -114,6 +122,14 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
       .orderBy(desc(pets.graduatedAt))
       .limit(100),
     db.select({ total: count() }).from(bestiaryUnlocks).where(eq(bestiaryUnlocks.userId, user.id)),
+    db.select().from(expeditions).where(and(eq(expeditions.userId, user.id), isNull(expeditions.claimedAt))),
+    db
+      .select({ petId: diaryEntries.petId, day: diaryEntries.day })
+      .from(diaryEntries)
+      .where(and(eq(diaryEntries.userId, user.id), isNull(diaryEntries.readAt)))
+      .orderBy(desc(diaryEntries.day))
+      .limit(1),
+    db.select({ total: count() }).from(visitNotes).where(and(eq(visitNotes.userId, user.id), isNull(visitNotes.seenAt))),
   ]);
 
   const counters: Record<string, number> = {};
@@ -130,6 +146,7 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
   }));
   const event = getEvent(day);
   const known = unlocks[0]?.total ?? 0;
+  const away = new Map(trips.map((t) => [t.petId, { island: t.island as IslandId, returnsAt: t.returnsAt.toISOString() }]));
 
   return {
     coins: account[0]?.coins ?? 0,
@@ -160,21 +177,24 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
       name: g.name,
       speciesId: g.speciesId,
       palette: palette(g.palette),
-      trait: isTrait(g.trait) ? g.trait : makePersonality(g.id).trait,
+      trait: traitOf(g),
       friendship: friends[g.id] ?? 0,
-      island: isIsland(g.favoriteIsland) ? g.favoriteIsland : HOME_ISLAND[getSpecies(g.speciesId).lineage],
+      island: residence(g),
       level: g.level,
       generation: g.generation,
       bornAt: g.bornAt.toISOString(),
       graduatedAt: (g.graduatedAt ?? g.lastSimulatedAt).toISOString(),
+      trip: away.get(g.id) ?? null,
     })),
     tricks,
+    diary: diary[0] ?? null,
+    mail: mail[0]?.total ?? 0,
   };
 }
 
 export async function buyItem(user: UserRow, itemId: string, now = new Date()): Promise<string> {
   const item = ITEMS_BY_ID[itemId];
-  if (!item) throw new GameError("Eso no está en la tienda.");
+  if (!item || !forSale(item)) throw new GameError("Eso no está en la tienda.");
   if (item.event && getEvent(dayKey(now, user.timezone))?.id !== item.event)
     throw new GameError(`${item.name} solo se vende durante su fiesta.`);
 
@@ -299,16 +319,17 @@ export async function savePractice(pet: PetState, trick: TrickId, gain: number) 
   });
 }
 
-/** Apunta un rato de juego con una graduada del jugador. */
-export async function savePlaydate(pet: PetState, friendId: string) {
-  await getDb().transaction(async (tx) => {
+/** Apunta un rato de juego con una graduada del jugador. Devuelve su nombre. */
+export async function savePlaydate(pet: PetState, friendId: string): Promise<string> {
+  return getDb().transaction(async (tx) => {
     const [friend] = await tx
-      .select({ id: pets.id })
+      .select({ name: pets.name })
       .from(pets)
       .where(and(eq(pets.id, friendId), eq(pets.userId, pet.userId), eq(pets.status, "graduated")));
     if (!friend) throw new GameError("Esa mascota no vive en tu Santuario.");
     await bump(tx, pet.userId, friendKey(friendId), 1);
     await persistPetState(pet, tx);
+    return friend.name;
   });
 }
 
@@ -415,6 +436,7 @@ export async function getAlbum(userId: string): Promise<AlbumEntryDTO[]> {
       palette: albumEntries.palette,
       createdAt: albumEntries.createdAt,
       imageType: albumEntries.imageType,
+      island: albumEntries.island,
     })
     .from(albumEntries)
     .where(eq(albumEntries.userId, userId))
@@ -428,6 +450,7 @@ export async function getAlbum(userId: string): Promise<AlbumEntryDTO[]> {
     palette: palette(r.palette),
     createdAt: r.createdAt.toISOString(),
     hasImage: r.imageType !== null,
+    island: isIsland(r.island) ? r.island : null,
   }));
 }
 

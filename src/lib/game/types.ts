@@ -217,7 +217,7 @@ export interface StoredEggDTO {
   id: string;
   speciesId: string;
   palette: PaletteId;
-  origin: "herencia" | "tienda";
+  origin: "herencia" | "tienda" | "expedicion";
   parentName: string | null;
   generation: number;
 }
@@ -235,6 +235,8 @@ export interface ResidentDTO {
   generation: number;
   bornAt: string;
   graduatedAt: string;
+  /** Expedición en curso o recién terminada, hasta que la recibas. */
+  trip: { island: IslandId; returnsAt: string } | null;
 }
 
 export interface DecorDTO {
@@ -257,16 +259,45 @@ export interface ProgressDTO {
   residents: ResidentDTO[];
   /** Puntos de práctica por mascota. */
   tricks: Record<string, TrickBook>;
+  /** Página del diario más reciente sin leer. */
+  diary: { petId: string; day: string } | null;
+  /** Mensajes de visitas sin leer. */
+  mail: number;
 }
 
 export interface AlbumEntryDTO {
   id: string;
-  kind: "nacer" | "evolucionar" | "huevo" | "graduar" | "foto";
+  kind: "nacer" | "evolucionar" | "huevo" | "graduar" | "foto" | "postal";
   petName: string;
   speciesId: string;
   palette: PaletteId;
   createdAt: string;
   hasImage: boolean;
+  /** Solo en las postales. */
+  island: IslandId | null;
+}
+
+export interface DiaryEntryDTO {
+  petId: string;
+  petName: string;
+  day: string;
+  stage: Stage;
+  speciesId: string;
+  palette: PaletteId;
+  /** Una frase por línea. */
+  text: string;
+  unread: boolean;
+}
+
+export interface VisitNoteDTO {
+  id: string;
+  from: string;
+  petName: string | null;
+  speciesId: string | null;
+  palette: PaletteId;
+  text: string;
+  createdAt: string;
+  unread: boolean;
 }
 
 export interface SpeciesDef {

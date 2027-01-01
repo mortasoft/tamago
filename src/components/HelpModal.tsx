@@ -86,6 +86,22 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
           </p>
         </section>
         <section>
+          <h3 className="font-extrabold text-base mb-2">Expediciones</h3>
+          <p>
+            Desde el Santuario puedes mandar a dos graduadas de viaje a la vez. Vuelven en unas horas con
+            materiales para hacer recuerdos, a veces una postal y, muy rara vez, un huevo. Cuanto más lejos
+            van, más tardan y más suerte pueden tener. Su carácter y su nivel también cuentan.
+          </p>
+        </section>
+        <section>
+          <h3 className="font-extrabold text-base mb-2">El diario y las visitas</h3>
+          <p>
+            Cada noche tu mascota escribe lo que ha hecho, y al día siguiente lo lees. Cambia de voz según
+            crece. Si visitas la isla de un amigo con tu sesión iniciada, viene contigo, juega con la suya y
+            puedes dejar un mensaje.
+          </p>
+        </section>
+        <section>
           <h3 className="font-extrabold text-base mb-2">Monedas</h3>
           <p>
             Se ganan con minijuegos, misiones y logros, y se gastan en la tienda de la mochila. Las

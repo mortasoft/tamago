@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { remember } from "@/lib/diary-service";
 import { getSimulatedActivePet } from "@/lib/pet-service";
 import {
   addMoment,
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
       throw new GameError(`El álbum guarda ${MAX_PHOTOS} fotos. Borra alguna para hacer sitio.`);
     await addMoment(pet, "foto", now, photo);
     await track(user, ["photo"], now);
+    await remember(user, pet, [["photo"]], now);
     return NextResponse.json({ message: "Foto guardada en el álbum.", progress: await getProgress(user, now) });
   } catch (error) {
     if (!(error instanceof GameError)) throw error;

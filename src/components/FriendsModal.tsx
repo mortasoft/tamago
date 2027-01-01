@@ -1,15 +1,20 @@
 "use client";
 
 import { Check, Copy, ExternalLink, Gift, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { VisitNoteDTO } from "@/lib/game/types";
 import { useRemote } from "@/lib/use-remote";
 import { GameDialog, LoadError } from "./GameDialog";
+import { CreatureSprite } from "./PixelSprite";
+
+const DATE = new Intl.DateTimeFormat("es", { day: "numeric", month: "short" });
 
 interface VisitMeResponse {
   code: string;
   url: string;
   hostName: string;
   giftsReceived: number;
+  notes: VisitNoteDTO[];
 }
 
 function parseInputCode(raw: string): string | null {
@@ -22,8 +27,19 @@ function parseInputCode(raw: string): string | null {
   return `${up.slice(0, 4)}-${up.slice(4, 8)}-${up.slice(8, 12)}`;
 }
 
-export function FriendsModal({ onClose }: { onClose: () => void }) {
+export function FriendsModal({ onSeen, onClose }: { onSeen: () => void; onClose: () => void }) {
   const { data, status, reload } = useRemote<VisitMeResponse>("/api/visit/me");
+  const notes = data?.notes ?? [];
+  const unread = notes.some((n) => n.unread);
+  useEffect(() => {
+    if (!unread) return;
+    void fetch("/api/visit/me", { method: "POST" })
+      .then((res) => res.ok && onSeen())
+      .catch(() => {});
+    // Solo al abrir con mensajes nuevos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unread]);
+
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +135,32 @@ export function FriendsModal({ onClose }: { onClose: () => void }) {
             </>
           )}
         </section>
+
+        {notes.length > 0 && (
+          <section className="rounded-2xl bg-white/90 p-4 border-2 border-[#1f2438]/10">
+            <h3 className="font-display text-base">Buzón</h3>
+            <ul className="row-list">
+              {notes.map((n) => (
+                <li key={n.id} className="flex items-center gap-3 py-2">
+                  {n.speciesId ? (
+                    <CreatureSprite speciesId={n.speciesId} palette={n.palette} size={44} className="shrink-0" />
+                  ) : (
+                    <span className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-[#eef1f8] font-display" aria-hidden>
+                      {n.from.charAt(0)}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-extrabold break-words">{n.text}</p>
+                    <p className="text-xs font-semibold break-words">
+                      {n.petName ? `${n.from} y ${n.petName}` : n.from} · {DATE.format(new Date(n.createdAt))}
+                    </p>
+                  </div>
+                  {n.unread && <span className="news-chip shrink-0">Nuevo</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <form onSubmit={handleVisit} className="rounded-2xl bg-white/90 p-4 space-y-3 border-2 border-[#1f2438]/10">
           <h3 className="font-display text-base">Visitar una isla</h3>

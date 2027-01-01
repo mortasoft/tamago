@@ -1,15 +1,19 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, GraduationCap, MapPin, PartyPopper, Sparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, Gift, GraduationCap, MapPin, PartyPopper, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { petVoice, playSound } from "@/lib/audio";
+import type { Haul } from "@/lib/expedition-service";
+import { destination, formatWait, TRIP_LIMIT } from "@/lib/game/expeditions";
 import { getSpecies } from "@/lib/game/species";
 import { knownTricks, TRICKS, type TrickBook } from "@/lib/game/tricks";
 import type { ResidentDTO } from "@/lib/game/types";
 import { vibrate } from "@/lib/haptics";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
-import { addCheer, islandsWithResidents, readCheers, saveCheers, type CheerMap } from "@/lib/world/sanctuary";
+import { addCheer, isAway, isBack, islandsWithResidents, readCheers, saveCheers, type CheerMap } from "@/lib/world/sanctuary";
 import type { SanctuaryScene } from "@/lib/world/sanctuary-scene";
+import { HaulPanel, TripPicker } from "./ExpeditionPanel";
+import type { Send } from "./game-ui";
 import { CreatureSprite } from "./PixelSprite";
 
 const DATE = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" });
@@ -17,11 +21,12 @@ const DATE = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", yea
 interface SanctuaryModalProps {
   residents: ResidentDTO[];
   tricks: Record<string, TrickBook>;
+  onSend: Send;
   onTravel?: (island: IslandId) => void;
   onClose: () => void;
 }
 
-export function SanctuaryModal({ residents, tricks, onTravel, onClose }: SanctuaryModalProps) {
+export function SanctuaryModal({ residents, tricks, onSend, onTravel, onClose }: SanctuaryModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<SanctuaryScene | null>(null);
   const [sceneStatus, setSceneStatus] = useState<"loading" | "ready" | "flat">("loading");
@@ -29,6 +34,15 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [cheers, setCheers] = useState<CheerMap>({});
   const [toast, setToast] = useState<string | null>(null);
+  /** Eligiendo destino o mirando lo que ha traído. */
+  const [planning, setPlanning] = useState(false);
+  const [haul, setHaul] = useState<{ who: ResidentDTO; message: string; haul: Haul } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 10_000);
+    return () => window.clearInterval(id);
+  }, []);
   const toastTimer = useRef<number | null>(null);
 
   const presentIslands = useMemo(() => islandsWithResidents(residents), [residents]);
@@ -37,6 +51,9 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
     [islandFilter, residents]
   );
   const active = visible[selectedIdx] ?? null;
+  const awayIds = visible.filter((r) => isAway(r, now)).map((r) => r.id).join();
+  const away = active !== null && isAway(active, now);
+  const back = active !== null && isBack(active, now);
   const visibleRef = useRef<ResidentDTO[]>([]);
   visibleRef.current = visible;
 
@@ -57,6 +74,8 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
     setSelectedIdx(0);
   }, [islandFilter]);
 
+  useEffect(() => setPlanning(false), [islandFilter, selectedIdx]);
+
   useEffect(() => {
     let alive = true;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -67,7 +86,7 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
           onSelect: (index) => setSelectedIdx(index),
           onResidentTap: (index) => {
             const r = visibleRef.current[index];
-            if (!r) return;
+            if (!r || isAway(r)) return;
             petVoice(r.speciesId, getSpecies(r.speciesId).stage, "hello", 0);
             flash(`¡${r.name} te saluda muy feliz!`);
           },
@@ -86,7 +105,8 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
   useEffect(() => {
     if (sceneStatus !== "ready" || !sceneRef.current) return;
     sceneRef.current.setResidents(visible);
-  }, [sceneStatus, visible]);
+    // También cuando una llega de viaje con la plaza abierta.
+  }, [sceneStatus, visible, awayIds]);
 
   useEffect(() => {
     if (sceneStatus !== "ready" || !sceneRef.current || !visible.length) return;
@@ -128,6 +148,22 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
     flash(`¡${active.name} te saluda!`);
   }
 
+  async function trip(body: { op: "trip"; petId: string; island: IslandId } | { op: "welcome"; petId: string }) {
+    if (!active || busy) return;
+    setBusy(true);
+    const who = active;
+    const result = await onSend("/api/progress", body);
+    setBusy(false);
+    setPlanning(false);
+    setNow(Date.now());
+    if (result.ok && result.haul) {
+      setHaul({ who, message: result.message, haul: result.haul });
+      petVoice(who.speciesId, getSpecies(who.speciesId).stage, "happy", 0);
+      vibrate(20);
+    } else flash(result.message);
+  }
+
+  const out = residents.filter((r) => r.trip).length;
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? id;
   const known = active ? knownTricks(tricks[active.id]) : [];
   const cheerCount = active ? (cheers[active.id] ?? 0) : 0;
@@ -196,6 +232,10 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
               Volver
             </button>
           </div>
+        ) : haul ? (
+          <HaulPanel {...haul} onDone={() => setHaul(null)} />
+        ) : active && planning ? (
+          <TripPicker who={active} busy={busy} onGo={(island) => void trip({ op: "trip", petId: active.id, island })} onBack={() => setPlanning(false)} />
         ) : active ? (
           <div className="sanctuary-plaque">
             <div className="flex items-start justify-between gap-3">
@@ -218,7 +258,30 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
               {cheerCount > 0 && <span>🎉 {cheerCount} {cheerCount === 1 ? "aplauso" : "aplausos"}</span>}
             </div>
 
-            <div className={`grid gap-2 ${onTravel ? "grid-cols-3" : "grid-cols-2"}`}>
+            {active.trip && (
+              <div className="trip-status">
+                <Compass className="w-5 h-5 shrink-0" aria-hidden />
+                <p className="min-w-0 flex-1">
+                  {back
+                    ? "¡Ha vuelto! Trae la mochila llena."
+                    : `De expedición en ${destination(active.trip.island)?.label ?? "otra isla"}. Vuelve en ${formatWait(new Date(active.trip.returnsAt).getTime() - now)}.`}
+                </p>
+                {back && (
+                  <button type="button" disabled={busy} onClick={() => void trip({ op: "welcome", petId: active.id })} className="sanctuary-btn sanctuary-btn-visit">
+                    <Gift className="w-4 h-4 shrink-0" aria-hidden />
+                    Recibirla
+                  </button>
+                )}
+              </div>
+            )}
+            {!active.trip && (
+              <button type="button" disabled={out >= TRIP_LIMIT} onClick={() => setPlanning(true)} className="sanctuary-btn sanctuary-btn-trip">
+                <Compass className="w-4 h-4 shrink-0" aria-hidden />
+                <span>{out >= TRIP_LIMIT ? "Ya hay dos de expedición" : "Mandar de expedición"}</span>
+              </button>
+            )}
+
+            {!away && <div className={`grid gap-2 ${onTravel ? "grid-cols-3" : "grid-cols-2"}`}>
               <button type="button" onClick={handleCelebrate} className="sanctuary-btn sanctuary-btn-celebrate">
                 <PartyPopper className="w-4 h-4 shrink-0" aria-hidden />
                 <span>Celebrar</span>
@@ -233,7 +296,7 @@ export function SanctuaryModal({ residents, tricks, onTravel, onClose }: Sanctua
                   <span>Ir a su isla</span>
                 </button>
               )}
-            </div>
+            </div>}
 
             {visible.length > 1 && (
               <div className="sanctuary-ribbon">

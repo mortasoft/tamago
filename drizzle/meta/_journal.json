@@ -22,6 +22,13 @@
       "when": 1798751020841,
       "tag": "0002_santuario",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1798762307978,
+      "tag": "0003_diario_expediciones",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import type { EventId } from "./calendar";
 
-export type ItemKind = "food" | "hat" | "decor" | "room" | "tool" | "egg";
+export type ItemKind = "food" | "hat" | "decor" | "room" | "tool" | "egg" | "material";
 /** Dónde va cada objeto de la casa. */
 export type RoomPlace = "pared" | "suelo" | "alfombra" | "mueble" | "cuadro";
 
@@ -14,6 +14,8 @@ export interface ItemDef {
   event?: EventId;
   /** Solo en los objetos de la casa. */
   place?: RoomPlace;
+  /** Recuerdo de expedición: no se vende, se hace con estos materiales. */
+  craft?: Record<string, number>;
   effect?: { hunger?: number; happiness?: number; energy?: number; hygiene?: number; health?: number };
 }
 
@@ -21,6 +23,8 @@ const food = (id: string, name: string, price: number, text: string, effect: Ite
 const hat = (id: string, name: string, price: number, text: string, event?: EventId): ItemDef => ({ id, kind: "hat", name, price, text, event });
 const decor = (id: string, name: string, price: number, text: string): ItemDef => ({ id, kind: "decor", name, price, text });
 const room = (place: RoomPlace, id: string, name: string, price: number, text: string): ItemDef => ({ id, kind: "room", place, name, price, text });
+const material = (id: string, name: string, text: string): ItemDef => ({ id, kind: "material", name, price: 0, text });
+const souvenir = (place: RoomPlace, id: string, name: string, text: string, craft: Record<string, number>): ItemDef => ({ id, kind: "room", place, name, price: 0, text, craft });
 
 export const ITEMS: ItemDef[] = [
   food("manzana", "Manzana", 6, "Ligera y fresca.", { hunger: 18, happiness: 6, health: 4 }),
@@ -77,8 +81,23 @@ export const ITEMS: ItemDef[] = [
   room("cuadro", "espejo", "Espejo", 55, "Redondo y con marco dorado."),
   room("cuadro", "luces", "Guirnalda de luces", 60, "Se enciende al caer la noche."),
 
+  material("flor_prensada", "Flor prensada", "De la Pradera."),
+  material("concha", "Concha", "De la Playa."),
+  material("seta_luz", "Seta luminosa", "Del Bosque de setas."),
+  material("cristal_hielo", "Cristal de hielo", "De la Nieve."),
+  material("polvo_lunar", "Polvo lunar", "De la Luna."),
+
+  souvenir("cuadro", "cuadro_flores", "Cuadro de flores", "Flores de verdad tras un cristal.", { flor_prensada: 5, concha: 1 }),
+  souvenir("cuadro", "movil_conchas", "Móvil de conchas", "Se balancea como si hubiera brisa.", { concha: 5, flor_prensada: 1 }),
+  souvenir("mueble", "lampara_seta", "Lámpara de seta", "Ilumina el rincón de noche.", { seta_luz: 5, polvo_lunar: 1 }),
+  souvenir("mueble", "bola_nieve", "Bola de nieve", "Dentro nunca deja de nevar.", { cristal_hielo: 4, concha: 2 }),
+  souvenir("mueble", "telescopio", "Telescopio", "Apunta siempre a la Luna.", { polvo_lunar: 4, cristal_hielo: 2 }),
+
   { id: "huevo_brillante", kind: "egg", name: "Huevo brillante", price: 180, text: "Linaje sorpresa y 50 % de probabilidad de color raro." },
 ];
+
+/** Lo que se puede comprar. Los materiales y los recuerdos solo salen de las expediciones. */
+export const forSale = (item: ItemDef) => item.price > 0;
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const FOOD_IDS = ITEMS.filter((i) => i.kind === "food").map((i) => i.id);

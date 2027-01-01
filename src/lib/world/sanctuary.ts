@@ -71,3 +71,8 @@ export function islandsWithResidents(residents: Array<Pick<ResidentDTO, "island"
   const present = new Set(residents.map((r) => r.island));
   return ISLANDS.map((i) => i.id).filter((id) => present.has(id));
 }
+
+/** Está de expedición y todavía no ha vuelto. */
+export const isAway = (r: Pick<ResidentDTO, "trip">, now = Date.now()) => r.trip !== null && new Date(r.trip.returnsAt).getTime() > now;
+/** Ya ha vuelto y espera a que la recibas. */
+export const isBack = (r: Pick<ResidentDTO, "trip">, now = Date.now()) => r.trip !== null && !isAway(r, now);

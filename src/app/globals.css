@@ -2245,10 +2245,11 @@ button.item-tile:disabled > :first-child {
 }
 .visit-bar {
   width: min(26rem, 100%);
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: 0.5rem;
   padding: 0.5rem;
-  border-radius: 99px;
+  border-radius: 1.875rem;
   background: rgba(255, 253, 248, 0.9);
   box-shadow: var(--lift);
   backdrop-filter: blur(12px);
@@ -2290,4 +2291,176 @@ input {
   .hud:has(.push-prompt-card) .zoom-controls {
     display: none;
   }
+}
+
+/* ── Diario ── */
+
+.diary-page {
+  padding: 1rem 1.125rem 1.25rem 2.75rem;
+  border-radius: 1.25rem;
+  background:
+    linear-gradient(90deg, transparent 2rem, #f0a9b4 2rem, #f0a9b4 calc(2rem + 2px), transparent calc(2rem + 2px)),
+    #fffdf4;
+  color: #2a2f4a;
+  box-shadow: 0 10px 24px -12px rgba(31, 36, 56, 0.45);
+}
+.diary-lines {
+  --rule: 2rem;
+  margin-top: 0.75rem;
+  min-height: calc(var(--rule) * 5);
+  background: repeating-linear-gradient(transparent 0 calc(var(--rule) - 1.5px), #c9dcef calc(var(--rule) - 1.5px) var(--rule));
+}
+.diary-lines p {
+  font-family: var(--font-title), sans-serif;
+  font-size: 1.0625rem;
+  line-height: var(--rule);
+  animation: diary-write 500ms var(--out) both;
+}
+/* La letra crece con ella: enorme de bebé, menuda de adulta. */
+.diary-page[data-stage="baby"] .diary-lines p {
+  font-size: 1.4375rem;
+}
+.diary-page[data-stage="baby"] .diary-lines p:nth-child(odd) {
+  transform: rotate(-1.4deg);
+}
+.diary-page[data-stage="child"] .diary-lines p {
+  font-size: 1.1875rem;
+}
+.diary-page[data-stage="adult"] .diary-lines p {
+  font-family: var(--font-text), sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.diary-turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.diary-turn:disabled {
+  opacity: 0.45;
+}
+@keyframes diary-write {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+.news-chip {
+  padding: 0.2rem 0.65rem;
+  border-radius: 99px;
+  background: #c4183f;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* ── Postales ── */
+
+.postcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+}
+.postcard {
+  padding: 0.5rem;
+  border-radius: 0.75rem;
+  background: #fffdf8;
+  box-shadow: 0 6px 16px -8px rgba(31, 36, 56, 0.45);
+}
+.postcard-view {
+  position: relative;
+  height: 8rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: linear-gradient(#6cc3ff, #c2eefa);
+}
+.postcard[data-island="playa"] .postcard-view { background: linear-gradient(#52d3e0, #c4f5e4); }
+.postcard[data-island="bosque"] .postcard-view { background: linear-gradient(#b3a0f5, #ffc9d6); }
+.postcard[data-island="nieve"] .postcard-view { background: linear-gradient(#a9d3fb, #f7f3ff); }
+.postcard[data-island="luna"] .postcard-view { background: linear-gradient(#2a1a66, #7a3a9a); }
+.postcard-pet {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0;
+}
+.postcard-text {
+  padding: 0.5rem 0.25rem 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* ── Expediciones ── */
+
+.sanctuary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sanctuary-btn-trip {
+  background: #d9efe4;
+  color: #0c4a35;
+}
+.trip-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 1rem;
+  background: #d9efe4;
+  color: #0c4a35;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.trip-plaque {
+  max-height: 72dvh;
+  overflow-y: auto;
+}
+.trip-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(6.25rem, 1fr);
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+.trip-choice {
+  width: 100%;
+  padding-bottom: 0.5rem;
+  border-radius: 1rem;
+}
+.haul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+.haul li {
+  width: 5.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.2;
+  animation: card-in 420ms var(--out) both;
+}
+.haul li:nth-child(2) { animation-delay: 140ms; }
+.haul li:nth-child(3) { animation-delay: 280ms; }
+.haul li:nth-child(n + 4) { animation-delay: 420ms; }
+@media (prefers-reduced-motion: reduce) {
+  .diary-lines p,
+  .haul li {
+    animation: none;
+  }
+}
+
+/* En las visitas la barra de abajo tiene dos filas: los controles van por encima. */
+.visit-hud .zoom-controls {
+  bottom: calc(9rem + env(safe-area-inset-bottom));
 }

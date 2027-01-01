@@ -132,7 +132,8 @@ describe("misiones y tienda", () => {
   it("ids únicos, precios positivos y más monedas por ganar", () => {
     expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length);
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
-    expect(ITEMS.every((i) => i.price > 0)).toBe(true);
+    // Solo lo que sale de las expediciones se queda sin precio.
+    expect(ITEMS.every((i) => i.price > 0 || i.kind === "material" || i.craft)).toBe(true);
     expect(coinsForGame(true, 10)).toBeGreaterThan(coinsForGame(false, 10));
   });
 });

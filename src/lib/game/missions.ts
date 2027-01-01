@@ -22,6 +22,9 @@ export type Deed =
   | "learn"
   | "friend"
   | "room"
+  | "trip"
+  | "craft"
+  | "visit"
   | "missions"
   | "win_fruta"
   | "win_pesca"
@@ -89,6 +92,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "learn3", label: "Artista completa: enseña 3 trucos", goal: 3, coins: 90, value: count("learn") },
   { id: "friend10", label: "Pandilla: 10 ratos de juego con graduadas", goal: 10, coins: 70, value: count("friend") },
   { id: "room6", label: "Casa con encanto: coloca 6 cosas dentro", goal: 6, coins: 80, value: count("room") },
+  { id: "trip10", label: "Agencia de viajes: recibe 10 expediciones", goal: 10, coins: 90, value: count("trip") },
+  { id: "craft5", label: "Manitas: haz 5 recuerdos de viaje", goal: 5, coins: 120, value: count("craft") },
+  { id: "visit5", label: "Buena vecindad: juega en 5 visitas", goal: 5, coins: 70, value: count("visit") },
   { id: "photo10", label: "Álbum lleno: haz 10 fotos", goal: 10, coins: 40, value: count("photo") },
   { id: "missions20", label: "Constancia: cobra 20 misiones", goal: 20, coins: 100, value: count("missions") },
   { id: "bestiary12", label: "Exploradora: descubre 12 especies", goal: 12, coins: 80, value: (_c, b) => b },

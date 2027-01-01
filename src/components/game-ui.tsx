@@ -1,7 +1,8 @@
 import { CircleDollarSign } from "lucide-react";
+import type { Haul } from "@/lib/expedition-service";
 
 /** Envía una orden al servidor, actualiza la partida y devuelve el resultado para mostrarlo. */
-export type Send = (url: string, body: unknown) => Promise<{ ok: boolean; message: string }>;
+export type Send = (url: string, body: unknown) => Promise<{ ok: boolean; message: string; haul?: Haul }>;
 
 export function Coins({ amount, prefix = "", label }: { amount: number; prefix?: string; label?: string }) {
   return (

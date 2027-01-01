@@ -1,11 +1,12 @@
 "use client";
 
-import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, Settings, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, NotebookPen, Settings, Users, type LucideIcon } from "lucide-react";
 import { GameDialog } from "./GameDialog";
 
-export type MoreId = "friends" | "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
+export type MoreId = "diary" | "friends" | "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
 
 const LINKS: Array<{ id: MoreId; label: string; text: string; icon: LucideIcon }> = [
+  { id: "diary", label: "Diario", text: "Lo que escribe cada noche", icon: NotebookPen },
   { id: "friends", label: "Amigos", text: "Comparte o visita una isla", icon: Users },
   { id: "sanctuary", label: "Santuario", text: "Mascotas graduadas", icon: GraduationCap },
   { id: "album", label: "Álbum", text: "Fotos y momentos", icon: Images },
@@ -15,7 +16,16 @@ const LINKS: Array<{ id: MoreId; label: string; text: string; icon: LucideIcon }
   { id: "help", label: "Ayuda", text: "Cómo se juega", icon: CircleHelp },
 ];
 
-export function MoreModal({ onOpen, onClose }: { onOpen: (id: MoreId) => void; onClose: () => void }) {
+export function MoreModal({
+  news,
+  onOpen,
+  onClose,
+}: {
+  /** Novedades en cada sitio, en pocas palabras. */
+  news: Partial<Record<MoreId, string>>;
+  onOpen: (id: MoreId) => void;
+  onClose: () => void;
+}) {
   return (
     <GameDialog title="Más" maxWidth={440} onClose={onClose}>
       <ul className="row-list">
@@ -24,7 +34,7 @@ export function MoreModal({ onOpen, onClose }: { onOpen: (id: MoreId) => void; o
             <button type="button" onClick={() => onOpen(id)} className="row-button row-button-icon">
               <Icon className="w-6 h-6" strokeWidth={2.2} aria-hidden />
               <span className="font-display text-base">{label}</span>
-              <span className="text-sm font-semibold">{text}</span>
+              {news[id] ? <span className="news-chip">{news[id]}</span> : <span className="text-sm font-semibold">{text}</span>}
             </button>
           </li>
         ))}

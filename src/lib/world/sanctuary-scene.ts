@@ -6,7 +6,7 @@ import { readBatterySaver } from "../graphics";
 import { Creature } from "./creature";
 import { disposeTree } from "./islands";
 import { buildDecor, type LiveModel } from "./items";
-import { sanctuaryPositions, type PedestalSlot } from "./sanctuary";
+import { sanctuaryPositions, type PedestalSlot, isAway } from "./sanctuary";
 
 export interface SanctuaryHandlers {
   onSelect?: (index: number) => void;
@@ -194,6 +194,8 @@ export class SanctuaryScene {
       pet.root.traverse((o) => {
         if (o instanceof THREE.Mesh) o.castShadow = !this.batterySaver;
       });
+      // Si está de expedición, su pedestal la espera vacío.
+      pet.root.visible = !isAway(resident);
       this.plaza.add(pet.root);
 
       this.nodes.push({ resident, slot, pedestal, pet });
@@ -277,7 +279,7 @@ export class SanctuaryScene {
     const near = [this.selectedIndex - 1, this.selectedIndex + 1].filter((i) => this.nodes[i]);
     const a = this.nodes[this.selectedIndex]?.pet;
     const b = this.nodes[near[Math.floor(Math.random() * near.length)]]?.pet;
-    if (!a || !b) return;
+    if (!a?.root.visible || !b?.root.visible) return;
     a.partner = b.position;
     b.partner = a.position;
     const roll = Math.random();

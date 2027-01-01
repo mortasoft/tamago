@@ -242,8 +242,82 @@ export const albumEntries = mysqlTable(
     createdAt: datetime("created_at", { mode: "date" }).notNull(),
     imageType: varchar("image_type", { length: 20 }),
     image: mediumblob("image"),
+    // Solo en las postales: desde dónde la mandó.
+    island: varchar("island", { length: 20 }),
   },
   (table) => [index("album_user_idx").on(table.userId, table.createdAt)]
+);
+
+/** Lo vivido hoy por cada mascota. Al escribir la página del diario se borra. */
+export const diaryFacts = mysqlTable(
+  "diary_facts",
+  {
+    petId: varchar("pet_id", { length: 36 })
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    day: varchar("day", { length: 10 }).notNull(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    detail: varchar("detail", { length: 60 }).notNull().default(""),
+    userId: ownerId(),
+    count: int("count").notNull().default(1),
+    stage: varchar("stage", { length: 20 }).notNull(),
+    speciesId: varchar("species_id", { length: 40 }).notNull(),
+    at: datetime("at", { mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.petId, table.day, table.kind, table.detail] }), index("diary_facts_user_idx").on(table.userId, table.day)]
+);
+
+export const diaryEntries = mysqlTable(
+  "diary_entries",
+  {
+    petId: varchar("pet_id", { length: 36 })
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    day: varchar("day", { length: 10 }).notNull(),
+    userId: ownerId(),
+    stage: varchar("stage", { length: 20 }).notNull(),
+    speciesId: varchar("species_id", { length: 40 }).notNull(),
+    text: varchar("text", { length: 800 }).notNull(),
+    readAt: datetime("read_at", { mode: "date" }),
+  },
+  (table) => [primaryKey({ columns: [table.petId, table.day] }), index("diary_entries_user_idx").on(table.userId, table.day)]
+);
+
+export const expeditions = mysqlTable(
+  "expeditions",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: ownerId(),
+    petId: varchar("pet_id", { length: 36 })
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    island: varchar("island", { length: 20 }).notNull(),
+    startedAt: datetime("started_at", { mode: "date" }).notNull(),
+    returnsAt: datetime("returns_at", { mode: "date" }).notNull(),
+    notifiedAt: datetime("notified_at", { mode: "date" }),
+    claimedAt: datetime("claimed_at", { mode: "date" }),
+  },
+  (table) => [index("expeditions_user_idx").on(table.userId, table.claimedAt)]
+);
+
+/** Mensajes de las visitas. La clave deja uno al día por visitante. */
+export const visitNotes = mysqlTable(
+  "visit_notes",
+  {
+    userId: ownerId(),
+    visitorId: varchar("visitor_id", { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: varchar("day", { length: 10 }).notNull(),
+    note: varchar("note", { length: 20 }).notNull(),
+    // Con quién vino, tal como era ese día.
+    petName: varchar("pet_name", { length: 40 }),
+    speciesId: varchar("species_id", { length: 40 }),
+    palette: varchar("palette", { length: 20 }).notNull().default("normal"),
+    createdAt: datetime("created_at", { mode: "date" }).notNull(),
+    seenAt: datetime("seen_at", { mode: "date" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.visitorId, table.day] })]
 );
 
 export type UserRow = typeof users.$inferSelect;

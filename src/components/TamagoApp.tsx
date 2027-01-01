@@ -21,6 +21,7 @@ import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
 import { dayKey, getWeather } from "@/lib/game/calendar";
 import { HOME_ISLAND, ISLANDS, type IslandId } from "@/lib/world/island-list";
+import { isAway, isBack } from "@/lib/world/sanctuary";
 import type { Felt, Heard } from "@/lib/senses";
 import { knownTricks, TRICK_GOAL, TRICKS, type TrickId } from "@/lib/game/tricks";
 import { ACTIVITY_TEXT, type Activity } from "@/lib/world/friends";
@@ -39,6 +40,7 @@ import { AlbumModal } from "./AlbumModal";
 import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
 import { DaycareIntroModal } from "./DaycareIntroModal";
+import { DiaryModal } from "./DiaryModal";
 import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
 import { FriendsModal } from "./FriendsModal";
 import { HelpModal } from "./HelpModal";
@@ -89,6 +91,7 @@ type ActiveModal =
   | "pet"
   | "more"
   | "friends"
+  | "diary"
   | "sanctuary"
   | "album"
   | "bestiary"
@@ -166,6 +169,8 @@ export function TamagoApp({
   const [again, setAgain] = useState<TrickId | null>(null);
   const worldRef = useRef<World | null>(null);
   const [hour, setHour] = useState(12);
+  /** Se actualiza cada minuto: decide qué graduadas siguen de viaje. */
+  const [clock, setClock] = useState(0);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [sceneBusy, setSceneBusy] = useState(false);
@@ -222,8 +227,8 @@ export function TamagoApp({
         setOffline(false);
         const done = ok && data.ok !== false;
         const { op, itemId } = body as { op?: string; itemId?: string | null };
-        playSound(!done ? "cancel" : op === "buy" ? "buy" : op === "claim" ? "gift" : op === "place" ? (itemId ? "place" : "close") : "sparkle");
-        return { ok: done, message: data.message ?? data.error ?? (done ? "" : "No se pudo completar. Inténtalo de nuevo.") };
+        playSound(!done ? "cancel" : op === "buy" ? "buy" : op === "claim" ? "gift" : op === "place" ? (itemId ? "place" : "close") : op === "craft" ? "badge" : op === "welcome" ? "gift" : "sparkle");
+        return { ok: done, haul: data.haul, message: data.message ?? data.error ?? (done ? "" : "No se pudo completar. Inténtalo de nuevo.") };
       } catch {
         setOffline(true);
         playSound("cancel");
@@ -239,6 +244,7 @@ export function TamagoApp({
     const tick = () => {
       const now = new Date();
       setHour(getLocalHour(now, user.timezone));
+      setClock(now.getTime());
       if (dayKey(now, user.timezone) === progressDay) return;
       void fetch("/api/progress", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
@@ -629,9 +635,9 @@ export function TamagoApp({
       day: progressDay,
       decor: decor.filter((d) => d.island === island),
       // Las vecinas de la isla también entran en casa.
-      residents: residents.filter((r) => r.island === outside).map((r) => ({ ...r, tricks: knownTricks(tricks[r.id]) })),
+      residents: residents.filter((r) => r.island === outside && !isAway(r, clock)).map((r) => ({ ...r, tricks: knownTricks(tricks[r.id]) })),
     }),
-    [decor, island, outside, progressDay, residents, tricks]
+    [clock, decor, island, outside, progressDay, residents, tricks]
   );
   const world = useMemo<WorldState>(
     () => lostSpecies && lostStage ? {
@@ -771,7 +777,14 @@ export function TamagoApp({
     setPet(null);
   };
 
+  const trips = residents.filter((r) => isBack(r, clock));
+  const news = {
+    diary: progress.diary ? "Página nueva" : undefined,
+    friends: progress.mail ? `${progress.mail} ${progress.mail === 1 ? "mensaje" : "mensajes"}` : undefined,
+    sanctuary: trips.length ? (trips.length === 1 ? `Ha vuelto ${trips[0].name}` : `Han vuelto ${trips.length}`) : undefined,
+  };
   const badges = {
+    more: Number(Boolean(progress.diary)) + progress.mail + trips.length,
     missions:
       progress.missions.filter((m) => m.progress >= m.goal && !m.claimed).length +
       progress.achievements.filter((m) => m.progress >= m.goal && !m.claimed).length +
@@ -782,6 +795,19 @@ export function TamagoApp({
   const lastGraduate = residents[0];
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
   const close = () => setActiveModal("none");
+
+  // La página que escribió anoche se lee al abrir el juego, una vez.
+  const newPage = progress.diary && progress.diary.petId === alive?.id ? progress.diary.day : null;
+  const shownPage = useRef<string | null>(null);
+  useEffect(() => {
+    if (!newPage || shownPage.current === newPage || activeModal !== "none" || onboardingStep || photo || evolving || graduating) return;
+    // Un momento para verla en su isla antes de abrir el cuaderno.
+    const id = window.setTimeout(() => {
+      shownPage.current = newPage;
+      setActiveModal("diary");
+    }, 1600);
+    return () => window.clearTimeout(id);
+  }, [activeModal, evolving, graduating, newPage, onboardingStep, photo]);
 
   useEffect(() => rememberSoundOn(user.soundEnabled), [user.soundEnabled]);
   const silent = Boolean(departed || evolving || graduating);
@@ -1047,10 +1073,11 @@ export function TamagoApp({
         />
       )}
 
-      {activeModal === "more" && <MoreModal onOpen={openModal} onClose={close} />}
-      {activeModal === "friends" && <FriendsModal onClose={close} />}
+      {activeModal === "more" && <MoreModal news={news} onOpen={openModal} onClose={close} />}
+      {activeModal === "friends" && <FriendsModal onSeen={() => setProgress((p) => ({ ...p, mail: 0 }))} onClose={close} />}
+      {activeModal === "diary" && <DiaryModal onRead={() => setProgress((p) => ({ ...p, diary: null }))} onClose={close} />}
       {activeModal === "sanctuary" && (
-        <SanctuaryModal residents={residents} tricks={tricks} onTravel={canCare ? travel : undefined} onClose={close} />
+        <SanctuaryModal residents={residents} tricks={tricks} onSend={send} onTravel={canCare ? travel : undefined} onClose={close} />
       )}
       {activeModal === "album" && <AlbumModal onClose={close} />}
 
