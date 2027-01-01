@@ -4,11 +4,12 @@ import { getDb } from "@/db";
 import {
   bestiaryUnlocks,
   pets,
+  type PetRow,
   type StoredEggRow,
   type UserRow,
 } from "@/db/schema";
 import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
-import { isTrait, makePersonality } from "@/lib/game/personality";
+import { isPalette, isTrait, makePersonality } from "@/lib/game/personality";
 import { simulatePet } from "@/lib/game/simulation";
 import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import type { EggLineageChoice, MemorialEntryDTO, PetState } from "@/lib/game/types";
@@ -235,24 +236,26 @@ export async function getLatestMemorial(
     .limit(1);
   if (graduate?.at && graduate.at > row.diedAt) return null;
 
-  const species = getSpecies(row.speciesId);
-  const activeMs = Math.max(
-    0,
-    row.diedAt.getTime() - row.bornAt.getTime() - row.totalPausedSeconds * 1000
-  );
+  return rowToMemorial(row, row.diedAt);
+}
 
+export function rowToMemorial(row: PetRow, diedAt: Date): MemorialEntryDTO {
+  const activeMs = Math.max(0, diedAt.getTime() - row.bornAt.getTime() - row.totalPausedSeconds * 1000);
   return {
     id: row.id,
     name: row.name,
     speciesId: row.speciesId,
-    speciesName: species.name,
+    speciesName: getSpecies(row.speciesId).name,
     stage: row.stage as MemorialEntryDTO["stage"],
     level: row.level,
     daysLived: Math.max(0, Math.floor(activeMs / 86_400_000)),
     bornAt: row.bornAt.toISOString(),
-    diedAt: row.diedAt.toISOString(),
+    diedAt: diedAt.toISOString(),
     deathCause: row.deathCause ?? "Descuido prolongado",
     careMistakes: row.careMistakes,
     gamesWon: row.gamesWon,
+    palette: isPalette(row.palette) ? row.palette : "normal",
+    hat: row.hat,
+    island: isIsland(row.island) ? row.island : null,
   };
 }

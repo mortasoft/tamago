@@ -119,6 +119,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "No hay mascota activa." }, { status: 404 });
   }
 
+  let message = `Simulación dev ejecutada: ${parsed.data.mode}`;
   switch (parsed.data.mode) {
     case "advance_hours": {
       const hours = parsed.data.hours ?? 6;
@@ -162,10 +163,34 @@ export async function POST(request: NextRequest) {
       break;
     }
     case "nest_egg": {
-      if (pet.stage === "adult" && !pet.nestEgg) {
-        pet.nestEgg = true;
-        pet.eggsLaid += 1;
+      if (pet.stage === "egg") {
+        return NextResponse.json(
+          { error: "QA: El huevo todavía no ha nacido." },
+          { status: 400 }
+        );
       }
+      if (pet.status === "paused") {
+        return NextResponse.json(
+          { error: "QA: Saca a la mascota de la guardería para poner un huevo." },
+          { status: 400 }
+        );
+      }
+      if (pet.nestEgg) {
+        return NextResponse.json(
+          { error: "QA: Ya hay un huevo en el nido." },
+          { status: 400 }
+        );
+      }
+      if (pet.eggsLaid >= 127) {
+        return NextResponse.json(
+          { error: "QA: Límite técnico de huevos alcanzado." },
+          { status: 400 }
+        );
+      }
+      pet.nestEgg = true;
+      pet.eggsLaid += 1;
+      pet.lastEggMinutes = pet.stageActiveMinutes;
+      message = "QA: ¡Huevo puesto en el nido!";
       break;
     }
     case "ready_graduate": {
@@ -204,6 +229,6 @@ export async function POST(request: NextRequest) {
     ok: true,
     pet: petStateToDTO(pet, now),
     progress: await getProgress(user, now),
-    message: `Simulación dev ejecutada: ${parsed.data.mode}`,
+    message,
   });
 }

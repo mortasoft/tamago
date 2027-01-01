@@ -5,16 +5,35 @@ import { readBatterySaver } from "../graphics";
 import { Creature } from "./creature";
 import { buildAngelKit, buildFlowers, buildTombstone } from "./death-fx";
 import { disposeTree } from "./islands";
-import { gravePositions, type GraveSlot, type TributeMap } from "./memorial";
+import { GRID_X, GRID_Z, gravePositions, gridPositions, type GraveSlot, type TributeMap } from "./memorial";
 
 export interface MemorialHandlers {
   onSelect?: (index: number) => void;
   onSpiritTap?: () => void;
+  /** Deslizar el dedo pasa al recuerdo siguiente (1) o al anterior (-1). */
+  onSwipe?: (step: 1 | -1) => void;
+  /** Alejar (true) o acercar con la rueda o con dos dedos. */
+  onZoom?: (out: boolean) => void;
 }
+
+/** Hueco libre para la escena dentro del lienzo, en píxeles. */
+export interface SceneFrame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const SWIPE_PX = 48;
+/** Inclinación de la cámara en la vista general. */
+const TILT = THREE.MathUtils.degToRad(42);
+const LOOK = new THREE.Vector3();
+const EYE = new THREE.Vector3();
 
 interface GraveNode {
   entry: MemorialEntryDTO;
   slot: GraveSlot;
+  wide: GraveSlot;
   root: THREE.Group;
   flowers: ReturnType<typeof buildFlowers>;
   bloom: number;
@@ -91,7 +110,18 @@ export class MemorialScene {
   private camZ = -0.3;
   private yaw = 0;
   private yawGoal = 0;
-  private drag: { x: number; moved: number } | null = null;
+  private drag: { x: number; from: number; moved: number } | null = null;
+  private area: SceneFrame | null = null;
+  private areaGoal: SceneFrame | null = null;
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  private pinch = 0;
+  /** Vista general: 0 junto a una lápida, 1 con todas a la vista. */
+  private overview = false;
+  private wide = 0;
+  private wideDist = 12;
+  private labels: HTMLElement | null = null;
+  private readonly props: THREE.Object3D[] = [];
+  private dist = 6.6;
   private frame = 0;
   private last = 0;
   private time = 0;
@@ -141,6 +171,7 @@ export class MemorialScene {
     path.position.set(0, 0.005, 0.95);
     path.receiveShadow = true;
     this.scene.add(path);
+    this.props.push(path);
 
     // Farol de piedra acogedor junto al sendero
     const lantern = new THREE.Group();
@@ -158,6 +189,7 @@ export class MemorialScene {
     lantern.add(base, bulb, cap, this.lanternLight);
     lantern.position.set(-1.35, 0, 1.0);
     this.scene.add(lantern);
+    this.props.push(lantern);
 
     // Estrellas del cielo
     const stars = new THREE.InstancedMesh(
@@ -226,6 +258,7 @@ export class MemorialScene {
       const node: GraveNode = {
         entry,
         slot,
+        wide: slot,
         root,
         flowers,
         bloom,
@@ -237,6 +270,7 @@ export class MemorialScene {
       this.syncCandles(node, t.candles);
       this.graves.push(node);
     });
+    this.arrange();
     if (entries.length > 0) this.select(Math.min(this.selectedIndex, entries.length - 1));
     else {
       this.clearSpirit();
@@ -281,16 +315,17 @@ export class MemorialScene {
     this.ring.position.set(node.slot.x, 0.03, node.slot.z);
 
     this.clearSpirit();
-    const spirit = new Creature(node.entry.speciesId, node.entry.stage, this.calm);
+    const spirit = new Creature(node.entry.speciesId, node.entry.stage, this.calm, {}, node.entry.palette);
     spirit.soul = true;
     spirit.gravity = 0;
     spirit.glow = 0.55;
     spirit.material.transparent = true;
     spirit.material.opacity = 0.72;
     spirit.root.traverse((o) => (o.castShadow = false));
-    spirit.resize(Math.min(1.15, 0.92 / Math.max(0.55, spirit.height)));
+    // Las alas y el halo se miden con la mascota a su tamaño, antes de ajustarla a la lápida.
     const angel = buildAngelKit(spirit.height / spirit.root.scale.y, spirit.width);
     spirit.wear(angel.root);
+    spirit.resize(Math.min(1.15, 0.92 / Math.max(0.55, spirit.height)));
     spirit.position.set(node.slot.x, 0.98, node.slot.z - 0.12);
     this.scene.add(spirit.root);
     this.spirit = spirit;
@@ -348,9 +383,24 @@ export class MemorialScene {
     };
     on("pointerdown", (e) => {
       this.canvas.setPointerCapture(e.pointerId);
-      this.drag = { x: e.clientX, moved: 0 };
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.fingers.size === 2) {
+        this.pinch = this.spread();
+        this.drag = null;
+        return;
+      }
+      this.drag = { x: e.clientX, from: e.clientX, moved: 0 };
     });
     on("pointermove", (e) => {
+      if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pinch && this.fingers.size === 2) {
+        const ratio = this.spread() / this.pinch;
+        if (ratio < 0.8 || ratio > 1.25) {
+          this.handlers.onZoom?.(ratio < 1);
+          this.pinch = 0;
+        }
+        return;
+      }
       if (!this.drag) return;
       const dx = e.clientX - this.drag.x;
       this.drag.moved += Math.abs(dx);
@@ -358,16 +408,93 @@ export class MemorialScene {
       this.yawGoal = THREE.MathUtils.clamp(this.yawGoal - dx * 0.006, -0.65, 0.65);
     });
     const release = (e: PointerEvent) => {
+      this.fingers.delete(e.pointerId);
+      if (this.fingers.size < 2) this.pinch = 0;
       if (this.drag && this.drag.moved < 8 && e.type === "pointerup") {
         this.handleTap(e);
+      } else if (this.drag && !this.overview && e.type === "pointerup" && Math.abs(e.clientX - this.drag.from) > SWIPE_PX) {
+        this.handlers.onSwipe?.(e.clientX < this.drag.from ? 1 : -1);
       }
       this.drag = null;
     };
     on("pointerup", release);
     on("pointercancel", release);
+    on("wheel", (e) => {
+      if (Math.abs(e.deltaY) > 4) this.handlers.onZoom?.(e.deltaY > 0);
+    });
+  }
+
+  private spread() {
+    const [a, b] = [...this.fingers.values()];
+    return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  }
+
+  /** Aleja la cámara hasta ver todas las lápidas, o vuelve a la elegida. */
+  setOverview(on: boolean) {
+    this.overview = on;
+    if (this.calm) this.wide = on ? 1 : 0;
+  }
+
+  /** Etiquetas de la página, una por lápida, que la escena va colocando encima. */
+  setLabels(el: HTMLElement | null) {
+    this.labels = el;
+  }
+
+  /** Reparte las lápidas en las columnas que permiten verlas más de cerca en el hueco disponible. */
+  private arrange() {
+    const count = this.graves.length;
+    const area = this.areaGoal;
+    if (!count || !area) return;
+    const w = Math.max(1, this.canvas.clientWidth);
+    const h = Math.max(1, this.canvas.clientHeight);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    // Mitad del hueco, en la misma escala que la mitad del alto del lienzo.
+    const limitX = (half * Math.max(80, area.width - 12)) / h;
+    const limitY = (half * Math.max(80, area.height - 12)) / h;
+    const need = (cols: number) => {
+      const rows = Math.ceil(count / cols);
+      const halfX = ((Math.min(cols, count) - 1) / 2) * GRID_X + GRID_X / 2;
+      const front = ((rows - 1) / 2) * GRID_Z;
+      let dist = 4;
+      // Esquinas de delante y de detrás, al ras del suelo y sobre la lápida.
+      for (const [y, z] of [[-0.5, front + 0.6], [0.95, front], [-0.5, -front], [0.95, -front]]) {
+        const near = z * Math.cos(TILT) + y * Math.sin(TILT);
+        const up = y * Math.cos(TILT) - z * Math.sin(TILT);
+        dist = Math.max(dist, near + halfX / limitX, near + Math.abs(up) / limitY);
+      }
+      return dist;
+    };
+    let best = 1;
+    for (let cols = 2; cols <= count; cols += 1) if (need(cols) < need(best) - 0.01) best = cols;
+    this.wideDist = need(best);
+    gridPositions(count, best).forEach((slot, i) => (this.graves[i].wide = slot));
+    if (w && this.calm && this.overview) this.wide = 1;
+  }
+
+  private placeLabels() {
+    const box = this.labels;
+    if (!box) return;
+    const shown = Math.max(0, this.wide * 2 - 1);
+    box.style.opacity = String(shown);
+    if (!shown) return;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    let cell = Infinity;
+    this.graves.forEach((g, i) => {
+      const el = box.children[i] as HTMLElement | undefined;
+      if (!el) return;
+      LOOK.set(g.root.position.x, 0.62, g.root.position.z);
+      const depth = EYE.copy(LOOK).sub(this.camera.position).length();
+      cell = Math.min(cell, (GRID_X * h) / (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))));
+      LOOK.project(this.camera);
+      el.style.transform = `translate(${((LOOK.x + 1) / 2) * w}px, ${((1 - LOOK.y) / 2) * h}px) translate(-50%, -50%)`;
+    });
+    box.style.setProperty("--cell", `${Math.min(150, cell).toFixed(1)}px`);
   }
 
   private handleTap(e: PointerEvent) {
+    // De lejos se eligen con las etiquetas.
+    if (this.overview) return;
     const r = this.canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * 2 - 1;
     const y = -(((e.clientY - r.top) / r.height) * 2 - 1);
@@ -401,7 +528,39 @@ export class MemorialScene {
     this.renderer.setPixelRatio(this.batterySaver ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    this.aim();
+  }
+
+  private aim() {
+    const w = Math.max(1, this.canvas.clientWidth);
+    const h = Math.max(1, this.canvas.clientHeight);
+    // La lápida y su espíritu se centran en el hueco que deja la ficha, y caben enteros en él.
+    const area = this.area ?? { left: 0, top: 0, width: w, height: h };
+    const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    this.dist = THREE.MathUtils.clamp(Math.max((2.75 * perUnit) / Math.max(80, area.height), (1.7 * perUnit) / Math.max(80, area.width - 128)), 4.8, 13);
+    this.camera.setViewOffset(w, h, w / 2 - (area.left + area.width / 2), h / 2 - (area.top + area.height / 2), w, h);
     this.camera.updateProjectionMatrix();
+  }
+
+  setFrame(area: SceneFrame) {
+    this.areaGoal = area;
+    if (!this.area || this.calm) this.area = { ...area };
+    this.arrange();
+    this.resize();
+  }
+
+  /** El encuadre se desliza cuando la ficha aparece o se va. */
+  private easeFrame(dt: number) {
+    const { area, areaGoal } = this;
+    if (!area || !areaGoal) return;
+    const k = Math.min(1, dt * 6);
+    let moved = 0;
+    for (const side of ["left", "top", "width", "height"] as const) {
+      const d = areaGoal[side] - area[side];
+      moved = Math.max(moved, Math.abs(d));
+      area[side] = Math.abs(d) < 0.5 ? areaGoal[side] : area[side] + d * k;
+    }
+    if (moved) this.aim();
   }
 
   private readonly loop = (now: number) => {
@@ -416,10 +575,25 @@ export class MemorialScene {
     this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 6);
     this.camX += (this.camTargetX - this.camX) * Math.min(1, dt * 4.5);
     this.camZ += (this.camTargetZ - this.camZ) * Math.min(1, dt * 4.5);
-    const dist = this.camera.aspect < 1 ? 6.6 : 5.3;
-    const lookY = this.camera.aspect < 1 ? 0.55 : 0.75;
-    this.camera.position.set(this.camX + Math.sin(this.yaw) * dist, 1.95, this.camZ + Math.cos(this.yaw) * dist);
-    this.camera.lookAt(this.camX, lookY, this.camZ);
+    this.easeFrame(dt);
+    this.wide += ((this.overview ? 1 : 0) - this.wide) * Math.min(1, dt * 5);
+    if (Math.abs(this.wide - (this.overview ? 1 : 0)) < 0.002) this.wide = this.overview ? 1 : 0;
+    const e = this.wide;
+    const dist = this.dist;
+    const lookY = 0.98;
+    for (const g of this.graves) {
+      g.root.position.set(THREE.MathUtils.lerp(g.slot.x, g.wide.x, e), 0, THREE.MathUtils.lerp(g.slot.z, g.wide.z, e));
+      g.root.rotation.y = g.slot.yaw * (1 - e);
+    }
+    this.props.forEach((p) => (p.visible = e < 0.15));
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = 14 + e * this.wideDist;
+    fog.far = 34 + e * this.wideDist;
+    this.camera.position.set(this.camX + Math.sin(this.yaw) * dist, 2.3, this.camZ + Math.cos(this.yaw) * dist);
+    this.camera.position.lerp(EYE.set(0, Math.sin(TILT) * this.wideDist, Math.cos(TILT) * this.wideDist), e);
+    this.camera.lookAt(LOOK.set(this.camX, lookY, this.camZ).lerp(EYE.set(0, 0, 0), e));
+    this.camera.updateMatrixWorld();
+    this.placeLabels();
 
     // Flores y velas
     for (const g of this.graves) {
@@ -442,7 +616,9 @@ export class MemorialScene {
     // Espíritu ángel
     if (this.spirit && this.angel) {
       const node = this.graves[this.selectedIndex];
+      this.spirit.root.visible = e < 0.5;
       if (node) {
+        this.ring.position.set(node.root.position.x, 0.03, node.root.position.z);
         this.spirit.position.set(node.slot.x, 1.0 + Math.sin(this.time * 2.1) * 0.12, node.slot.z - 0.12);
         this.spiritLight.position.set(node.slot.x, 1.4, node.slot.z + 0.4);
       }

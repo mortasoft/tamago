@@ -75,3 +75,17 @@ export function gravePositions(count: number): GraveSlot[] {
     return { x, z, yaw };
   });
 }
+
+export const GRID_X = 1.5;
+export const GRID_Z = 1.75;
+
+/** Vista general: filas de `columns` lápidas; la primera, al fondo a la izquierda. La última fila va centrada. */
+export function gridPositions(count: number, columns: number): GraveSlot[] {
+  const cols = Math.max(1, Math.min(columns, count));
+  const rows = Math.ceil(count / cols);
+  return Array.from({ length: Math.max(0, count) }, (_, i) => {
+    const row = Math.floor(i / cols);
+    const inRow = row === rows - 1 ? count - row * cols : cols;
+    return { x: ((i % cols) - (inRow - 1) / 2) * GRID_X, z: (row - (rows - 1) / 2) * GRID_Z, yaw: 0 };
+  });
+}

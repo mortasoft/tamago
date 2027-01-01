@@ -724,6 +724,30 @@ body {
     opacity: 0;
   }
 }
+.farewell-wait {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 1rem));
+  transform: translateX(-50%);
+  width: min(24rem, calc(100% - 2rem));
+  display: grid;
+  gap: 1rem;
+  color: #ffffff;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  font-weight: 800;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 3px #04050f, 0 1px 10px #04050f, 0 0 22px #04050f;
+  animation: farewell-in 1.2s both;
+}
+.farewell-wait .cta {
+  text-shadow: none;
+}
+.hud[data-dying="wait"] .world-canvas {
+  filter: grayscale(0.35);
+}
 .farewell-skip {
   position: absolute;
   z-index: 3;
@@ -1527,10 +1551,13 @@ button.item-tile:disabled > :first-child {
   transform: scale(1.05);
 }
 .memorial-toast {
-  position: relative;
-  z-index: 2;
-  align-self: center;
-  margin-top: 0.65rem;
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  text-align: center;
   padding: 0.45rem 1rem;
   border-radius: 99px;
   background: rgba(25, 33, 74, 0.88);
@@ -1561,29 +1588,15 @@ button.item-tile:disabled > :first-child {
   box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.65);
   pointer-events: auto;
 }
-.memorial-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.memorial-chips > span {
-  padding: 0.22rem 0.6rem;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-.memorial-chips > .memorial-chip-cause {
-  background: rgba(255, 160, 190, 0.16);
-  color: #ffd6e6;
-}
 .memorial-tribute-btn {
+  position: relative;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   min-height: 2.75rem;
-  padding-inline: 0.85rem;
+  padding-inline: 0.5rem;
   border-radius: 99px;
   font-size: 0.8125rem;
   font-weight: 800;
@@ -1596,17 +1609,21 @@ button.item-tile:disabled > :first-child {
   transform: scale(0.96);
 }
 .memorial-tribute-btn b {
+  position: absolute;
+  top: -0.35rem;
+  right: 0.15rem;
   padding: 0.05rem 0.45rem;
   border-radius: 99px;
-  background: rgba(0, 0, 0, 0.22);
+  background: #ffffff;
+  color: #1c2450;
   font-size: 0.72rem;
 }
 .memorial-tribute-flower {
-  background: linear-gradient(135deg, #f27aa8, #d85a90);
+  background: #b8326f;
   color: #fff;
 }
 .memorial-tribute-candle {
-  background: linear-gradient(135deg, #ffd166, #f4a236);
+  background: #ffcf5c;
   color: #342100;
 }
 .memorial-action-btn {
@@ -1618,49 +1635,199 @@ button.item-tile:disabled > :first-child {
   font-weight: 800;
   font-size: 0.875rem;
 }
-.memorial-ribbon {
+.memorial-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+/* Hueco libre donde se encuadra la lápida, con una flecha a cada lado. */
+.memorial-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding-top: 0.2rem;
+  justify-content: space-between;
+  padding-inline: max(0.85rem, env(safe-area-inset-left), calc(50% - 17rem)) max(0.85rem, env(safe-area-inset-right), calc(50% - 17rem));
 }
-.memorial-nav-btn {
+@media (max-width: 23rem) {
+  .memorial-pill > svg {
+    display: none;
+  }
+}
+.memorial-arrow {
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 3rem;
+  height: 3rem;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f4f6ff;
+  background: rgba(18, 24, 56, 0.82);
+  border: 1px solid rgba(200, 215, 255, 0.4);
+  color: #ffffff;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: transform 160ms var(--out), background-color 160ms;
+}
+.memorial-arrow:hover {
+  background: #37437f;
+}
+.memorial-arrow:active {
+  transform: scale(0.92);
+}
+.memorial-position {
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.memorial-all-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  margin: -0.35rem -0.35rem 0 0;
+  padding-inline: 0.85rem;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.memorial-all-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.memorial-back-btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+/* Retratos y nombres sobre las lápidas en la vista general. */
+.memorial-labels {
+  --cell: 80px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.memorial-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--cell) - 4px);
+  height: var(--cell);
+  border-radius: 1rem;
+  pointer-events: auto;
+}
+.memorial-labels[inert] .memorial-label {
+  pointer-events: none;
+}
+.memorial-label > :first-child {
+  width: calc(var(--cell) * 0.62) !important;
+  height: calc(var(--cell) * 0.62) !important;
+  transition: transform 180ms var(--out);
+}
+.memorial-label:hover > :first-child {
+  transform: translateY(-6%) scale(1.08);
+}
+.memorial-label > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.05rem 0.45rem;
+  border-radius: 99px;
+  background: rgba(14, 19, 46, 0.9);
+  font-size: clamp(0.6875rem, calc(var(--cell) * 0.13), 0.875rem);
+  font-weight: 800;
+}
+.memorial-label[aria-current="true"] > span:last-child {
+  background: #ffe082;
+  color: #2f2000;
+}
+/* Sin 3D, una cuadrícula normal. */
+.memorial-labels[data-flat] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  align-content: start;
+  gap: 0.5rem;
+  padding: 5rem 1rem 6rem;
+  overflow-y: auto;
+  background: #111633;
+}
+.memorial-labels[data-flat]:not([inert]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.memorial-labels[data-flat] .memorial-label {
+  position: static;
+}
+.memorial-story {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.memorial-story > span {
+  display: block;
+  color: #cdd6f7;
+  font-size: 0.8125rem;
 }
 .memorial-thumbs {
+  position: relative;
   display: flex;
-  gap: 0.4rem;
+  gap: 0.35rem;
   overflow-x: auto;
-  flex: 1;
   scrollbar-width: none;
 }
 .memorial-thumbs::-webkit-scrollbar {
   display: none;
 }
 .memorial-thumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  padding: 0.2rem 0.65rem 0.2rem 0.3rem;
-  border-radius: 99px;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.9rem;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid transparent;
-  color: #e2e8ff;
-  font-size: 0.75rem;
-  font-weight: 700;
+  border: 2px solid transparent;
 }
-.memorial-thumb.is-active {
-  background: rgba(158, 200, 255, 0.24);
-  border-color: rgba(186, 218, 255, 0.72);
-  color: #fff;
+.memorial-thumb:first-child {
+  margin-left: auto;
+}
+.memorial-thumb:last-child {
+  margin-right: auto;
+}
+.memorial-thumb[aria-current="true"] {
+  background: rgba(158, 200, 255, 0.26);
+  border-color: #badaff;
+}
+/* Móvil tumbado: la ficha pasa a la derecha para no comerse la escena. */
+@media (max-height: 30rem) and (min-aspect-ratio: 1/1) {
+  .memorial-body:not([data-overview]) {
+    flex-direction: row;
+  }
+  .memorial-stage {
+    padding-inline: max(0.85rem, env(safe-area-inset-left)) 0.85rem;
+  }
+  .memorial-body:not([data-overview]) .memorial-bottom {
+    width: min(21rem, 46%);
+    align-items: flex-end;
+    padding-left: 0;
+  }
+  .memorial-plaque {
+    max-height: 100%;
+    overflow-y: auto;
+  }
 }
 
 /* ── Plaza del Santuario (3D) ── */

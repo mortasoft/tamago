@@ -342,4 +342,8 @@ export interface MemorialEntryDTO {
   deathCause: string;
   careMistakes: number;
   gamesWon: number;
+  /** Para despedirla tal como era y donde estaba. */
+  palette: PaletteId;
+  hat: string | null;
+  island: IslandId | null;
 }

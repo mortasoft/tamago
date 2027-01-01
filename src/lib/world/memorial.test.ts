@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addTribute, gravePositions, readTributes, saveTributes } from "./memorial";
+import { addTribute, gravePositions, gridPositions, readTributes, saveTributes } from "./memorial";
 
 describe("Jardín del Recuerdo", () => {
   afterEach(() => {
@@ -18,6 +18,17 @@ describe("Jardín del Recuerdo", () => {
         const d = Math.hypot(slots[i].x - slots[i - 1].x, slots[i].z - slots[i - 1].z);
         expect(d).toBeGreaterThanOrEqual(1.8);
       }
+    }
+  });
+
+  it("la vista general coloca todas sin pisarse y centradas", () => {
+    expect(gridPositions(0, 3)).toEqual([]);
+    for (const [count, cols] of [[1, 4], [2, 1], [9, 4], [50, 5]]) {
+      const slots = gridPositions(count, cols);
+      expect(slots).toHaveLength(count);
+      expect(new Set(slots.map((s) => `${s.x}:${s.z}`)).size).toBe(count);
+      expect(slots[0].z + slots[count - 1].z).toBeCloseTo(0, 6);
+      expect(slots[count - 1].x).toBeGreaterThanOrEqual(0);
     }
   });
 

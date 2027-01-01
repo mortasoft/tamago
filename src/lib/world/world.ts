@@ -51,6 +51,8 @@ export interface WorldState {
   grave: boolean;
   /** Está muriendo: se representa la despedida y luego llega `onDeath("end")`. */
   dying?: boolean;
+  /** Sin fuerzas: espera a que alguien llegue para despedirse. */
+  waiting?: boolean;
   /** Hora local, para la luz del día. */
   hour: number;
   /** Día local "AAAA-MM-DD": decide el tiempo, la estación y las fiestas. */
@@ -401,6 +403,7 @@ export class World {
     if (!this.graduating) this.pet?.setHat(next.hat ?? null);
     this.syncNest(next.nestEgg ?? null);
     this.applyMood();
+    if (this.pet) this.pet.faint = next.waiting ? 0.5 : 0;
     this.syncPoops(isEgg(next) || !next.speciesId ? 0 : next.poops);
     this.syncGrave(next.grave);
     this.syncBed(next.asleep && !next.paused && !isEgg(next));
@@ -1167,7 +1170,7 @@ export class World {
   /** La mascota está libre para jugar con otra o reaccionar. */
   private get free() {
     const { pet, state } = this;
-    return Boolean(pet && state && !pet.asleep && !state.asleep && !state.paused && state.mood !== "sick" && !this.busy && !this.evo && !this.death && !this.fetch && !this.photo);
+    return Boolean(pet && state && !state.waiting && !pet.asleep && !state.asleep && !state.paused && state.mood !== "sick" && !this.busy && !this.evo && !this.death && !this.fetch && !this.photo);
   }
 
   private friend(id: string) {
