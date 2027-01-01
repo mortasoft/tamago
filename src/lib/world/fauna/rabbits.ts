@@ -1,540 +1,304 @@
 import * as THREE from "three";
 import type { Figure, Look } from "../anatomy";
 import type { Host, Sculpt, V3 } from "../sculpt";
-import { blush, both, furCoat, mix, pawFoot, pawHand, ramp, scarfWrap, smooth, star, type Side } from "./kit";
+import { both, gem, horn, mix, petal, ramp, shift, smooth, star } from "../mythic/kit";
+import { arm, ear, fuzz, hopLeg, leafEar, mane, rabbitHead, strap, tuft, upright } from "./beast";
 
-/** Conejos y liebres: orejas largas expresivas, patas de salto y accesorios de pradera. */
+/** Conejos: de la bola de algodón a la liebre corredora, cada uno con su postura. */
 
-function rabbitEars(
-  s: Sculpt,
-  base: V3,
-  len: number,
-  width: number,
-  color: string,
-  inner: string,
-  tip?: string,
-  mode: "up" | "lop" = "up"
-) {
-  both((side, tag) => {
-    const joint = `ear${tag}` as const;
-    const pivot: V3 = [base[0] * side, base[1], base[2]];
-    s.pivot(joint, pivot);
-    if (mode === "lop") {
-      s.sweep(
-        joint,
-        (t) => (tip ? mix(color, tip, smooth(t, 0.55, 1)) : color),
-        [
-          pivot,
-          [pivot[0] + side * 0.24, pivot[1] - 0.08, pivot[2] + 0.02],
-          [pivot[0] + side * 0.3, pivot[1] - len * 0.62, pivot[2] + 0.06],
-          [pivot[0] + side * 0.22, pivot[1] - len, pivot[2] + 0.08],
-        ],
-        (t) => width * (0.68 + Math.sin(t * Math.PI * 0.85) * 0.48),
-        { steps: 20, seg: 14, flat: 0.52 }
-      );
-      s.sweep(
-        joint,
-        inner,
-        [
-          [pivot[0] + side * 0.14, pivot[1] - 0.1, pivot[2] + 0.07],
-          [pivot[0] + side * 0.25, pivot[1] - len * 0.56, pivot[2] + 0.11],
-          [pivot[0] + side * 0.2, pivot[1] - len * 0.88, pivot[2] + 0.12],
-        ],
-        (t) => width * 0.56 * Math.sin(t * Math.PI * 0.9 + 0.2),
-        { steps: 14, seg: 10, flat: 0.4 }
-      );
-    } else {
-      s.sweep(
-        joint,
-        (t) => (tip ? mix(color, tip, smooth(t, 0.68, 1)) : color),
-        [
-          pivot,
-          [pivot[0] + side * 0.08, pivot[1] + len * 0.45, pivot[2] - 0.04],
-          [pivot[0] + side * 0.14, pivot[1] + len, pivot[2] - 0.1],
-        ],
-        (t) => width * (0.72 + Math.sin(t * Math.PI * 0.92) * 0.45 - t * 0.28),
-        { steps: 20, seg: 14, flat: 0.52 }
-      );
-      s.sweep(
-        joint,
-        inner,
-        [
-          [pivot[0] + side * 0.03, pivot[1] + 0.08, pivot[2] + 0.03],
-          [pivot[0] + side * 0.08, pivot[1] + len * 0.46, pivot[2] + 0.01],
-          [pivot[0] + side * 0.12, pivot[1] + len * 0.82, pivot[2] - 0.04],
-        ],
-        (t) => width * 0.58 * Math.sin(t * Math.PI * 0.95 + 0.15),
-        { steps: 14, seg: 10, flat: 0.4 }
-      );
-    }
-  });
-}
+const pompom = (s: Sculpt, color: string, at: V3, r: number) => {
+  s.pivot("tail", shift(at, 0, 0, r));
+  fuzz(s, "tail", [color], at, [r, r, r], 20);
+};
 
-function rabbitMuzzle(s: Sculpt, host: Host, light: string, nose: string, tooth = true): V3 {
-  const z = host.p[2] + host.r[2] * 0.9;
-  const y = host.p[1] - host.r[1] * 0.26;
-  both((side) => s.blob("head", light, [side * 0.085, y, z], [0.115, 0.095, 0.088]));
-  s.blob("head", nose, [0, y + 0.068, z + 0.072], [0.05, 0.036, 0.034]);
-  if (tooth) {
-    s.blob("head", "#ffffff", [0, y - 0.095, z + 0.038], [0.052, 0.055, 0.024], { square: 4 });
-  }
-  return [0, y - 0.015, z + 0.085];
-}
-
-function puffTail(s: Sculpt, color: string, at: V3, r: number) {
-  s.pivot("tail", [0, at[1], at[2] + r * 0.45]);
-  s.blob("tail", color, at, [r, r * 0.96, r * 0.92]);
-  for (const [dx, dy, dz] of [[0.06, 0.05, -0.04], [-0.06, 0.04, -0.03], [0, -0.04, -0.07]]) {
-    s.blob("tail", color, [at[0] + dx, at[1] + dy, at[2] + dz], [r * 0.65, r * 0.62, r * 0.6]);
-  }
-}
-
-function rabbitArm(s: Sculpt, side: Side, at: V3, to: V3, armColor: string, handColor: string, r = 0.085) {
-  const tag = side < 0 ? "L" : "R";
-  const joint = `arm${tag}` as const;
-  const p0: V3 = [at[0] * side, at[1], at[2]];
-  const p1: V3 = [to[0] * side, to[1], to[2]];
-  s.pivot(joint, p0);
-  s.sweep(joint, armColor, [p0, [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.52, (p0[2] + p1[2]) * 0.5], p1], (t) => r * (1.02 - 0.16 * t), { steps: 12, seg: 10 });
-  pawHand(s, joint, armColor, handColor, p1, r * 0.98, side);
-}
-
-// ── Gazapo (baby): bolita de algodón sin brazos ───────────
+// ── Gazapo: bola de algodón ───────────────────────────────
 
 function gazapo(s: Sculpt): Figure {
-  const host: Host = { p: [0, 0.72, 0.02], r: [0.48, 0.44, 0.44] };
-  s.pivot("head", [0, 0.34, 0]);
-  s.blob("body", "#ffe9ef", [0, 0.38, 0], [0.42, 0.28, 0.4]);
-  s.blob("head", "#ffe9ef", host.p, host.r, { taper: -0.06 });
-  both((side) => s.blob("head", "#fff6f9", [side * 0.4, 0.58, 0.14], [0.16, 0.14, 0.15]));
-  blush(s, host, "#ff9ebb", 0.76, -0.2);
-  rabbitEars(s, [0.22, 1.08, -0.04], 0.56, 0.13, "#ffe9ef", "#ffb3c9");
-  const mouth = rabbitMuzzle(s, host, "#ffffff", "#ff8cb8", true);
+  const [pink, white, rose] = ["#ffe3ec", "#ffffff", "#ffb8cf"];
+  const wool: Host = { p: [0, 0.38, -0.06], r: [0.45, 0.33, 0.44] };
+  s.pivot("head", [0, 0.44, 0.06]);
+  s.blob("body", pink, wool.p, wool.r);
+  // Vellón a bolitas, como una nube
+  for (let row = 0; row < 4; row += 1) {
+    const el = -0.35 + row * 0.42;
+    const n = [13, 13, 10, 6][row];
+    for (let i = 0; i < n; i += 1) {
+      const a = ((i + (row % 2) * 0.5) / n) * Math.PI * 2;
+      const r = 0.125 + ((i * 7 + row * 3) % 5) * 0.009;
+      s.blob("body", (i + row) % 3 ? pink : white, [Math.sin(a) * Math.cos(el) * 0.43, 0.38 + Math.sin(el) * 0.32, -0.06 + Math.cos(a) * Math.cos(el) * 0.42], [r, r, r], { detail: 9 });
+    }
+  }
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 0.76, 0.14], k: 0.98, main: pink, light: white, nose: "#ff7fa6" });
+  // Flequillo de rizos y orejas cortas, aún sin estirar
+  for (const [x, y, z, r] of [[0, 1.09, 0.2, 0.1], [-0.12, 1.07, 0.15, 0.085], [0.12, 1.07, 0.15, 0.085], [0, 1.13, 0.08, 0.09]]) s.blob("head", white, [x, y, z], [r, r * 0.85, r]);
   both((side, tag) => {
-    pawFoot(s, `leg${tag}`, "#ffe9ef", "#ffffff", [side * 0.2, 0.16, 0.04], 0.105, { long: 1.35 });
+    ear(s, tag, pink, rose, [[side * 0.15, 1.02, 0.08], [side * 0.25, 1.22, 0.02], [side * 0.36, 1.34, -0.08]], leafEar(0.115));
+    s.pivot(`arm${tag}`, [side * 0.18, 0.34, 0.34]);
+    s.blob(`arm${tag}`, white, [side * 0.16, 0.3, 0.44], [0.09, 0.08, 0.1]);
+    s.pivot(`leg${tag}`, [side * 0.22, 0.14, 0.2]);
+    s.blob(`leg${tag}`, white, [side * 0.24, 0.075, 0.33], [0.095, 0.075, 0.19], { square: 2.4 });
+    for (const d of [-0.5, 0, 0.5]) s.blob(`leg${tag}`, rose, [side * 0.24 + d * 0.09, 0.08, 0.51], [0.02, 0.022, 0.012]);
   });
-  puffTail(s, "#ffffff", [0, 0.36, -0.44], 0.18);
-  return {
-    head: host,
-    body: { p: [0, 0.38, 0], r: [0.44, 0.28, 0.4] },
-    eyes: [0.46, 0.05],
-    mouth,
-    crown: [0, 1.16, 0.02],
-  };
+  pompom(s, white, [0, 0.42, -0.58], 0.15);
+  return { head: host, body: wool, eyes: [0.62, 0.02], mouth, crown };
 }
 
-// ── Conejo Miel (child): cuello crema y flor de trébol ────
+// ── Conejo Miel: goloso con su tarro ──────────────────────
 
 function conejoMiel(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.06, 0.02], r: [0.47, 0.42, 0.43] };
-  s.pivot("head", [0, 0.7, 0]);
-  s.sweep(
-    "body",
-    furCoat("#f3bd84", "#cc8a4e", "#fff4e6", 0.52),
-    [
-      [0, 0.26, -0.04],
-      [0, 0.52, 0],
-      [0, 0.78, 0.02],
-    ],
-    (t) => 0.35 + Math.sin(t * Math.PI * 0.9) * 0.08 - t * 0.12,
-    { steps: 24, seg: 26 }
-  );
-  // Gorguera de miel crema
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i - 2.5) * 0.4;
-    s.blob("body", "#fff4e6", [Math.sin(a) * 0.28, 0.74, Math.cos(a) * 0.28], [0.11, 0.12, 0.075], { rot: [0.25, a, 0], taper: -0.4 });
-  }
-  s.blob("head", "#f3bd84", host.p, host.r);
-  blush(s, host, "#ff9ebb", 0.76, -0.2);
-  rabbitEars(s, [0.2, 1.4, -0.04], 0.72, 0.145, "#f3bd84", "#ffc2d1", "#fff4e6");
-  const mouth = rabbitMuzzle(s, host, "#fff4e6", "#ff7fa0", true);
+  const [fur, dark, cream, honey] = ["#f0b878", "#c98443", "#fff4e0", "#ffb01f"];
+  s.pivot("head", [0, 0.86, 0.04]);
+  s.sweep("body", upright(fur, dark, cream, 0.56), [[0, 0.14, -0.02], [0, 0.42, 0], [0, 0.72, 0.02], [0, 0.96, 0.04]], (t) => 0.4 - 0.2 * smooth(t, 0.35, 1), { seg: 32 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.16, 0.1], k: 1.04, main: fur, light: cream, nose: "#e0607a" });
+  // Miel que le chorrea por la coronilla
+  s.shell("head", (t) => mix("#ffcf4d", honey, t), { p: [0, 1.16, 0.1], r: [0.35, 0.39, 0.365] }, (az) => 0.86 - 0.3 * Math.max(0, Math.cos(az * 5 + 0.7)) ** 2 - 0.1 * Math.cos(az * 2), { out: 1.06 });
   both((side, tag) => {
-    rabbitArm(s, side, [0.3, 0.68, 0.04], [0.48, 0.52, 0.18], "#f3bd84", "#fff4e6", 0.082);
-    pawFoot(s, `leg${tag}`, "#f3bd84", "#fff4e6", [side * 0.2, 0.26, 0.02], 0.115, { long: 1.4 });
+    // Una oreja tiesa y la otra doblada
+    const pts: V3[] = side < 0 ? [[-0.13, 1.47, 0.06], [-0.2, 1.72, 0.03], [-0.25, 1.98, 0.02]] : [[0.13, 1.47, 0.06], [0.22, 1.76, 0.02], [0.4, 1.84, 0.06], [0.52, 1.66, 0.14]];
+    ear(s, tag, fur, "#ffc4ac", pts, leafEar(0.125), { tip: cream });
+    arm(s, tag, side, fur, cream, [[side * 0.25, 0.8, 0.06], [side * 0.43, 0.62, 0.16], [side * 0.25, 0.53, 0.42]], 0.09, 0.085);
+    hopLeg(s, side, tag, fur, cream, 0.27, 0.26, 0.02, 0.13, 1.9);
   });
-  // Flor dorada de miel en la patita derecha
-  s.sweep("armR", "#52b788", [[0.48, 0.52, 0.2], [0.54, 0.74, 0.22], [0.58, 0.88, 0.22]], () => 0.018, { steps: 10, seg: 8 });
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * Math.PI * 2;
-    s.blob("armR", i % 2 ? "#ffd166" : "#fff3b0", [0.58 + Math.cos(a) * 0.075, 0.9 + Math.sin(a) * 0.075, 0.24], [0.055, 0.038, 0.024], { rot: [0, 0, a] });
-  }
-  s.blob("armR", "#f28a2e", [0.58, 0.9, 0.26], [0.045, 0.045, 0.035]);
-  puffTail(s, "#fff4e6", [0, 0.36, -0.4], 0.19);
-  return {
-    head: host,
-    body: { p: [0, 0.5, 0], r: [0.42, 0.34, 0.38] },
-    eyes: [0.48, 0.06],
-    mouth,
-    crown: [0, 1.48, 0.02],
-  };
+  mane(s, "body", [cream, "#ffe7c4"], [0, 0.9, 0.05], 0.17, 15, 0.17, { down: 0.9, w: 0.07 });
+  // Tarro de barro rebosante y cucharón
+  s.lathe("body", (t) => (t > 0.16 && t < 0.24 ? new THREE.Color("#ffe2b0") : mix("#d9824a", "#a9562a", t)), [[0.12, 0.66], [0.15, 0.65], [0.13, 0.6], [0.19, 0.52], [0.195, 0.4], [0.13, 0.31], [0.02, 0.3]], { at: [0, 0, 0.46], seg: 40 });
+  s.lathe("body", honey, [[0.01, 0.69], [0.1, 0.685], [0.155, 0.655], [0.165, 0.6], [0.15, 0.57]], { at: [0, 0, 0.46], drop: (t, a) => -0.09 * smooth(t, 0.6, 1) * Math.max(0, Math.cos(a * 4 + 0.5)), seg: 48 });
+  s.sweep("body", "#b57a45", [[0.03, 0.66, 0.46], [0.12, 0.84, 0.5]], () => 0.018, { steps: 6, seg: 8 });
+  pompom(s, cream, [0, 0.34, -0.48], 0.14);
+  return { head: host, body: { p: [0, 0.5, 0], r: [0.4, 0.4, 0.4] }, eyes: [0.62, 0.05], mouth, crown };
 }
 
-// ── Orejudo (child): Holland Lop lavanda con orejas caídas ─
+// ── Orejudo: orejas que arrastran ─────────────────────────
 
 function conejoLop(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.04, 0.02], r: [0.47, 0.42, 0.43] };
-  s.pivot("head", [0, 0.68, 0]);
-  s.sweep(
-    "body",
-    furCoat("#cbb8ff", "#9775fa", "#fbf8ff", 0.54),
-    [
-      [0, 0.26, -0.04],
-      [0, 0.52, 0],
-      [0, 0.76, 0.02],
-    ],
-    (t) => 0.36 + Math.sin(t * Math.PI * 0.85) * 0.08 - t * 0.12,
-    { steps: 24, seg: 26 }
-  );
-  s.blob("head", "#cbb8ff", host.p, host.r);
-  // Flequillo sedoso
-  s.shell("head", "#fbf8ff", host, (az) => (Math.abs(az) < 0.85 ? 0.62 - Math.abs(Math.sin(az * 4)) * 0.16 : 0.88), { out: 1.06 });
-  blush(s, host, "#ff9ebb", 0.74, -0.2);
-  rabbitEars(s, [0.36, 1.24, 0.02], 0.72, 0.16, "#a98cf5", "#ffccd5", undefined, "lop");
-  // Lazo rosa en pecho y flor en oreja
-  both((side) => s.blob("body", "#ff8cb8", [side * 0.095, 0.72, 0.36], [0.095, 0.07, 0.036], { rot: [0, 0, side * 0.32] }));
-  s.blob("body", "#ffd166", [0, 0.72, 0.39], [0.04, 0.04, 0.03]);
-  s.blob("hat", "#ff8cb8", [0.32, 1.38, 0.2], [0.085, 0.065, 0.04]);
-  s.blob("hat", "#fff3b0", [0.32, 1.38, 0.24], [0.035, 0.035, 0.025]);
-  const mouth = rabbitMuzzle(s, host, "#fbf8ff", "#ff7fa0", true);
+  const [fur, dark, white] = ["#cdbcff", "#9a7cf0", "#fbf8ff"];
+  s.pivot("head", [0, 0.84, 0.04]);
+  s.sweep("body", upright(fur, dark, white, 0.55), [[0, 0.14, -0.04], [0, 0.4, 0], [0, 0.66, 0.02], [0, 0.92, 0.04]], (t) => 0.35 - 0.17 * smooth(t, 0.3, 1), { seg: 30 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.14, 0.1], k: 1.06, main: fur, light: white, nose: "#ff7fa6" });
+  // Melena de rizos entre las orejas
+  for (let i = 0; i < 9; i += 1) {
+    const a = ((i - 4) / 4) * 1.15;
+    s.sweep("head", i % 2 ? white : "#e9e0ff", [[Math.sin(a) * 0.1, 1.53, 0.08], [Math.sin(a) * 0.27, 1.52 - Math.abs(a) * 0.04, 0.3 * Math.cos(a) + 0.1], [Math.sin(a) * 0.35, 1.36 - Math.abs(a) * 0.06, 0.37 * Math.cos(a) + 0.1]], (t) => 0.07 * (1 - t * 0.7), { steps: 14, seg: 10 });
+  }
   both((side, tag) => {
-    rabbitArm(s, side, [0.3, 0.66, 0.04], [0.46, 0.48, 0.16], "#cbb8ff", "#fbf8ff", 0.084);
-    pawFoot(s, `leg${tag}`, "#cbb8ff", "#fbf8ff", [side * 0.2, 0.26, 0.02], 0.115, { long: 1.4 });
+    // Del cráneo al suelo, abriéndose en campana
+    ear(s, tag, fur, "#ffc2d9", [[side * 0.2, 1.42, 0.06], [side * 0.5, 1.36, 0.06], [side * 0.66, 0.98, 0.1], [side * 0.68, 0.52, 0.14], [side * 0.8, 0.15, 0.24]], (t) => 0.1 + 0.11 * Math.sin(Math.min(1, t * 1.05) * 2.2), { flat: 0.42, tip: dark, inside: 0.66 });
+    arm(s, tag, side, fur, white, [[side * 0.2, 0.76, 0.05], [side * 0.36, 0.58, 0.14], [side * 0.3, 0.46, 0.3]], 0.08, 0.078);
+    hopLeg(s, side, tag, fur, white, 0.23, 0.24, 0.02, 0.12, 2);
+    // Lazo en cada oreja
+    s.blob(`ear${tag}`, "#ff7fb0", [side * 0.6, 1.2, 0.17], [0.05, 0.05, 0.045]);
+    for (const d of [-1, 1]) s.blob(`ear${tag}`, "#ff9ec6", [side * 0.6 + d * 0.085, 1.2 + d * side * 0.03, 0.17], [0.08, 0.06, 0.035], { rot: [0, 0, d * 0.25] });
   });
-  puffTail(s, "#fbf8ff", [0, 0.34, -0.4], 0.2);
-  return {
-    head: host,
-    body: { p: [0, 0.5, 0], r: [0.42, 0.34, 0.38] },
-    eyes: [0.46, 0.04],
-    mouth,
-    crown: [0, 1.46, 0.02],
-  };
+  // Cuello de encaje
+  s.lathe("body", (t) => mix("#ffffff", "#ffd3e4", smooth(t, 0.7, 0.95)), [[0.15, 0.94], [0.24, 0.88], [0.35, 0.79], [0.34, 0.78]], { at: [0, 0, 0.04], drop: (t, a) => 0.03 * t * Math.cos(a * 12), fold: (t, a) => 0.05 * t * Math.cos(a * 12), seg: 96, steps: 20 });
+  gem(s, "body", "#ff7fb0", [0, 0.82, 0.37], [0.05, 0.06, 0.03]);
+  pompom(s, white, [0, 0.32, -0.42], 0.13);
+  return { head: host, body: { p: [0, 0.5, 0], r: [0.35, 0.38, 0.35] }, eyes: [0.62, 0.02], mouth, crown };
 }
 
-// ── Liebre (teen): estilizada, bandana roja y orejas altas ─
+// ── Liebre: velocista ─────────────────────────────────────
 
 function liebre(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.4, 0.06], r: [0.43, 0.4, 0.42] };
-  s.pivot("head", [0, 1.04, 0.04]);
-  s.sweep(
-    "body",
-    furCoat("#d99f6c", "#7d4f2e", "#fff1de", 0.5),
-    [
-      [0, 0.42, -0.06],
-      [0, 0.72, 0],
-      [0, 1.04, 0.04],
-    ],
-    (t) => 0.29 + Math.sin(t * Math.PI * 0.85) * 0.09 - t * 0.1,
-    { steps: 28, seg: 26 }
-  );
-  s.blob("head", "#d99f6c", host.p, host.r, { taper: 0.08 });
-  s.patch("head", "#fff1de", host, [0, 0.38], [0.09, 0.45], { lift: 0.014, point: 0.55 });
-  blush(s, host, "#ff9d8a", 0.76, -0.22);
-  rabbitEars(s, [0.19, 1.72, -0.04], 0.98, 0.145, "#d99f6c", "#ffbfd1", "#4a2c1d");
-  // Bandana roja de corredora con cintas al viento
-  s.solid("hat", "#ff4d4d", new THREE.TorusGeometry(0.42, 0.048, 10, 32), [0, 1.56, 0.04], [Math.PI / 2 - 0.1, 0, 0]);
-  both((side) => {
-    s.sweep("hat", "#ff4d4d", [[side * 0.06, 1.52, -0.36], [side * 0.18, 1.44, -0.58], [side * 0.26, 1.28, -0.7]], (t) => 0.055 * (1 - t * 0.35), { steps: 12, seg: 8, flat: 0.35 });
-  });
-  const mouth = rabbitMuzzle(s, host, "#fff1de", "#e0567a", true);
+  const [fur, dark, cream] = ["#dca873", "#7d4f2e", "#fff1de"];
+  s.pivot("head", [0, 1.36, 0.16]);
+  // Torso espigado, inclinado hacia la meta
+  const coat = upright(fur, dark, cream, 0.62);
+  s.sweep("body", (t, n) => (t > 0.3 && t < 0.86 ? new THREE.Color(t < 0.335 || t > 0.825 || Math.abs(n.x) > 0.95 ? "#ffffff" : "#ff5d3a") : coat(t, n)), [[0, 0.62, -0.14], [0, 0.84, -0.04], [0, 1.12, 0.08], [0, 1.42, 0.16]], (t) => 0.2 + 0.045 * Math.sin(t * Math.PI) - 0.08 * smooth(t, 0.6, 1) + (t > 0.3 && t < 0.86 ? 0.014 : 0), { seg: 40, steps: 80 });
+  // Camiseta de tirantes con dorsal
+  s.blob("body", "#ffffff", [0, 1.03, 0.295], [0.115, 0.1, 0.022], { square: 4, rot: [0.3, 0, 0] });
+  s.sweep("body", "#2b2d42", [[-0.03, 1.06, 0.33], [0.012, 1.09, 0.345], [0.012, 0.97, 0.298]], () => 0.014, { steps: 14, seg: 8 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.62, 0.24], k: 0.9, main: fur, light: cream, nose: "#8a3b2e" });
+  strap(s, "head", "#ff3b3b", [0, 1.8, 0.235], 0.285, 0.04, 1.03);
+  s.attach("flow", "head").pivot("flow", [0, 1.8, -0.07]);
+  for (const dx of [-0.07, 0.07]) s.sweep("flow", (t) => mix("#ff3b3b", "#b3161f", t), [[0, 1.8, -0.06], [dx * 2, 1.82, -0.24], [dx * 3, 1.72, -0.4], [dx * 4, 1.78, -0.56]], (t) => 0.026 + 0.018 * t, { steps: 20, seg: 10, flat: 0.5 });
   both((side, tag) => {
-    rabbitArm(s, side, [0.28, 0.92, 0.04], [0.46, 0.7, 0.18], "#d99f6c", "#7d4f2e", 0.082);
-    pawFoot(s, `leg${tag}`, "#d99f6c", "#7d4f2e", [side * 0.19, 0.4, -0.02], 0.115, { long: 1.55 });
+    // Orejas al viento
+    ear(s, tag, fur, "#f5b79c", [[side * 0.1, 1.9, 0.18], [side * 0.17, 2.18, 0.04], [side * 0.22, 2.42, -0.2], [side * 0.24, 2.5, -0.42]], leafEar(0.115), { tip: dark });
+    arm(s, tag, side, fur, cream, [[side * 0.2, 1.24, 0.1], [side * 0.43, 1.02, side * 0.06], [side * 0.38, 0.98, 0.26 + side * 0.06]], 0.062, 0.068);
+    // Patas de galgo: muslo, corvejón alto y zapatilla
+    const leg = `leg${tag}` as const;
+    s.pivot(leg, [side * 0.14, 0.7, -0.12]);
+    s.blob(leg, fur, [side * 0.19, 0.6, -0.08], [0.145, 0.26, 0.2], { rot: [-0.45, 0, side * 0.08] });
+    s.sweep(leg, (t) => (t > 0.72 ? "#ffffff" : fur), [[side * 0.2, 0.46, 0.06], [side * 0.22, 0.34, -0.16], [side * 0.22, 0.14, -0.06]], (t) => 0.085 - 0.03 * t, { steps: 24, seg: 14 });
+    s.blob(leg, "#ff3b3b", [side * 0.22, 0.1, 0.06], [0.088, 0.078, 0.23], { square: 2.4 });
+    s.blob(leg, "#ffffff", [side * 0.22, 0.035, 0.06], [0.096, 0.034, 0.245], { square: 3 });
+    s.sweep(leg, "#ffd166", [[side * 0.312, 0.13, 0.12], [side * 0.316, 0.08, 0.04], [side * 0.308, 0.14, -0.06]], () => 0.014, { steps: 12, seg: 8 });
   });
-  puffTail(s, "#7d4f2e", [0, 0.48, -0.38], 0.18);
-  return {
-    head: host,
-    body: { p: [0, 0.72, 0], r: [0.38, 0.4, 0.36] },
-    eyes: [0.48, 0.06],
-    mouth,
-    crown: [0, 1.8, 0.04],
-  };
+  s.pivot("tail", [0, 0.72, -0.3]);
+  tuft(s, "tail", dark, [0, 0.7, -0.28], [0, 0.9, -1], 0.26, 0.085);
+  tuft(s, "tail", cream, [0, 0.66, -0.29], [0, 0.6, -1], 0.24, 0.085);
+  return { head: host, body: { p: [0, 0.98, 0], r: [0.25, 0.42, 0.25] }, eyes: [0.66, 0.06], mouth, crown };
 }
 
-// ── Copo / Conejo de Nieve (teen): bufanda y cristal polar ─
+// ── Copo: angora de nieve ─────────────────────────────────
 
 function conejoNieve(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.36, 0.02], r: [0.47, 0.4, 0.43] };
-  s.pivot("head", [0, 1.0, 0]);
-  s.sweep(
-    "body",
-    furCoat("#f4f9ff", "#bcd3f2", "#ffffff", 0.45),
-    [
-      [0, 0.36, -0.04],
-      [0, 0.68, 0],
-      [0, 1.0, 0.02],
-    ],
-    (t) => 0.38 + Math.sin(t * Math.PI * 0.85) * 0.1 - t * 0.12,
-    { steps: 26, seg: 28 }
-  );
-  s.blob("head", "#f4f9ff", host.p, host.r);
-  blush(s, host, "#ffb3d1", 0.76, -0.22);
-  rabbitEars(s, [0.22, 1.68, -0.04], 0.76, 0.155, "#f4f9ff", "#ffd1e6", "#90e0ef");
-  scarfWrap(s, "body", "#5fb3f2", "#ffffff", 0.98, 0.34, 1);
-  // Copo cristalino de hielo sobre la frente
-  s.as("glow", () => star(s, "hat", "#a5f3fc", [0, 1.76, 0.18], 0.085, [0.15, 0, 0]));
-  s.as("veil", () => {
-    s.solid("body", "#bae6fd", new THREE.TorusGeometry(0.46, 0.03, 8, 32), [0, 0.48, 0], [Math.PI / 2, 0, 0]);
-  });
-  const mouth = rabbitMuzzle(s, host, "#ffffff", "#ff8fb8", true);
+  const [snow, blue, ice] = ["#f6faff", "#c3d8f5", "#8fd3ff"];
+  s.pivot("head", [0, 1.14, 0.04]);
+  // Abrigo de pelo en tres capas, como un abeto nevado
+  const coat: Host = { p: [0, 0.6, -0.02], r: [0.5, 0.5, 0.46] };
+  s.blob("body", snow, coat.p, coat.r, { taper: 0.28 });
+  for (const [y, r, n, len] of [[0.42, 0.4, 24, 0.34], [0.72, 0.34, 21, 0.33], [1.0, 0.24, 17, 0.32]]) mane(s, "body", [snow, "#e6f0fd", snow], [0, y, -0.01], r, n, len, { down: 0.85, w: 0.095 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.44, 0.1], k: 1.02, main: snow, light: "#ffffff", nose: "#ff8fb0", blush: "#ffb3d1" });
   both((side, tag) => {
-    rabbitArm(s, side, [0.34, 0.88, 0.04], [0.54, 0.66, 0.18], "#f4f9ff", "#cfe2fa", 0.092);
-    pawFoot(s, `leg${tag}`, "#f4f9ff", "#cfe2fa", [side * 0.21, 0.36, 0.02], 0.125, { long: 1.4 });
+    ear(s, tag, snow, "#ffcfe0", [[side * 0.13, 1.75, 0.06], [side * 0.22, 2.0, 0.03], [side * 0.28, 2.24, 0.0]], leafEar(0.13), { tip: ice });
+    tuft(s, `ear${tag}`, ice, [side * 0.27, 2.18, 0], [side * 0.3, 1, -0.1], 0.2, 0.05);
+    // Orejeras de lana
+    fuzz(s, "head", ["#5aa9f0", "#8cc4f7"], [side * 0.4, 1.47, 0.08], [0.095, 0.15, 0.15], 26, 0.5);
+    arm(s, tag, side, snow, "#5aa9f0", [[side * 0.26, 0.98, 0.06], [side * 0.5, 0.8, 0.14], [side * 0.55, 0.64, 0.3]], 0.1, 0.1);
+    mane(s, `arm${tag}`, ["#ffffff"], [side * 0.54, 0.73, 0.25], 0.06, 9, 0.09, { down: 0.1, w: 0.045 });
+    const leg = `leg${tag}` as const;
+    s.pivot(leg, [side * 0.2, 0.3, 0.02]);
+    s.sweep(leg, snow, [[side * 0.2, 0.36, 0.02], [side * 0.22, 0.2, 0.04], [side * 0.22, 0.1, 0.04]], () => 0.13, { steps: 12, seg: 16 });
+    s.blob(leg, blue, [side * 0.22, 0.09, 0.13], [0.145, 0.09, 0.24], { square: 2.4 });
   });
-  puffTail(s, "#ffffff", [0, 0.46, -0.44], 0.25);
-  return {
-    head: host,
-    body: { p: [0, 0.68, 0], r: [0.46, 0.4, 0.42] },
-    eyes: [0.46, 0.04],
-    mouth,
-    crown: [0, 1.76, 0.02],
-  };
-}
-
-// ── Conejo Lunar (adult): aureola de estrellas y media luna ─
-
-function conejoLuna(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.64, 0.04], r: [0.45, 0.42, 0.42] };
-  s.pivot("head", [0, 1.24, 0.02]);
-  s.sweep(
-    "body",
-    furCoat("#ddd2ff", "#9c80f0", "#ffffff", 0.5),
-    [
-      [0, 0.44, -0.04],
-      [0, 0.82, 0],
-      [0, 1.22, 0.02],
-    ],
-    (t) => 0.34 + Math.sin(t * Math.PI * 0.85) * 0.12 - t * 0.14,
-    { steps: 30, seg: 28 }
-  );
-  // Esclavina lunar blanca
-  s.lathe(
-    "body",
-    (t) => mix("#ffffff", "#e5dbff", t),
-    [
-      [0.24, 1.22],
-      [0.44, 1.06],
-      [0.52, 0.88],
-    ],
-    { fold: (t, a) => 0.08 * t * Math.cos(a * 8), steps: 14, seg: 48 }
-  );
-  s.blob("head", "#ddd2ff", host.p, host.r);
-  blush(s, host, "#ffb3d1", 0.74, -0.2);
-  rabbitEars(s, [0.21, 1.98, -0.04], 0.94, 0.15, "#cbbcff", "#fff0f8", "#fff0a8");
-  // Media luna dorada en la frente
-  const moon = new THREE.Shape();
-  moon.absarc(0, 0, 0.13, -1.2, 1.2 + Math.PI * 0.55, false);
-  moon.absarc(0.06, 0.02, 0.095, 1.2 + Math.PI * 0.45, -1.0, true);
-  s.solid("hat", "#ffd23f", new THREE.ExtrudeGeometry(moon, { depth: 0.03, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2 }), [0, 1.92, 0.36], [-0.45, 0, 2.4]);
-  // Aureola y estrellas orbitando
-  s.pivot("orbit", [0, 1.18, 0]);
-  s.solid("body", "#ffe07a", new THREE.TorusGeometry(0.88, 0.026, 10, 64), [0, 1.46, -0.52]);
+  s.sweep("head", "#3f8fe0", [[-0.39, 1.56, 0.06], [-0.27, 1.82, 0.05], [0, 1.89, 0.05], [0.27, 1.82, 0.05], [0.39, 1.56, 0.06]], () => 0.032, { steps: 32, seg: 10 });
+  // Cristales alrededor
+  s.pivot("orbit", [0, 0.9, 0]);
   s.as("glow", () => {
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2;
-      star(s, "orbit", "#ffd23f", [Math.sin(a) * 0.96, 1.2 + Math.sin(a * 2) * 0.24, Math.cos(a) * 0.96], i % 2 ? 0.08 : 0.11, [0, a, 0]);
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const p: V3 = [Math.sin(a) * 0.95, 0.72 + (i % 2) * 0.42, Math.cos(a) * 0.95];
+      for (let k = 0; k < 3; k += 1) s.blob("orbit", "#dff3ff", p, [0.012, 0.085, 0.012], { rot: [0, a, (k * Math.PI) / 3] });
     }
   });
-  s.as("veil", () => {
-    s.solid("orbit", "#e5dbff", new THREE.TorusGeometry(0.96, 0.018, 8, 48), [0, 1.26, 0], [Math.PI / 2 - 0.16, 0, 0]);
-  });
-  const mouth = rabbitMuzzle(s, host, "#ffffff", "#ff8fb8", true);
-  both((side, tag) => {
-    rabbitArm(s, side, [0.34, 1.06, 0.04], [0.54, 0.78, 0.2], "#ddd2ff", "#ffffff", 0.095);
-    pawFoot(s, `leg${tag}`, "#ddd2ff", "#ffffff", [side * 0.22, 0.42, 0.02], 0.13, { long: 1.42 });
-  });
-  puffTail(s, "#fff0a8", [0, 0.56, -0.44], 0.24);
-  return {
-    head: host,
-    body: { p: [0, 0.82, 0], r: [0.46, 0.46, 0.42] },
-    eyes: [0.48, 0.06],
-    mouth,
-    crown: [0, 2.06, 0.04],
-  };
+  gem(s, "hat", ice, [0, 1.86, 0.3], [0.05, 0.08, 0.035], [-0.3, 0, 0]);
+  pompom(s, "#ffffff", [0, 0.52, -0.6], 0.18);
+  return { head: host, body: coat, eyes: [0.62, 0.02], mouth, crown };
 }
 
-// ── Conejo Chef (adult): toque plisado y gran zanahoria ───
+// ── Conejo Lunar: sentado en la luna ──────────────────────
+
+function conejoLuna(s: Sculpt): Figure {
+  const [fur, dark, silver, gold] = ["#e3d9ff", "#a794e0", "#fbfaff", "#ffd86b"];
+  s.pivot("head", [0, 1.4, 0.02]);
+  // Media luna que le sirve de columpio
+  const moon = new THREE.Shape();
+  for (let i = 0; i <= 48; i += 1) {
+    const a = Math.PI * (-1.1 + (i / 48) * 1.2);
+    if (i) moon.lineTo(Math.cos(a) * 0.86, Math.sin(a) * 0.86);
+    else moon.moveTo(Math.cos(a) * 0.86, Math.sin(a) * 0.86);
+  }
+  for (let i = 1; i < 48; i += 1) {
+    const a = -0.175 - (i / 48) * (Math.PI - 0.35);
+    moon.lineTo(Math.cos(a) * 0.831, 0.411 + Math.sin(a) * 0.831);
+  }
+  s.as("glow", () => s.solid("body", "#ffe597", new THREE.ExtrudeGeometry(moon, { depth: 0.1, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 4, curveSegments: 20 }), [0, 0.98, -0.1]));
+  s.sweep("body", upright(fur, dark, silver, 0.56), [[0, 0.56, -0.02], [0, 0.78, 0], [0, 1.08, 0.01], [0, 1.46, 0.02]], (t) => 0.27 - 0.14 * smooth(t, 0.2, 1), { seg: 28 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.7, 0.08], k: 1, main: fur, light: silver, nose: "#d977a8", blush: "#f0a8d0" });
+  s.as("glow", () => {
+    s.sweep("head", gold, [[0.075, 1.985, 0.34], [-0.035, 1.97, 0.37], [-0.045, 1.865, 0.41], [0.065, 1.84, 0.425]], (t) => 0.005 + 0.026 * Math.sin(t * Math.PI), { steps: 24, seg: 10 });
+    // Aureola de estrellas detrás de la cabeza
+    s.solid("head", "#ffe597", new THREE.TorusGeometry(0.6, 0.014, 8, 72), [0, 1.74, -0.22]);
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * Math.PI * 2;
+      star(s, "head", i % 3 ? "#fff3c0" : gold, [Math.sin(a) * 0.6, 1.74 + Math.cos(a) * 0.6, -0.23], i % 3 ? 0.04 : 0.075);
+    }
+  });
+  both((side, tag) => {
+    ear(s, tag, fur, "#f6d7ff", [[side * 0.11, 2.02, 0.05], [side * 0.2, 2.34, 0.0], [side * 0.34, 2.62, -0.02], [side * 0.5, 2.72, 0.0]], leafEar(0.115), { tip: "#8f7ad6" });
+    s.as("glow", () => s.solid(`ear${tag}`, gold, new THREE.TorusGeometry(0.1, 0.014, 8, 26), [side * 0.17, 2.24, 0.02], [Math.PI / 2, side * 0.3, 0]));
+    arm(s, tag, side, fur, silver, [[side * 0.17, 1.26, 0.02], [side * 0.42, 1.08, 0.08], [side * 0.5, 0.94, 0.22]], 0.07, 0.072);
+    // Piernas que cuelgan
+    const leg = `leg${tag}` as const;
+    s.pivot(leg, [side * 0.14, 0.62, 0.1]);
+    s.sweep(leg, (t) => mix(fur, silver, smooth(t, 0.6, 0.75)), [[side * 0.14, 0.62, 0.06], [side * 0.18, 0.6, 0.34], [side * 0.18, 0.36, 0.42], [side * 0.18, 0.22, 0.42]], (t) => 0.12 - 0.05 * t, { steps: 26, seg: 16 });
+    s.blob(leg, silver, [side * 0.18, 0.19, 0.5], [0.08, 0.07, 0.18], { rot: [0.35, 0, 0] });
+  });
+  // Capa de gasa estrellada
+  s.as("veil", () => s.lathe("body", (t) => ramp(t, "#ffffff", "#d3c4ff", "#8f7ad6"), [[0.15, 1.42], [0.27, 1.3], [0.39, 1.06], [0.56, 0.76], [0.55, 0.75]], { fold: (t, a) => 0.09 * t * Math.cos(a * 8), drop: (t, a) => 0.16 * smooth(Math.cos(a), 0.3, 0.95) * t, seg: 96, steps: 30 }));
+  mane(s, "body", [silver, "#eee7ff"], [0, 1.4, 0.03], 0.13, 15, 0.17, { down: 0.8, w: 0.062 });
+  s.as("glow", () => gem(s, "body", "#9ee7ff", [0, 1.22, 0.24], [0.045, 0.065, 0.03]));
+  pompom(s, silver, [0, 0.72, -0.38], 0.14);
+  return { head: host, body: { p: [0, 0.96, 0], r: [0.28, 0.45, 0.28] }, eyes: [0.62, 0.02], mouth, crown };
+}
+
+// ── Conejo Chef: barrigón con gran zanahoria ───────────────
 
 function conejoZanahoria(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.62, 0.04], r: [0.48, 0.42, 0.44] };
-  s.pivot("head", [0, 1.22, 0.02]);
-  s.sweep(
-    "body",
-    furCoat("#ffd09a", "#d98f4a", "#fff6ea", 0.56),
-    [
-      [0, 0.42, -0.04],
-      [0, 0.82, 0],
-      [0, 1.22, 0.02],
-    ],
-    (t) => 0.42 + Math.sin(t * Math.PI * 0.85) * 0.1 - t * 0.14,
-    { steps: 28, seg: 30 }
-  );
-  // Delantal blanco con bolsillo naranja
-  s.patch("body", "#ffffff", { p: [0, 0.8, 0.02], r: [0.48, 0.46, 0.45] }, [0, -0.1], [0.76, 0.85], { lift: 0.04 });
-  s.patch("body", "#ff8c42", { p: [0, 0.8, 0.02], r: [0.48, 0.46, 0.45] }, [0, -0.3], [0.28, 0.2], { lift: 0.065 });
-  scarfWrap(s, "body", "#ff8c42", "#ffffff", 1.18, 0.34, -1);
-  s.blob("head", "#ffd09a", host.p, host.r);
-  blush(s, host, "#ff9d8a", 0.76, -0.22);
-  rabbitEars(s, [0.26, 1.92, -0.06], 0.82, 0.15, "#ffd09a", "#ffc2d1");
-  // Toque de chef alto en `hat`
-  s.solid("hat", "#ffffff", new THREE.CylinderGeometry(0.24, 0.24, 0.26, 28), [0, 2.12, 0.06]);
-  for (const [dx, dy, dz, r] of [
-    [0, 2.34, 0.06, 0.2],
-    [-0.16, 2.28, 0.08, 0.15],
-    [0.16, 2.28, 0.08, 0.15],
-    [0, 2.28, 0.2, 0.15],
-    [0, 2.28, -0.08, 0.15],
-  ]) {
-    s.blob("hat", "#ffffff", [dx, dy, dz], [r, r * 0.78, r]);
-  }
-  const mouth = rabbitMuzzle(s, host, "#fff6ea", "#f0607f", true);
-  both((side, tag) => {
-    rabbitArm(s, side, [0.38, 1.04, 0.04], [0.62, 0.76, 0.22], "#ffd09a", "#fff6ea", 0.095);
-    pawFoot(s, `leg${tag}`, "#ffd09a", "#fff6ea", [side * 0.23, 0.4, 0.02], 0.135, { long: 1.4 });
+  const [fur, cream, orange] = ["#f7c795", "#fff6ea", "#ff7a1f"];
+  s.pivot("head", [0, 1.3, 0.06]);
+  // Casaca cruzada sobre una barriga de buen comer
+  s.lathe("body", (t, a) => mix("#ffffff", "#dfe3ee", smooth(-Math.cos(a), 0, 1) * 0.8 + (Math.abs(a - 0.34) < 0.035 && t < 0.86 ? 0.9 : 0)), [[0.17, 1.38], [0.33, 1.26], [0.46, 1.0], [0.55, 0.68], [0.5, 0.42], [0.36, 0.3], [0.05, 0.28]], { deep: 0.95, seg: 90, steps: 40 });
+  both((side) => {
+    for (let i = 0; i < 3; i += 1) s.blob("body", orange, [side * 0.12, 1.02 - i * 0.16, [0.43, 0.49, 0.515][i]], [0.034, 0.034, 0.02]);
   });
-  // Gran zanahoria en mano derecha
-  s.sweep(
-    "armR",
-    (t) => ((t * 5) % 1 < 0.14 ? "#d95d1e" : "#ff7f24"),
-    [
-      [0.64, 0.46, 0.26],
-      [0.66, 0.72, 0.28],
-      [0.68, 1.08, 0.28],
-    ],
-    (t) => 0.03 + t * 0.12,
-    { steps: 20, seg: 16 }
-  );
-  for (const a of [-0.45, 0, 0.45]) {
-    s.blob("armR", "#51b84f", [0.68 + a * 0.2, 1.24, 0.28], [0.06, 0.18, 0.03], { rot: [0.1, 0, -a], taper: 0.55 });
-  }
-  puffTail(s, "#fff6ea", [0, 0.54, -0.46], 0.22);
-  return {
-    head: host,
-    body: { p: [0, 0.8, 0], r: [0.5, 0.46, 0.45] },
-    eyes: [0.46, 0.06],
-    mouth,
-    crown: [0, 2.04, 0.04],
-  };
+  // Delantal y pañuelo
+  strap(s, "body", orange, [0, 0.5, 0], 0.53, 0.05, 0.95);
+  strap(s, "body", orange, [0, 1.32, 0.05], 0.2, 0.06);
+  for (const d of [-1, 1]) s.sweep("body", orange, [[0, 1.28, 0.27], [d * 0.06, 1.2, 0.36], [d * 0.12, 1.12, 0.4]], (t) => 0.035 + 0.022 * t, { steps: 12, seg: 12, flat: 0.5 });
+  s.blob("body", "#ff9a4d", [0, 1.29, 0.27], [0.05, 0.045, 0.04]);
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.6, 0.12], k: 1.1, main: fur, light: cream, nose: "#d9546a" });
+  // Bigote de chef
+  both((side) => s.sweep("head", "#a8673a", [[side * 0.03, 1.5, 0.555], [side * 0.15, 1.475, 0.56], [side * 0.26, 1.52, 0.5], [side * 0.28, 1.6, 0.48]], (t) => 0.034 * (1 - t * 0.85), { steps: 18, seg: 10 }));
+  // Gorro alto
+  s.lathe("hat", "#ffffff", [[0.02, 0.5], [0.2, 0.5], [0.33, 0.4], [0.31, 0.26], [0.2, 0.19], [0.205, 0], [0.19, -0.04]], { at: [0, 1.97, 0.08], rot: [-0.06, 0, 0.08], fold: (t, a) => 0.1 * (1 - smooth(t, 0.5, 0.68)) * Math.cos(a * 7), seg: 84, steps: 40 });
+  strap(s, "hat", orange, [0, 1.99, 0.08], 0.2, 0.03, 1, [-0.06, 0, 0.08]);
+  both((side, tag) => {
+    ear(s, tag, fur, "#ffb9a0", [[side * 0.22, 1.9, 0.04], [side * 0.4, 2.14, 0.0], [side * 0.5, 2.44, -0.02]], leafEar(0.13));
+    const points: [V3, V3, V3] = side < 0 ? [[-0.33, 1.18, 0.04], [-0.6, 0.96, 0.1], [-0.62, 0.84, 0.32]] : [[0.33, 1.18, 0.04], [0.64, 1.0, 0.06], [0.68, 0.94, 0.28]];
+    arm(s, tag, side, "#ffffff", fur, points, 0.115, 0.1);
+    strap(s, `arm${tag}`, "#eceff6", shift(points[2], -side * 0.01, 0.04, -0.09), 0.105, 0.035, 1, [1.1, 0, 0]);
+    hopLeg(s, side, tag, fur, cream, 0.26, 0.32, 0.02, 0.145, 1.8);
+  });
+  // Zanahoria de concurso apoyada como un bastón
+  s.lathe("armR", (t) => ((t * 11) % 1 < 0.13 ? new THREE.Color("#d9570c") : mix("#ff9440", orange, t)), [[0.02, 1.36], [0.11, 1.33], [0.165, 1.2], [0.14, 0.9], [0.08, 0.5], [0.02, 0.16]], { at: [0.78, 0, 0.36], rot: [0, 0, 0], steps: 60, seg: 30 });
+  for (const [dx, dz, h] of [[0, 0, 0.5], [-0.13, 0.03, 0.4], [0.14, -0.02, 0.42], [0.04, 0.12, 0.34]]) s.sweep("armR", (t) => mix("#3f8f2f", "#7ccf4d", t), [[0.78, 1.33, 0.36], [0.78 + dx * 0.6, 1.33 + h * 0.55, 0.36 + dz], [0.78 + dx * 1.5, 1.33 + h, 0.36 + dz * 1.6]], (t) => 0.022 + 0.05 * Math.sin(t * Math.PI), { steps: 18, seg: 10, flat: 0.5 });
+  pompom(s, cream, [0, 0.52, -0.62], 0.17);
+  return { head: host, body: { p: [0, 0.75, 0], r: [0.54, 0.5, 0.52] }, eyes: [0.62, 0.06], mouth, crown, hatWidth: 0.72 };
 }
 
-// ── Conejo Bosque (adult): corona de hojas y mochila ──────
+// ── Liebre Silvestre: jackalope exploradora ───────────────
 
 function conejoBosque(s: Sculpt): Figure {
-  const host: Host = { p: [0, 1.6, 0.04], r: [0.44, 0.4, 0.42] };
-  s.pivot("head", [0, 1.2, 0.02]);
-  s.sweep(
-    "body",
-    furCoat("#b48860", "#70492b", "#f3e5d0", 0.52),
-    [
-      [0, 0.42, -0.04],
-      [0, 0.8, 0],
-      [0, 1.2, 0.02],
-    ],
-    (t) => 0.34 + Math.sin(t * Math.PI * 0.85) * 0.1 - t * 0.12,
-    { steps: 28, seg: 26 }
-  );
-  // Capa corta verde de explorador
-  s.lathe(
-    "body",
-    (t, a) => (Math.cos(a * 6) > 0.4 ? "#3f9a4a" : mix("#52b788", "#2d6a4f", t)),
-    [
-      [0.24, 1.22],
-      [0.44, 1.04],
-      [0.52, 0.88],
-    ],
-    { fold: (t, a) => 0.07 * t * Math.cos(a * 6), steps: 14, seg: 36 }
-  );
-  // Mochila de cuero con saco enrollado
-  s.blob("body", "#8a5a34", [0, 0.88, -0.44], [0.32, 0.32, 0.19], { square: 3.2 });
-  s.blob("body", "#a9713f", [0, 1.05, -0.49], [0.33, 0.14, 0.18], { square: 3 });
-  s.blob("body", "#ffd166", [0, 0.94, -0.64], [0.06, 0.065, 0.025], { square: 4 });
-  s.solid("body", "#40916c", new THREE.CylinderGeometry(0.11, 0.11, 0.54, 18), [0, 1.22, -0.46], [0, 0, Math.PI / 2]);
-  s.blob("head", "#b48860", host.p, host.r);
-  blush(s, host, "#e89882", 0.74, -0.22);
-  rabbitEars(s, [0.22, 1.92, -0.04], 0.9, 0.15, "#b48860", "#e6b8a2", "#70492b");
-  // Corona de hojas en `hat`
-  for (let i = 0; i < 10; i += 1) {
-    const a = (i / 10) * Math.PI * 2;
-    s.blob("hat", i % 2 ? "#5cc265" : "#3f9a4a", [Math.sin(a) * 0.4, 1.92, Math.cos(a) * 0.36 + 0.04], [0.08, 0.16, 0.03], { rot: [Math.cos(a) * 0.55, a, 0.8], taper: 0.55 });
-  }
-  const mouth = rabbitMuzzle(s, host, "#f3e5d0", "#c9586e", true);
+  const [fur, dark, cream, moss] = ["#b98d68", "#6b452c", "#f3e2c8", "#5fae57"];
+  s.pivot("head", [0, 1.5, 0.06]);
+  s.sweep("body", upright(fur, dark, cream, 0.58), [[0, 0.6, -0.08], [0, 0.84, 0], [0, 1.18, 0.02], [0, 1.54, 0.06]], (t) => 0.25 + 0.05 * Math.sin(t * Math.PI) - 0.11 * smooth(t, 0.6, 1), { seg: 28 });
+  const { host, mouth, crown } = rabbitHead(s, { at: [0, 1.78, 0.14], k: 0.98, main: fur, light: cream, nose: "#4a2c22", blush: "#e58e73" });
   both((side, tag) => {
-    rabbitArm(s, side, [0.34, 1.04, 0.04], [0.52, 0.76, 0.18], "#b48860", "#70492b", 0.09);
-    pawFoot(s, `leg${tag}`, "#b48860", "#70492b", [side * 0.21, 0.4, 0.02], 0.125, { long: 1.48 });
+    // Cornamenta con brotes
+    horn(s, "head", "#8a6240", "#e6c99a", [[side * 0.1, 2.1, 0.12], [side * 0.2, 2.3, 0.1], [side * 0.44, 2.44, 0.08], [side * 0.48, 2.7, 0.06]], 0.048);
+    horn(s, "head", "#8a6240", "#e6c99a", [[side * 0.24, 2.33, 0.1], [side * 0.22, 2.48, 0.12], [side * 0.27, 2.62, 0.12]], 0.034);
+    horn(s, "head", "#8a6240", "#e6c99a", [[side * 0.4, 2.42, 0.08], [side * 0.54, 2.46, 0.1], [side * 0.62, 2.56, 0.1]], 0.03);
+    for (const [x, y] of [[0.3, 2.43], [0.5, 2.6]]) s.blob("head", "#8fd66b", [side * x, y, 0.13], [0.045, 0.026, 0.06], { rot: [0.4, side * 0.5, 0] });
+    ear(s, tag, fur, "#e8ab90", [[side * 0.19, 2.02, 0.06], [side * 0.46, 2.12, 0.0], [side * 0.74, 2.1, -0.04]], leafEar(0.115), { tip: dark, flat: 0.45 });
+    arm(s, tag, side, fur, dark, side < 0 ? [[-0.23, 1.34, 0.02], [-0.48, 1.12, 0.06], [-0.5, 0.94, 0.24]] : [[0.23, 1.34, 0.02], [0.5, 1.16, 0.08], [0.58, 1.14, 0.32]], 0.08, 0.08);
+    const leg = `leg${tag}` as const;
+    s.pivot(leg, [side * 0.16, 0.66, -0.06]);
+    s.blob(leg, fur, [side * 0.2, 0.56, -0.02], [0.155, 0.26, 0.21], { rot: [-0.35, 0, side * 0.08] });
+    s.sweep(leg, (t) => mix(fur, dark, smooth(t, 0.3, 0.7)), [[side * 0.22, 0.42, 0.1], [side * 0.24, 0.3, -0.12], [side * 0.24, 0.1, -0.02]], (t) => 0.1 - 0.03 * t, { steps: 20, seg: 14 });
+    s.blob(leg, dark, [side * 0.24, 0.07, 0.12], [0.09, 0.07, 0.25], { square: 2.4 });
+    for (const d of [-0.5, 0, 0.5]) s.blob(leg, dark, [side * 0.24 + d * 0.095, 0.05, 0.36 - Math.abs(d) * 0.04], [0.034, 0.042, 0.045]);
   });
-  puffTail(s, "#f3e5d0", [0, 0.5, -0.42], 0.18);
-  return {
-    head: host,
-    body: { p: [0, 0.8, 0], r: [0.46, 0.44, 0.42] },
-    eyes: [0.48, 0.06],
-    mouth,
-    crown: [0, 2.0, 0.04],
-  };
+  // Capa de hojas en dos vuelos
+  for (const [y, r, n, len, c] of [[1.2, 0.3, 15, 0.4, ["#4a9146", moss, "#3c7a3b"]], [1.4, 0.19, 13, 0.36, [moss, "#7cc96a", "#4a9146"]]] as const)
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + y;
+      if (Math.cos(a) > 0.86 && y < 1.3) continue;
+      const leaf = petal([[0, 0], [0.105, -len * 0.36], [0.07, -len * 0.74], [0, -len], [-0.07, -len * 0.74], [-0.105, -len * 0.36]]);
+      s.sheet("body", (q, _k, u) => mix(c[i % 3], "#c9f0a0", Math.abs(u) < 0.008 ? 0.5 : q * 0.15), leaf, { at: [Math.sin(a) * r, y, Math.cos(a) * r + 0.02], rot: [-0.48, a, 0], from: [0, -len * 0.45], bend: (u, v) => -u * u * 2 + v * v * 0.4, rings: 6, seg: 32 });
+    }
+  s.blob("body", "#ffd166", [0, 1.36, 0.24], [0.05, 0.05, 0.028]);
+  // Mochila con esterilla
+  s.blob("body", "#a5673a", [0, 1.02, -0.4], [0.24, 0.27, 0.17], { square: 3 });
+  s.blob("body", "#7d4a27", [0, 1.16, -0.43], [0.25, 0.13, 0.17], { square: 3 });
+  s.sweep("body", (t) => (t < 0.06 || t > 0.94 ? "#ffe3b0" : "#e2703a"), [[-0.32, 1.36, -0.4], [0.32, 1.36, -0.4]], () => 0.095, { steps: 20, seg: 18 });
+  // Bastón de rama
+  s.sweep("armR", (t) => mix("#6b452c", "#9a6a42", t), [[0.6, 0.06, 0.4], [0.62, 0.7, 0.38], [0.6, 1.3, 0.38], [0.66, 1.72, 0.36], [0.56, 1.84, 0.36], [0.5, 1.74, 0.37]], () => 0.034, { steps: 50, seg: 10 });
+  s.blob("armR", "#8fd66b", [0.72, 1.66, 0.38], [0.05, 0.085, 0.022], { rot: [0, 0, -0.7] });
+  s.pivot("tail", [0, 0.72, -0.3]);
+  tuft(s, "tail", dark, [0, 0.66, -0.26], [0, 0.8, -1], 0.24, 0.09);
+  tuft(s, "tail", cream, [0, 0.62, -0.27], [0, 0.45, -1], 0.22, 0.09);
+  return { head: host, body: { p: [0, 1, 0], r: [0.3, 0.45, 0.28] }, eyes: [0.64, 0.05], mouth, crown };
 }
 
 export const RABBITS: Record<string, Look> = {
-  gazapo: {
-    main: "#ffe9ef",
-    dark: "#f3b5c9",
-    light: "#ffffff",
-    feet: "rabbit",
-    eye: { size: 1.04 },
-    sculpt: gazapo,
-  },
-  conejo_miel: {
-    main: "#f3bd84",
-    dark: "#cc8a4e",
-    light: "#fff4e6",
-    feet: "rabbit",
-    eye: { size: 1.0 },
-    sculpt: conejoMiel,
-  },
-  conejo_lop: {
-    main: "#cbb8ff",
-    dark: "#9775fa",
-    light: "#fbf8ff",
-    ears: "lop",
-    feet: "rabbit",
-    eye: { color: "#5b21b6", lashes: "#4c1d95", size: 0.96 },
-    sculpt: conejoLop,
-  },
-  liebre: {
-    main: "#d99f6c",
-    dark: "#7d4f2e",
-    light: "#fff1de",
-    feet: "rabbit",
-    eye: { color: "#b45309", pupil: "round", size: 0.94, tilt: 0.12 },
-    sculpt: liebre,
-  },
-  conejo_nieve: {
-    main: "#f4f9ff",
-    dark: "#bcd3f2",
-    light: "#ffffff",
-    feet: "rabbit",
-    eye: { color: "#1d4ed8", lashes: "#1e3a8a", size: 0.94 },
-    sculpt: conejoNieve,
-  },
-  conejo_luna: {
-    main: "#ddd2ff",
-    dark: "#9c80f0",
-    light: "#ffffff",
-    feet: "rabbit",
-    eye: { color: "#3a2a7a", lashes: "#2e1065", size: 0.92 },
-    sculpt: conejoLuna,
-  },
-  conejo_zanahoria: {
-    main: "#ffd09a",
-    dark: "#d98f4a",
-    light: "#fff6ea",
-    feet: "rabbit",
-    eye: { size: 0.96 },
-    sculpt: conejoZanahoria,
-  },
-  conejo_bosque: {
-    main: "#b48860",
-    dark: "#70492b",
-    light: "#f3e5d0",
-    feet: "rabbit",
-    eye: { color: "#166534", pupil: "round", size: 0.92 },
-    sculpt: conejoBosque,
-  },
+  gazapo: { main: "#ffe3ec", dark: "#ffb8cf", light: "#ffffff", eye: { color: "#4a2438", size: 0.95 }, mouthSize: 0.7, sculpt: gazapo },
+  conejo_miel: { main: "#f0b878", dark: "#c98443", light: "#fff4e0", eye: { color: "#5a3014", size: 0.92 }, mouthSize: 0.72, seat: 0.1, sculpt: conejoMiel },
+  conejo_lop: { main: "#cdbcff", dark: "#9a7cf0", light: "#fbf8ff", ears: "lop", eye: { color: "#5b21b6", pupil: "round", lashes: "#4c1d95", size: 0.9 }, mouthSize: 0.7, seat: 0.08, sculpt: conejoLop },
+  liebre: { main: "#dca873", dark: "#7d4f2e", light: "#fff1de", eye: { color: "#c2620c", pupil: "round", size: 0.82, tilt: 0.14 }, mouthSize: 0.72, sculpt: liebre },
+  conejo_nieve: { main: "#f6faff", dark: "#c3d8f5", light: "#ffffff", eye: { color: "#3b82f6", pupil: "round", lashes: "#33558f", size: 0.9 }, mouthSize: 0.7, seat: 0.12, sculpt: conejoNieve },
+  conejo_luna: { main: "#e3d9ff", dark: "#a794e0", light: "#fbfaff", eye: { color: "#7c5cd6", pupil: "round", lashes: "#4b3a8f", size: 0.88 }, mouthSize: 0.7, seat: 0.04, sculpt: conejoLuna },
+  conejo_zanahoria: { main: "#f7c795", dark: "#cf8f55", light: "#fff6ea", eye: { color: "#4a2a14", size: 0.92 }, mouthSize: 0.76, seat: 0.16, sculpt: conejoZanahoria },
+  conejo_bosque: { main: "#b98d68", dark: "#6b452c", light: "#f3e2c8", eye: { color: "#2f8f4e", pupil: "round", size: 0.86, tilt: 0.1 }, mouthSize: 0.72, sculpt: conejoBosque },
 };

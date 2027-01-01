@@ -13,7 +13,7 @@ import { getLook } from "./looks";
 import type { FaceAnchor, JointName } from "./sculpt";
 
 const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 1.06, child: 1.1, teen: 1.07, adult: 1.07 };
-const FLOATERS = new Set(["sombro", "nubea", "umbra", "draco_jade", "maestro_zen"]);
+const FLOATERS = new Set(["sombro", "nubea", "umbra", "draco_jade", "maestro_zen", "conejo_luna"]);
 /** Gestos con cara neutra: con ellos sí se le nota el asco. */
 const CALM_FACE = new Set<string>(["idle", "look", "sit", "wave", "peck", "shake"]);
 const INK = "#1c1230";
@@ -396,7 +396,7 @@ export class Creature {
     this.figureHeight = anatomy.height;
     this.halfWidth = anatomy.halfWidth;
     this.height = anatomy.height * this.scale;
-    this.hopper = species.lineage === "conejos" || species.id.startsWith("slime");
+    this.hopper = (species.lineage === "conejos" && !FLOATERS.has(speciesId)) || species.id.startsWith("slime");
     this.fours = look.fours ?? false;
     this.seat = look.seat ?? (stage === "baby" ? 0 : anatomy.pivotOf("legL").y * 0.72);
     this.floater = FLOATERS.has(speciesId) || species.lineage === "fantasma" || species.lineage === "hadas";

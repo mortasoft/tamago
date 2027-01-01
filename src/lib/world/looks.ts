@@ -50,9 +50,6 @@ const stripes = (color: string, full = true): Extra => (s, f) => {
   });
 };
 
-/** Cejas claras de perro. */
-const brows = (color: string): Extra => (s, f) => both((side) => s.patch("head", color, f.head, [side * 0.36, 0.5], [0.09, 0.065], { roll: side * -0.3 }));
-
 /** Media cara clara con pico hacia la frente (shiba, husky, corgi). */
 const mask = (color: string, blaze = 0.09): Extra => (s, f) => {
   both((side) => s.patch("head", color, f.head, [side * 0.5, -0.36], [0.42, 0.33], { lift: 0.008 }));
@@ -107,34 +104,11 @@ const scarf = (color: string): Extra => (s, f) => {
   s.blob("body", color, [0.2, y - 0.17, f.body.r[2] * 0.86], [0.08, 0.2, 0.04], { rot: [-0.12, 0.2, 0.15], square: 3 });
 };
 
-const comb = (color: string, size = 1): Extra => (s, f) => {
-  for (let i = 0; i < 4; i += 1) {
-    const z = 0.24 - i * 0.16;
-    s.blob("hat", color, [0, top(f) + (0.03 + [0.03, 0.09, 0.07, 0][i]) * size, f.head.p[2] + z * size], [0.06 * size, [0.12, 0.17, 0.15, 0.11][i] * size, 0.1 * size]);
-  }
-  both((side) => s.blob("hat", color, [side * 0.055 * size, f.head.p[1] - f.head.r[1] * 0.62, f.head.p[2] + f.head.r[2] * 0.86], [0.055 * size, 0.12 * size, 0.045 * size], { taper: 0.4 }));
-};
-
 const spikesOnBack = (color: string): Extra => (s, f) => {
   for (let i = 0; i < 5; i += 1) {
     const e = 1.15 + i * 0.42;
     s.blob("head", color, [0, f.head.p[1] + Math.sin(e) * f.head.r[1] * 1.04, f.head.p[2] + Math.cos(e) * f.head.r[2] * 1.04], [0.045, 0.12, 0.09], { rot: [Math.PI / 2 - e, 0, 0], taper: 0.7 });
   }
-};
-
-/** Púas en cúpula por detrás de la cabeza y la espalda. */
-const quills: Extra = (s, f) => {
-  for (const [joint, host, from] of [["head", f.head, 0.25], ["body", f.body, -0.9]] as const)
-    for (let i = 0; i < (joint === "head" ? 74 : 54); i += 1) {
-      const u = (i + 0.5) / (joint === "head" ? 74 : 54);
-      const el = from + (1.45 - from) * u;
-      const az = Math.PI + (((i * 0.618) % 1) * 2 - 1) * (joint === "head" ? 2.05 : 1.75);
-      // La cara queda despejada.
-      if (joint === "head" && Math.cos(az) > -0.1 && el < 0.72) continue;
-      const d = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-      const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
-      s.blob(joint, i % 3 ? "#7d6350" : "#c9ad92", [host.p[0] + d.x * host.r[0] * 1.08, host.p[1] + d.y * host.r[1] * 1.08, host.p[2] + d.z * host.r[2] * 1.08], [0.07, 0.17, 0.07], { rot: [e.x, e.y, e.z], taper: 0.9, detail: 7 });
-    }
 };
 
 /** Falda ondulada de espíritu: sustituye a las piernas. */
