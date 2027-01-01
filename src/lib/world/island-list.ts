@@ -17,6 +17,10 @@ export const HOME_ISLAND: Record<LineageId, IslandId> = {
   roedores: "bosque",
   cachorros: "nieve",
   clasica: "luna",
+  dragones: "nieve",
+  hadas: "bosque",
+  pelea: "pradera",
+  fantasma: "luna",
 };
 
 export function isIsland(value: unknown): value is IslandId {

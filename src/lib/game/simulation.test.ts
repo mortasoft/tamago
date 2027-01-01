@@ -16,7 +16,10 @@ import {
   MAX_SNACK_STREAK,
   simulatePet,
 } from "./simulation";
-import { SPECIES_CATALOG } from "./species";
+import { EGG_SPECIES_BY_ID, SPECIES_CATALOG } from "./species";
+import { ANIMAL_SPRITES } from "./animal-sprites";
+import { ELEMENTAL_SPRITES } from "./elemental-sprites";
+import { CREATURE_SPRITES } from "./sprites";
 import { makePersonality } from "./personality";
 import type { PetState, UserSettings } from "./types";
 
@@ -91,17 +94,48 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
 }
 
 describe("simulation engine", () => {
-  it("contains exactly 48 evolvable species across 5 lineages", () => {
-    expect(SPECIES_CATALOG).toHaveLength(48);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "baby")).toHaveLength(5);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "child")).toHaveLength(11);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "teen")).toHaveLength(12);
-    expect(SPECIES_CATALOG.filter((s) => s.stage === "adult")).toHaveLength(20);
+  it("contains exactly 80 evolvable species across 9 lineages", () => {
+    expect(SPECIES_CATALOG).toHaveLength(80);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "baby")).toHaveLength(9);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "child")).toHaveLength(19);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "teen")).toHaveLength(20);
+    expect(SPECIES_CATALOG.filter((s) => s.stage === "adult")).toHaveLength(32);
     expect(SPECIES_CATALOG.filter((s) => s.lineage === "aves")).toHaveLength(8);
     expect(SPECIES_CATALOG.filter((s) => s.lineage === "conejos")).toHaveLength(8);
     expect(SPECIES_CATALOG.filter((s) => s.lineage === "roedores")).toHaveLength(8);
     expect(SPECIES_CATALOG.filter((s) => s.lineage === "cachorros")).toHaveLength(8);
     expect(SPECIES_CATALOG.filter((s) => s.lineage === "clasica")).toHaveLength(16);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "dragones")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "hadas")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "pelea")).toHaveLength(8);
+    expect(SPECIES_CATALOG.filter((s) => s.lineage === "fantasma")).toHaveLength(8);
+  });
+
+  it("has valid 16x16 sprites and palette keys for every species and egg", () => {
+    const allSprites = { ...CREATURE_SPRITES, ...ANIMAL_SPRITES, ...ELEMENTAL_SPRITES };
+    for (const species of SPECIES_CATALOG) {
+      const def = allSprites[species.id];
+      expect(def, `missing sprite for ${species.id}`).toBeDefined();
+      expect(def.frames).toHaveLength(2);
+      for (const frame of def.frames) {
+        expect(frame, `bad height for ${species.id}`).toHaveLength(16);
+        for (const row of frame) {
+          expect(row, `bad width for ${species.id}: "${row}"`).toHaveLength(16);
+          for (const ch of row) {
+            if (ch !== ".") {
+              expect(def.palette[ch], `missing palette key "${ch}" in ${species.id}`).toBeDefined();
+            }
+          }
+        }
+      }
+    }
+    for (const egg of Object.values(EGG_SPECIES_BY_ID)) {
+      const def = allSprites[egg.id];
+      expect(def, `missing sprite for egg ${egg.id}`).toBeDefined();
+      for (const key of ["O", "W", "S", "P", "B", "Y"]) {
+        expect(def.palette[key], `missing egg palette key "${key}" in ${egg.id}`).toBeDefined();
+      }
+    }
   });
 
   it("incubates egg passively in ~90s and accelerates with warm_egg", () => {
@@ -249,12 +283,23 @@ describe("simulation engine", () => {
     expect(pet.happiness).toBeGreaterThan(50);
   });
 
-  it("makes all 48 species reachable via evolution rules", () => {
+  it("makes all 80 species reachable via evolution rules", () => {
     const now = new Date("2026-05-02T12:00:00Z");
     const reachable = new Set<string>();
 
-    // Hatching all 5 thematic eggs + legacy egg
-    for (const eggId of ["egg", "egg_clasica", "egg_aves", "egg_conejos", "egg_roedores", "egg_cachorros"]) {
+    // Hatching all 9 thematic eggs + legacy egg
+    for (const eggId of [
+      "egg",
+      "egg_clasica",
+      "egg_aves",
+      "egg_conejos",
+      "egg_roedores",
+      "egg_cachorros",
+      "egg_dragones",
+      "egg_hadas",
+      "egg_pelea",
+      "egg_fantasma",
+    ]) {
       const hatched = applyHatchEgg(makePet({ speciesId: eggId, eggProgress: 100 }), now);
       expect(hatched.ok).toBe(true);
       if (hatched.unlockedSpeciesId) reachable.add(hatched.unlockedSpeciesId);
@@ -318,12 +363,16 @@ describe("simulation engine", () => {
       if (next) reachable.add(next);
     }
 
-    // 4 Animal Lineages: aves, conejos, roedores, cachorros
+    // 8 Branching Lineages: aves, conejos, roedores, cachorros, dragones, hadas, pelea, fantasma
     const animalLineages = [
       { baby: "pollito", child: "pato", teen: "gallina" },
       { baby: "gazapo", child: "conejo_miel", teen: "conejo_nieve" },
       { baby: "ratoncito", child: "hamster", teen: "erizo" },
       { baby: "cachorrito", child: "perrito_shiba", teen: "gatito_calico" },
+      { baby: "dragoncito", child: "draco_brasa", teen: "draco_jade" },
+      { baby: "hadita", child: "petalo", teen: "hada_rocio" },
+      { baby: "punos", child: "karatekin", teen: "sumoko" },
+      { baby: "fantasmin", child: "linternin", teen: "velita" },
     ];
     for (const { baby, child, teen } of animalLineages) {
       const profiles: Partial<PetState>[] = [

@@ -325,10 +325,19 @@ export class Creature {
     this.height = anatomy.height * this.scale;
     this.hopper = species.lineage === "conejos" || species.id.startsWith("slime");
     this.seat = stage === "baby" ? 0 : anatomy.pivotOf("legL").y * 0.72;
-    this.floater = FLOATERS.has(speciesId);
+    this.floater = FLOATERS.has(speciesId) || species.lineage === "fantasma" || species.lineage === "hadas";
     this.winged = look.arms === "wing" || look.arms === "flipper" || speciesId === "pollito";
     this.droop = look.ears === "lop" || look.ears === "floppy";
-    this.pace = species.lineage === "roedores" ? 1.5 : species.lineage === "cachorros" ? 1.35 : 1;
+    this.pace =
+      species.lineage === "roedores"
+        ? 1.5
+        : species.lineage === "cachorros"
+          ? 1.35
+          : species.lineage === "pelea"
+            ? 1.25
+            : species.lineage === "dragones"
+              ? 1.15
+              : 1;
     this.body.add(anatomy.joints.root);
     this.root.add(this.body);
     this.root.scale.setScalar(this.scale);

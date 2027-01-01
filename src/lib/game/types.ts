@@ -6,7 +6,16 @@ import type { TrickBook } from "./tricks";
 
 export type Stage = "egg" | "baby" | "child" | "teen" | "adult";
 
-export type LineageId = "aves" | "conejos" | "roedores" | "cachorros" | "clasica";
+export type LineageId =
+  | "aves"
+  | "conejos"
+  | "roedores"
+  | "cachorros"
+  | "clasica"
+  | "dragones"
+  | "hadas"
+  | "pelea"
+  | "fantasma";
 
 export type EggLineageChoice = "random" | LineageId;
 

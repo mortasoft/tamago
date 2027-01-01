@@ -5,7 +5,10 @@ import { readBatterySaver } from "../graphics";
 import { Creature } from "./creature";
 import { buildAngelKit, buildFlowers, buildTombstone } from "./death-fx";
 import { disposeTree } from "./islands";
-import { GRID_X, GRID_Z, gravePositions, gridPositions, type GraveSlot, type TributeMap } from "./memorial";
+import { GRID_X, GRID_Z, gravePositions, gridPositions, TRIBUTE_LIMITS, type GraveSlot, type TributeMap } from "./memorial";
+
+const flowerBloom = (count: number) =>
+  count <= 0 ? 0.18 : Math.min(1, 0.25 + (count / TRIBUTE_LIMITS.flower) * 0.75);
 
 export interface MemorialHandlers {
   onSelect?: (index: number) => void;
@@ -247,7 +250,7 @@ export class MemorialScene {
       const root = buildTombstone();
       const flowers = buildFlowers();
       const t = tributes[entry.id] ?? { flowers: 0, candles: 0 };
-      const bloom = t.flowers > 0 ? 1 : 0.18;
+      const bloom = flowerBloom(t.flowers);
       flowers.bloom(bloom);
       root.add(flowers.root);
       const candlesGroup = new THREE.Group();
@@ -281,7 +284,7 @@ export class MemorialScene {
   }
 
   private syncCandles(node: GraveNode, count: number) {
-    const shown = Math.min(3, count);
+    const shown = Math.min(TRIBUTE_LIMITS.candle, count);
     if (shown <= node.candleCount) return;
     const spots: Array<[number, number, number]> = [
       [0.54, 0.24, 1.0],
@@ -332,11 +335,12 @@ export class MemorialScene {
     this.angel = angel;
   }
 
-  leaveFlowers(index: number) {
+  leaveFlowers(index: number, totalFlowers: number = TRIBUTE_LIMITS.flower) {
     const node = this.graves[index];
     if (!node) return;
-    node.bloom = 0.05;
-    node.bloomGoal = 1;
+    const goal = flowerBloom(totalFlowers);
+    node.bloom = Math.min(node.bloom, Math.max(0.05, goal - 0.22));
+    node.bloomGoal = goal;
     this.burst(new THREE.Vector3(node.slot.x, 0.45, node.slot.z + 0.3), "pink", 12);
     if (index === this.selectedIndex && this.spirit) this.spirit.cheer(1);
   }

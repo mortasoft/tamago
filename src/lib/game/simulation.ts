@@ -183,6 +183,42 @@ export function computeNextEvolution(
     return "tigre_mini";
   }
 
+  if (lineage === "dragones") {
+    if (pet.stage === "baby") return care === "poor" ? "draco_escama" : "draco_brasa";
+    if (pet.stage === "child") return style === "playful" ? "wyvern" : "draco_jade";
+    if (care === "excellent" && style === "playful") return "dragon_rubi";
+    if (care === "excellent") return "dragon_celeste";
+    return "dragon_obsidiana";
+  }
+
+  if (lineage === "hadas") {
+    if (pet.stage === "baby") return care === "poor" ? "duendecillo" : "petalo";
+    if (pet.stage === "child") return style === "playful" ? "silfide" : "hada_rocio";
+    if (care === "excellent") return "reina_hada";
+    if (style === "glutton" || (care === "normal" && style === "balanced")) {
+      return "hada_aurora";
+    }
+    return "hada_musgo";
+  }
+
+  if (lineage === "pelea") {
+    if (pet.stage === "baby") return care === "poor" ? "boxin" : "karatekin";
+    if (pet.stage === "child") return style === "playful" ? "ninjato" : "sumoko";
+    if (care === "excellent" && style === "playful") return "maestro_zen";
+    if (care === "excellent" || style === "glutton") return "campeon_ring";
+    return "luchador_tigre";
+  }
+
+  if (lineage === "fantasma") {
+    if (pet.stage === "baby") return care === "poor" ? "espectrin" : "linternin";
+    if (pet.stage === "child") return style === "playful" ? "polter" : "velita";
+    if (care === "excellent") return "rey_espectro";
+    if (style === "glutton" || (care === "normal" && style === "balanced")) {
+      return "dama_niebla";
+    }
+    return "calabazo";
+  }
+
   // Línea clásica / fantasía (16 especies)
   if (pet.stage === "baby") {
     if (care === "excellent") return "lumi";

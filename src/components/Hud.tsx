@@ -312,7 +312,7 @@ export function NewEggSheet({
           ))}
         </fieldset>
       )}
-      <fieldset className="grid grid-cols-6 gap-1">
+      <fieldset className="grid grid-cols-5 gap-1">
         <legend className={eggs.length ? "text-sm font-extrabold" : "sr-only"}>{eggs.length ? "Huevos nuevos" : "Tipo de huevo"}</legend>
         {EGGS.map((egg) => (
           <label key={egg.id} className="egg-choice" title={egg.label}>

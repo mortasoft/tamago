@@ -1602,11 +1602,15 @@ button.item-tile:disabled > :first-child {
   font-weight: 800;
   transition: transform 160ms var(--out), filter 160ms;
 }
-.memorial-tribute-btn:hover {
+.memorial-tribute-btn:hover:not(:disabled) {
   filter: brightness(1.08);
 }
-.memorial-tribute-btn:active {
+.memorial-tribute-btn:active:not(:disabled) {
   transform: scale(0.96);
+}
+.memorial-tribute-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .memorial-tribute-btn b {
   position: absolute;

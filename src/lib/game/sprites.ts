@@ -1,4 +1,5 @@
 import { ANIMAL_SPRITES } from "./animal-sprites";
+import { ELEMENTAL_SPRITES } from "./elemental-sprites";
 
 export type PixelMatrix = string[];
 
@@ -1067,5 +1068,10 @@ export const ICON_SPRITES: Record<string, { palette: Record<string, string>; mat
 };
 
 export function getCreatureSprite(speciesId: string): SpriteDefinition {
-  return ANIMAL_SPRITES[speciesId] ?? CREATURE_SPRITES[speciesId] ?? CREATURE_SPRITES.pipo;
+  return (
+    ELEMENTAL_SPRITES[speciesId] ??
+    ANIMAL_SPRITES[speciesId] ??
+    CREATURE_SPRITES[speciesId] ??
+    CREATURE_SPRITES.pipo
+  );
 }

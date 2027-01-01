@@ -24,7 +24,18 @@ const createPetSchema = z.object({
     .min(1, "El nombre es obligatorio.")
     .max(40, "Máximo 40 caracteres."),
   eggLineage: z
-    .enum(["random", "aves", "conejos", "roedores", "cachorros", "clasica"])
+    .enum([
+      "random",
+      "aves",
+      "conejos",
+      "roedores",
+      "cachorros",
+      "clasica",
+      "dragones",
+      "hadas",
+      "pelea",
+      "fantasma",
+    ])
     .optional(),
   /** Huevo guardado en la mochila. */
   eggId: z.string().uuid().optional(),

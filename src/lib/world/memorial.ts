@@ -2,6 +2,13 @@
 
 const TRIBUTES_KEY = "tamago-memorial-tributes-v1";
 
+export const TRIBUTE_LIMITS = {
+  flower: 3,
+  candle: 3,
+} as const;
+
+export type TributeKind = keyof typeof TRIBUTE_LIMITS;
+
 export interface TributeCounts {
   flowers: number;
   candles: number;
@@ -15,10 +22,15 @@ export interface GraveSlot {
   yaw: number;
 }
 
-const clampCount = (n: unknown) => {
+const clampCount = (n: unknown, max: number) => {
   const value = typeof n === "number" && Number.isFinite(n) ? Math.floor(n) : 0;
-  return Math.max(0, value);
+  return Math.max(0, Math.min(max, value));
 };
+
+export function canAddTribute(counts: TributeCounts | undefined, kind: TributeKind): boolean {
+  const current = kind === "flower" ? (counts?.flowers ?? 0) : (counts?.candles ?? 0);
+  return current < TRIBUTE_LIMITS[kind];
+}
 
 export function readTributes(): TributeMap {
   if (typeof window === "undefined") return {};
@@ -31,8 +43,8 @@ export function readTributes(): TributeMap {
     for (const [id, counts] of Object.entries(parsed)) {
       if (!counts || typeof counts !== "object") continue;
       out[id] = {
-        flowers: clampCount(counts.flowers),
-        candles: clampCount(counts.candles),
+        flowers: clampCount(counts.flowers, TRIBUTE_LIMITS.flower),
+        candles: clampCount(counts.candles, TRIBUTE_LIMITS.candle),
       };
     }
     return out;
@@ -50,13 +62,14 @@ export function saveTributes(map: TributeMap): void {
   }
 }
 
-export function addTribute(map: TributeMap, petId: string, kind: "flower" | "candle"): TributeMap {
+export function addTribute(map: TributeMap, petId: string, kind: TributeKind): TributeMap {
   const prev = map[petId] ?? { flowers: 0, candles: 0 };
+  if (!canAddTribute(prev, kind)) return map;
   return {
     ...map,
     [petId]: {
-      flowers: prev.flowers + (kind === "flower" ? 1 : 0),
-      candles: prev.candles + (kind === "candle" ? 1 : 0),
+      flowers: Math.min(TRIBUTE_LIMITS.flower, prev.flowers + (kind === "flower" ? 1 : 0)),
+      candles: Math.min(TRIBUTE_LIMITS.candle, prev.candles + (kind === "candle" ? 1 : 0)),
     },
   };
 }

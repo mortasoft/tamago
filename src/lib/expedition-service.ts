@@ -76,7 +76,8 @@ export async function welcomeBack(user: UserRow, petId: string, now = new Date()
         createdAt: now,
       });
     if (loot.egg) {
-      const lineage = (Object.keys(HOME_ISLAND) as LineageId[]).find((id) => HOME_ISLAND[id] === to);
+      const matches = (Object.keys(HOME_ISLAND) as LineageId[]).filter((id) => HOME_ISLAND[id] === to);
+      const lineage = matches.length ? matches[Math.floor(Math.random() * matches.length)] : undefined;
       await tx.insert(storedEggs).values({
         id: crypto.randomUUID(),
         userId: user.id,

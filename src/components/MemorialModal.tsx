@@ -7,7 +7,7 @@ import { STAGE_LABELS } from "@/lib/game/species";
 import type { MemorialEntryDTO } from "@/lib/game/types";
 import { vibrate } from "@/lib/haptics";
 import { useRemote } from "@/lib/use-remote";
-import { addTribute, readTributes, saveTributes, type TributeMap } from "@/lib/world/memorial";
+import { addTribute, canAddTribute, readTributes, saveTributes, TRIBUTE_LIMITS, type TributeMap } from "@/lib/world/memorial";
 import type { MemorialScene } from "@/lib/world/memorial-scene";
 import { CreatureSprite } from "./PixelSprite";
 
@@ -137,23 +137,35 @@ export function MemorialModal({ onClose }: { onClose: () => void }) {
   }, [onClose, overview, step]);
 
   function handleTribute(kind: "flower" | "candle") {
-    if (!active) return;
+    if (!active || !canAddTribute(activeTributes, kind)) return;
     const next = addTribute(tributes, active.id, kind);
     setTributes(next);
     saveTributes(next);
     vibrate(12);
     if (kind === "flower") {
-      sceneRef.current?.leaveFlowers(selectedIdx);
+      const count = next[active.id].flowers;
+      sceneRef.current?.leaveFlowers(selectedIdx, count);
       playSound("sparkle");
-      flash(`Dejaste flores para ${active.name}.`);
+      flash(
+        count >= TRIBUTE_LIMITS.flower
+          ? `El jardín de ${active.name} ya está lleno de flores.`
+          : `Dejaste flores para ${active.name}.`
+      );
     } else {
-      sceneRef.current?.lightCandle(selectedIdx, next[active.id].candles);
+      const count = next[active.id].candles;
+      sceneRef.current?.lightCandle(selectedIdx, count);
       playSound("warm");
-      flash(`Encendiste una vela por ${active.name}.`);
+      flash(
+        count >= TRIBUTE_LIMITS.candle
+          ? `Todas las velas brillan por ${active.name}.`
+          : `Encendiste una vela por ${active.name}.`
+      );
     }
   }
 
   const activeTributes = active ? (tributes[active.id] ?? { flowers: 0, candles: 0 }) : { flowers: 0, candles: 0 };
+  const canLeaveFlower = canAddTribute(activeTributes, "flower");
+  const canLightCandle = canAddTribute(activeTributes, "candle");
 
   return (
     <div className="memorial-screen" role="dialog" aria-modal="true" aria-label="Jardín del Recuerdo">
@@ -283,15 +295,33 @@ export function MemorialModal({ onClose }: { onClose: () => void }) {
             </p>
 
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => handleTribute("flower")} className="memorial-tribute-btn memorial-tribute-flower">
+              <button
+                type="button"
+                disabled={!canLeaveFlower}
+                onClick={() => handleTribute("flower")}
+                className="memorial-tribute-btn memorial-tribute-flower"
+              >
                 <Flower2 className="w-4 h-4 shrink-0" aria-hidden />
                 <span>Dejar flores</span>
-                {activeTributes.flowers > 0 && <b className="tabular-nums">{activeTributes.flowers}</b>}
+                {activeTributes.flowers > 0 && (
+                  <b className="tabular-nums">
+                    {activeTributes.flowers}/{TRIBUTE_LIMITS.flower}
+                  </b>
+                )}
               </button>
-              <button type="button" onClick={() => handleTribute("candle")} className="memorial-tribute-btn memorial-tribute-candle">
+              <button
+                type="button"
+                disabled={!canLightCandle}
+                onClick={() => handleTribute("candle")}
+                className="memorial-tribute-btn memorial-tribute-candle"
+              >
                 <Flame className="w-4 h-4 shrink-0" aria-hidden />
                 <span>Encender vela</span>
-                {activeTributes.candles > 0 && <b className="tabular-nums">{activeTributes.candles}</b>}
+                {activeTributes.candles > 0 && (
+                  <b className="tabular-nums">
+                    {activeTributes.candles}/{TRIBUTE_LIMITS.candle}
+                  </b>
+                )}
               </button>
             </div>
 

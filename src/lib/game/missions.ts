@@ -99,5 +99,6 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "missions20", label: "Constancia: cobra 20 misiones", goal: 20, coins: 100, value: count("missions") },
   { id: "bestiary12", label: "Exploradora: descubre 12 especies", goal: 12, coins: 80, value: (_c, b) => b },
   { id: "bestiary24", label: "Naturalista: descubre 24 especies", goal: 24, coins: 160, value: (_c, b) => b },
-  { id: "bestiary48", label: "Bestiario completo: 48 especies", goal: 48, coins: 500, value: (_c, b) => b },
+  { id: "bestiary48", label: "Coleccionista: descubre 48 especies", goal: 48, coins: 500, value: (_c, b) => b },
+  { id: "bestiary80", label: "Bestiario completo: 80 especies", goal: 80, coins: 800, value: (_c, b) => b },
 ];

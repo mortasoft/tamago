@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addTribute, gravePositions, gridPositions, readTributes, saveTributes } from "./memorial";
+import { addTribute, canAddTribute, gravePositions, gridPositions, readTributes, saveTributes, TRIBUTE_LIMITS } from "./memorial";
 
 describe("Jardín del Recuerdo", () => {
   afterEach(() => {
@@ -32,7 +32,7 @@ describe("Jardín del Recuerdo", () => {
     }
   });
 
-  it("guarda y acumula tributos de flores y velas", () => {
+  it("guarda, acumula y limita tributos de flores y velas", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("window", {
       localStorage: {
@@ -42,10 +42,33 @@ describe("Jardín del Recuerdo", () => {
     });
     let map = readTributes();
     expect(map).toEqual({});
-    map = addTribute(map, "pet-1", "flower");
-    map = addTribute(map, "pet-1", "candle");
-    map = addTribute(map, "pet-1", "candle");
+    expect(canAddTribute(map["pet-1"], "flower")).toBe(true);
+    expect(canAddTribute(map["pet-1"], "candle")).toBe(true);
+
+    for (let i = 0; i < TRIBUTE_LIMITS.flower; i += 1) {
+      map = addTribute(map, "pet-1", "flower");
+    }
+    expect(canAddTribute(map["pet-1"], "flower")).toBe(false);
+    const flowerCapped = addTribute(map, "pet-1", "flower");
+    expect(flowerCapped).toBe(map);
+
+    for (let i = 0; i < TRIBUTE_LIMITS.candle; i += 1) {
+      map = addTribute(map, "pet-1", "candle");
+    }
+    expect(canAddTribute(map["pet-1"], "candle")).toBe(false);
+    const candleCapped = addTribute(map, "pet-1", "candle");
+    expect(candleCapped).toBe(map);
+
     saveTributes(map);
-    expect(readTributes()).toEqual({ "pet-1": { flowers: 1, candles: 2 } });
+    expect(readTributes()).toEqual({
+      "pet-1": { flowers: TRIBUTE_LIMITS.flower, candles: TRIBUTE_LIMITS.candle },
+    });
+
+    // Valores antiguos sin límite se recortan al leer.
+    store.set("tamago-memorial-tributes-v1", JSON.stringify({ "pet-2": { flowers: 99, candles: 50 } }));
+    expect(readTributes()["pet-2"]).toEqual({
+      flowers: TRIBUTE_LIMITS.flower,
+      candles: TRIBUTE_LIMITS.candle,
+    });
   });
 });

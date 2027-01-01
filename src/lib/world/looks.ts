@@ -153,6 +153,123 @@ const hairPuffs = (color: string): Extra => (s, f) => {
     s.blob("head", color, [f.head.r[0] * x, f.head.p[1] + f.head.r[1] * y, f.head.p[2] + z], [r, r * 0.86, r]);
 };
 
+/** Púas o crestas en la espalda del dragón. */
+const dragonHorns = (color: string, size = 1): Extra => (s, f) =>
+  both((side) =>
+    s.blob("head", color, [side * 0.28, top(f) + 0.08 * size, -0.04], [0.07 * size, 0.22 * size, 0.07 * size], {
+      rot: [-0.32, 0, -side * 0.34],
+      taper: 0.85,
+      bend: [0, -0.05],
+    })
+  );
+
+const dragonTail = (color: string, tip: string, size = 1): Extra => (s, f) => {
+  const baby = f.stage === "baby";
+  const y = baby ? 0.38 : f.body.p[1] - 0.18;
+  const z = baby ? -0.34 : -0.3;
+  s.pivot("tail", [0, y, z]);
+  s.tube(
+    "tail",
+    color,
+    [
+      [0, y, z + 0.05],
+      [0.24 * size, y - 0.1 * size, z - 0.26 * size],
+      [0.58 * size, y - 0.06 * size, z - 0.18 * size],
+      [0.82 * size, y + 0.16 * size, z],
+    ],
+    0.16 * size,
+    0.055 * size
+  );
+  s.blob("tail", tip, [0.88 * size, y + 0.25 * size, z + 0.02], [0.11 * size, 0.15 * size, 0.045], {
+    rot: [0, 0, -0.4],
+    taper: 0.8,
+  });
+};
+
+/** Alas de mariposa/hada conectadas a wingL y wingR para aletear. */
+const fairyWings = (upper: string, lower: string, size = 1): Extra => (s, f) =>
+  both((side, tag) => {
+    const joint = `wing${tag}` as const;
+    const y = f.stage === "baby" ? 0.56 : f.body.p[1] + f.body.r[1] * 0.35;
+    const z = f.stage === "baby" ? -f.head.r[2] * 0.8 : -f.body.r[2] * 0.85;
+    s.pivot(joint, [side * 0.14, y, z]);
+    s.blob(joint, upper, [side * 0.38 * size, y + 0.18 * size, z - 0.04], [0.34 * size, 0.22 * size, 0.032], {
+      rot: [0, 0, side * 0.38],
+      taper: -0.2,
+    });
+    s.blob(joint, lower, [side * 0.28 * size, y - 0.1 * size, z - 0.05], [0.24 * size, 0.16 * size, 0.028], {
+      rot: [0, 0, -side * 0.35],
+      taper: -0.25,
+    });
+  });
+
+/** Cinta marcial en la frente con nudo detrás. */
+const headband = (color: string): Extra => (s, f) => {
+  const y = f.head.p[1] + f.head.r[1] * 0.44;
+  s.solid("head", color, new THREE.TorusGeometry(f.head.r[0] * 0.92, 0.055, 10, 32), [0, y, f.head.p[2]], [Math.PI / 2, 0, 0]);
+  both((side) =>
+    s.blob("head", color, [side * 0.09, y - 0.08, f.head.p[2] - f.head.r[2] * 0.98], [0.055, 0.16, 0.028], {
+      rot: [0.35, 0, side * 0.35],
+      square: 3,
+    })
+  );
+};
+
+/** Cinturón de dojo o campeón. */
+const belt = (color: string, buckle?: string): Extra => (s, f) => {
+  const y = f.body.p[1] - f.body.r[1] * 0.28;
+  s.solid("body", color, new THREE.TorusGeometry(f.body.r[0] * 0.94, 0.06, 10, 32), [0, y, f.body.p[2]], [Math.PI / 2, 0, 0]);
+  if (buckle) s.blob("body", buckle, [0, y, f.body.r[2] * 0.98], [0.11, 0.08, 0.035], { square: 3 });
+};
+
+/** Guantes de boxeo en las manos (solo en etapas con brazos). */
+const boxingGloves = (color: string): Extra => (s, f) => {
+  if (!f.armLength) return;
+  both((side, tag) => {
+    const [sx, sy, sz] = f.shoulder;
+    const open = 0.62;
+    const c: V3 = [
+      side * (sx + Math.sin(open) * f.armLength),
+      sy - Math.cos(open) * f.armLength,
+      sz + 0.06,
+    ];
+    s.blob(`arm${tag}` as const, color, c, [f.armRadius * 1.65, f.armRadius * 1.55, f.armRadius * 1.55]);
+  });
+};
+
+/** Antifaz de luchador en la cara. */
+const luchadorMask = (color: string, accent: string): Extra => (s, f) => {
+  both((side) => s.patch("head", color, f.head, [side * 0.45, 0.06], [0.32, 0.22], { lift: 0.015 }));
+  s.patch("head", accent, f.head, [0, 0.6], [0.09, 0.36], { lift: 0.016, point: 0.5 });
+};
+
+/** Faldón espectral compacto para que apoye siempre sobre el suelo en todas las etapas. */
+const ghostSheet = (color: string, dark: string): Extra => (s, f) => {
+  const baby = f.stage === "baby";
+  const base = baby ? 0.16 : f.body.p[1] - f.body.r[1] * 0.48;
+  const host = baby ? f.head : f.body;
+  const drop = baby ? 0.06 : 0.12;
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    s.blob(
+      baby ? "head" : "body",
+      i % 2 ? dark : color,
+      [Math.sin(a) * host.r[0] * 0.64, base, Math.cos(a) * host.r[2] * 0.64],
+      [0.14, drop + 0.04, 0.13],
+      { taper: -0.45 }
+    );
+  }
+  s.pivot("tail", [0, base, -host.r[2] * 0.5]);
+  s.blob("tail", color, [0.16, base + 0.05, -host.r[2] * 0.78], [0.12, 0.09, 0.14], { taper: 0.6 });
+};
+
+/** Llamita de vela o fuego fatuo sobre la cabeza. */
+const flameTop = (outer: string, inner: string): Extra => (s, f) => {
+  const y = top(f) + 0.1;
+  s.blob("hat", outer, [0, y + 0.12, 0], [0.13, 0.24, 0.13], { taper: 0.85 });
+  s.blob("hat", inner, [0, y + 0.08, 0.03], [0.075, 0.13, 0.075], { taper: 0.8 });
+};
+
 // ── Especies ──────────────────────────────────────────────
 
 export const LOOKS: Record<string, Look> = {
@@ -501,6 +618,142 @@ export const LOOKS: Record<string, Look> = {
     },
   },
   tigre_mini: { main: "#ff962e", dark: "#3a2f33", light: "#fffaf0", ears: "round", earSize: 0.88, tail: "none", muzzle: "dog", nose: "#e0607a", hand: "#fffaf0", chub: 1.08, extra: all(stripes("#3a2f33"), ruff("#fffaf0", 1), (s, f) => { const y = f.body.p[1] - 0.2; s.pivot("tail", [0, y, -0.36]); s.tube("tail", (t) => (t > 0.86 || Math.floor(t * 11) % 2 ? "#3a2f33" : "#ff962e"), [[0, y, -0.3], [0.36, y - 0.04, -0.55], [0.76, y + 0.24, -0.45], [0.76, y + 0.7, -0.35], [0.98, y + 0.96, -0.3]], 0.1, 0.115); }) },
+
+  // Dragones
+  dragoncito: {
+    main: "#ff7b54", dark: "#d94e2a", light: "#fff3d6", pink: "#ff9ebb", hand: "#ff922b",
+    extra: all(dragonHorns("#ffd166", 0.72), dragonTail("#ff7b54", "#ffd166", 0.68)),
+  },
+  draco_brasa: {
+    main: "#f25c54", dark: "#b83227", light: "#fff3d6", pink: "#ff9f8a", hand: "#ff922b",
+    extra: all(dragonHorns("#ffd166", 0.88), dragonTail("#f25c54", "#ff922b", 0.82), backWings("#ff922b", "#d94e2a", 0.65), spikesOnBack("#ffd166")),
+  },
+  draco_escama: {
+    main: "#5c8099", dark: "#385266", light: "#e2e8f0", pink: "#94a3b8", hand: "#385266", chub: 1.12,
+    extra: all(dragonHorns("#cbd5e1", 0.82), dragonTail("#5c8099", "#cbd5e1", 0.78), spikesOnBack("#cbd5e1")),
+  },
+  wyvern: {
+    main: "#4ea8de", dark: "#2a6f97", light: "#e0f7ff", pink: "#72efdd", hand: "#2a6f97", muzzle: "dog", nose: "#1f4f6e",
+    extra: all(dragonHorns("#ffd166", 1.0), dragonTail("#4ea8de", "#ffd166", 0.98), backWings("#ffd166", "#2a6f97", 1.15), spikesOnBack("#72efdd")),
+  },
+  draco_jade: {
+    main: "#48b58a", dark: "#267355", light: "#e8fff5", pink: "#80ed99", hand: "#267355", muzzle: "dog", nose: "#1d5b42", chub: 1.08,
+    extra: all(dragonHorns("#f4e285", 0.95), dragonTail("#48b58a", "#f4e285", 0.95), backWings("#f4e285", "#267355", 0.92), spikesOnBack("#f4e285")),
+  },
+  dragon_rubi: {
+    main: "#d93848", dark: "#8f1d2c", light: "#ffe5b4", pink: "#ff7b54", hand: "#8f1d2c", muzzle: "dog", nose: "#69141f",
+    extra: all(dragonHorns("#ffca3a", 1.2), dragonTail("#d93848", "#ffca3a", 1.15), backWings("#ffca3a", "#8f1d2c", 1.32), spikesOnBack("#ffca3a")),
+  },
+  dragon_celeste: {
+    main: "#56cfe1", dark: "#2b93b0", light: "#f0fdff", pink: "#90e0ef", hand: "#2b93b0", muzzle: "dog", nose: "#1e6e85",
+    extra: all(dragonHorns("#fff3b0", 1.18), dragonTail("#56cfe1", "#fff3b0", 1.15), backWings("#fff3b0", "#2b93b0", 1.3), spikesOnBack("#90e0ef")),
+  },
+  dragon_obsidiana: {
+    main: "#3d3b5c", dark: "#232138", light: "#c8c6e0", pink: "#6c63ff", hand: "#232138", muzzle: "dog", nose: "#191729", chub: 1.1,
+    extra: all(dragonHorns("#ff8c42", 1.16), dragonTail("#3d3b5c", "#ff8c42", 1.12), backWings("#ff8c42", "#232138", 1.28), spikesOnBack("#ff8c42")),
+  },
+
+  // Hadas
+  hadita: {
+    main: "#ff9ed2", dark: "#e060a8", light: "#fff5fb", pink: "#ff6fae", hand: "#fff3b0",
+    extra: all(fairyWings("#fff5fb", "#ffd6eb", 0.72), (s, f) => star(s, "hat", "#fff3b0", [0, top(f) + 0.14, 0.04], 0.09)),
+  },
+  petalo: {
+    main: "#ffb3d9", dark: "#e066a3", light: "#fff7fb", pink: "#ff75b5", hand: "#fff7fb",
+    extra: all(fairyWings("#fff7fb", "#8ce99a", 0.88), (s, f) => { leaf(s, "hat", "#8ce99a", [0.12, top(f) + 0.14, 0.04], 0.85, [0.2, 0, -0.7]); leaf(s, "hat", "#ffd43b", [-0.1, top(f) + 0.14, 0.04], 0.8, [0.2, 0, 0.7]); }),
+  },
+  duendecillo: {
+    main: "#80ed99", dark: "#38b000", light: "#f0fff4", pink: "#ff9ebb", hand: "#c7f9cc", ears: "pointy", earSize: 1.1,
+    extra: all(fairyWings("#c7f9cc", "#ffd166", 0.82), tuft("#38b000", 3, 0.9)),
+  },
+  silfide: {
+    main: "#a0e7e5", dark: "#45b7c5", light: "#f0ffff", pink: "#ffd6e8", hand: "#f0ffff",
+    extra: all(fairyWings("#f0ffff", "#ffd6e8", 1.1), (s, f) => star(s, "hat", "#fff3b0", [0.22, top(f) + 0.12, 0.1], 0.095)),
+  },
+  hada_rocio: {
+    main: "#c77dff", dark: "#7b2cbf", light: "#f9f0ff", pink: "#e0aaff", hand: "#f9f0ff",
+    extra: all(fairyWings("#e0aaff", "#72efdd", 1.08), (s, f) => s.blob("hat", "#72efdd", [0, top(f) + 0.14, 0.04], [0.11, 0.16, 0.11], { taper: 0.75 })),
+  },
+  reina_hada: {
+    main: "#ff70c8", dark: "#c22585", light: "#fff0f8", pink: "#ff99d6", hand: "#fff0f8",
+    extra: all(fairyWings("#fff0f8", "#72efdd", 1.32), crown("#ffd43b", "#ff70c8")),
+  },
+  hada_aurora: {
+    main: "#72efdd", dark: "#38a3a5", light: "#e8fffb", pink: "#ff9ebb", hand: "#e8fffb",
+    extra: all(fairyWings("#ff9ebb", "#ffd166", 1.28), ruff("#e8fffb", 1.05)),
+  },
+  hada_musgo: {
+    main: "#52b788", dark: "#2d6a4f", light: "#d8f3dc", pink: "#ff9ebb", hand: "#d8f3dc",
+    extra: all(fairyWings("#d8f3dc", "#ffd166", 1.22), (s, f) => { leaf(s, "hat", "#2d6a4f", [0.16, top(f) + 0.15, 0], 1.1, [0.15, 0, -0.8]); leaf(s, "hat", "#52b788", [-0.14, top(f) + 0.18, 0], 1.0, [0.15, 0, 0.7]); }),
+  },
+
+  // Pelea
+  punos: {
+    main: "#f4a261", dark: "#c96f2d", light: "#fff3e0", pink: "#ff9ebb", hand: "#e63946",
+    extra: all(headband("#e63946"), tuft("#c96f2d", 2, 0.7)),
+  },
+  karatekin: {
+    main: "#f4a261", dark: "#c96f2d", light: "#f8f9fa", pink: "#ff9ebb", hand: "#f8f9fa",
+    extra: all(headband("#e63946"), belt("#2b2d42")),
+  },
+  boxin: {
+    main: "#457b9d", dark: "#1d3557", light: "#f1faee", pink: "#ff9ebb", hand: "#e63946", chub: 1.08,
+    extra: all(boxingGloves("#e63946"), belt("#ffd166")),
+  },
+  ninjato: {
+    main: "#3a405a", dark: "#1f2438", light: "#f1faee", pink: "#8d99ae", hand: "#1f2438", ears: "pointy", earSize: 0.9,
+    extra: all(headband("#e63946"), scarf("#e63946")),
+  },
+  sumoko: {
+    main: "#e9c46a", dark: "#c9973e", light: "#fff8e6", pink: "#ff9ebb", hand: "#e9c46a", chub: 1.32,
+    extra: all(belt("#264653", "#e76f51"), (s, f) => s.blob("hat", "#264653", [0, top(f) + 0.1, -0.02], [0.15, 0.12, 0.15], { taper: 0.4 })),
+  },
+  maestro_zen: {
+    main: "#f4a261", dark: "#c96f2d", light: "#f1faee", pink: "#ff9ebb", hand: "#f1faee",
+    extra: all(headband("#d62828"), belt("#d62828", "#ffd166"), brows("#f1faee")),
+  },
+  campeon_ring: {
+    main: "#e63946", dark: "#9b1c26", light: "#fff8e6", pink: "#ff9ebb", hand: "#ffd166", chub: 1.15,
+    extra: all(boxingGloves("#ffd166"), belt("#2b2d42", "#ffd166"), crown("#ffd166", "#e63946")),
+  },
+  luchador_tigre: {
+    main: "#ff9f1c", dark: "#2b2d42", light: "#fff8e6", pink: "#ff9ebb", hand: "#e63946", ears: "cat", earSize: 0.95,
+    extra: all(luchadorMask("#2b2d42", "#e63946"), belt("#e63946", "#ffd166")),
+  },
+
+  // Fantasma
+  fantasmin: {
+    main: "#e8e6ff", dark: "#b8b0f0", light: "#ffffff", pink: "#ff9ebb", feet: "none", hand: "#ffffff",
+    extra: ghostSheet("#e8e6ff", "#b8b0f0"),
+  },
+  linternin: {
+    main: "#a29bfe", dark: "#6c5ce7", light: "#e8fffb", pink: "#ff9ebb", feet: "none", hand: "#72efdd",
+    extra: all(ghostSheet("#a29bfe", "#6c5ce7"), flameTop("#72efdd", "#ffffff")),
+  },
+  espectrin: {
+    main: "#6c5ce7", dark: "#4834d4", light: "#f0eeff", pink: "#ff9ebb", feet: "none", ears: "pointy", earSize: 0.9, hand: "#a29bfe",
+    extra: all(ghostSheet("#6c5ce7", "#4834d4"), (s, f) => both((side) => s.blob("head", "#ffffff", [side * 0.08, f.head.p[1] - 0.19, f.head.p[2] + f.head.r[2] * 0.93], [0.028, 0.045, 0.02], { taper: 0.8 }))),
+  },
+  polter: {
+    main: "#7f5af0", dark: "#4f2cc7", light: "#f5f3ff", pink: "#2cb67d", feet: "none", ears: "round", earSize: 0.8, hand: "#2cb67d",
+    extra: all(ghostSheet("#7f5af0", "#4f2cc7"), (s, f) => both((side) => s.blob("hat", "#2cb67d", [side * 0.56, top(f) + 0.02, 0], [0.11, 0.11, 0.11]))),
+  },
+  velita: {
+    main: "#fff1d0", dark: "#e6cfa0", light: "#ffffff", pink: "#c77dff", feet: "none", hand: "#fff1d0",
+    extra: all(ghostSheet("#fff1d0", "#e6cfa0"), flameTop("#c77dff", "#ffd166")),
+  },
+  rey_espectro: {
+    main: "#5e60ce", dark: "#3a3ca0", light: "#eef2ff", pink: "#72efdd", feet: "none", hand: "#72efdd",
+    extra: all(ghostSheet("#5e60ce", "#3a3ca0"), crown("#ffd166", "#72efdd")),
+  },
+  dama_niebla: {
+    main: "#c8d5f7", dark: "#8ea4d6", light: "#ffffff", pink: "#ffd6e8", feet: "none", hand: "#ffffff",
+    extra: all(ghostSheet("#c8d5f7", "#8ea4d6"), (s, f) => s.blob("hat", "#90e0ef", [0, top(f) + 0.08, -0.04], [0.34, 0.12, 0.28], { taper: 0.35 })),
+  },
+  calabazo: {
+    main: "#ff922b", dark: "#c95f00", light: "#fff4e6", pink: "#6c5ce7", feet: "none", hand: "#6c5ce7", chub: 1.18,
+    extra: all(ghostSheet("#ff922b", "#c95f00"), (s, f) => { s.solid("hat", "#52b788", new THREE.CylinderGeometry(0.055, 0.075, 0.24, 10), [0, top(f) + 0.12, 0], [0, 0, 0.18]); leaf(s, "hat", "#52b788", [0.16, top(f) + 0.18, 0], 0.9, [0.2, 0, -0.85]); }),
+  },
 };
 
 export const getLook = (speciesId: string): Look => LOOKS[speciesId] ?? LOOKS.pipo;

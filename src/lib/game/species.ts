@@ -6,6 +6,10 @@ export const LINEAGE_ORDER: LineageId[] = [
   "roedores",
   "cachorros",
   "clasica",
+  "dragones",
+  "hadas",
+  "pelea",
+  "fantasma",
 ];
 
 export const LINEAGE_LABELS: Record<LineageId, string> = {
@@ -14,6 +18,10 @@ export const LINEAGE_LABELS: Record<LineageId, string> = {
   roedores: "Roedores",
   cachorros: "Cachorros",
   clasica: "Fantasía",
+  dragones: "Dragones",
+  hadas: "Hadas",
+  pelea: "Pelea",
+  fantasma: "Fantasma",
 };
 
 export const EGG_SPECIES: SpeciesDef = {
@@ -103,6 +111,62 @@ export const EGG_SPECIES_BY_ID: Record<string, SpeciesDef> = {
     element: "Estrella",
     order: 0,
   },
+  egg_dragones: {
+    id: "egg_dragones",
+    name: "Huevo de Dragón",
+    stage: "egg",
+    lineage: "dragones",
+    title: "Brasa Escamada",
+    description:
+      "Un huevo tibio con escamitas carmesí y reflejos dorados. Se oye un chisporroteo.",
+    hint: "Elige la línea Dragones al incubar.",
+    primaryColor: "#fff0e6",
+    accentColor: "#e85d3f",
+    element: "Dragón",
+    order: 0,
+  },
+  egg_hadas: {
+    id: "egg_hadas",
+    name: "Huevo de Hada",
+    stage: "egg",
+    lineage: "hadas",
+    title: "Polvo de Pétalo",
+    description:
+      "Un huevo nacarado con motitas rosadas y menta que brilla al anochecer.",
+    hint: "Elige la línea Hadas al incubar.",
+    primaryColor: "#fff0fa",
+    accentColor: "#ff85d0",
+    element: "Hada",
+    order: 0,
+  },
+  egg_pelea: {
+    id: "egg_pelea",
+    name: "Huevo de Dojo",
+    stage: "egg",
+    lineage: "pelea",
+    title: "Espíritu Firme",
+    description:
+      "Un huevo cálido con una banda roja dibujada. Da golpecitos con mucho ritmo.",
+    hint: "Elige la línea Pelea al incubar.",
+    primaryColor: "#fff3e0",
+    accentColor: "#e63946",
+    element: "Pelea",
+    order: 0,
+  },
+  egg_fantasma: {
+    id: "egg_fantasma",
+    name: "Huevo Espectral",
+    stage: "egg",
+    lineage: "fantasma",
+    title: "Susurro Lunar",
+    description:
+      "Un huevo fresco y ligero con destellos violeta que flota un poquito sobre el nido.",
+    hint: "Elige la línea Fantasma al incubar.",
+    primaryColor: "#f0eeff",
+    accentColor: "#7b61ff",
+    element: "Fantasma",
+    order: 0,
+  },
 };
 
 const EGG_ID_BY_LINEAGE: Record<LineageId, string> = {
@@ -111,6 +175,10 @@ const EGG_ID_BY_LINEAGE: Record<LineageId, string> = {
   roedores: "egg_roedores",
   cachorros: "egg_cachorros",
   clasica: "egg_clasica",
+  dragones: "egg_dragones",
+  hadas: "egg_hadas",
+  pelea: "egg_pelea",
+  fantasma: "egg_fantasma",
 };
 
 const BABY_BY_EGG_ID: Record<string, string> = {
@@ -120,6 +188,10 @@ const BABY_BY_EGG_ID: Record<string, string> = {
   egg_conejos: "gazapo",
   egg_roedores: "ratoncito",
   egg_cachorros: "cachorrito",
+  egg_dragones: "dragoncito",
+  egg_hadas: "hadita",
+  egg_pelea: "punos",
+  egg_fantasma: "fantasmin",
 };
 
 export function getEggSpeciesIdForLineage(choice: EggLineageChoice = "random"): string {
@@ -135,12 +207,16 @@ export function getBabySpeciesForEgg(eggSpeciesId: string): string {
 }
 
 /**
- * 48 criaturas evolutivas en 5 líneas (+ 6 huevos = 54 sprites en total):
+ * 80 criaturas evolutivas en 9 líneas (+ 10 huevos = 90 sprites en total):
  * - Aves (Pollos y Aves): 8 especies
  * - Conejos (Conejos y Liebres): 8 especies
  * - Roedores (Ratones y Roedores): 8 especies
  * - Cachorros (Perros, Gatos y Osos): 8 especies
  * - Fantasía (Línea clásica Tamago): 16 especies
+ * - Dragones: 8 especies
+ * - Hadas: 8 especies
+ * - Pelea: 8 especies
+ * - Fantasma: 8 especies
  */
 export const SPECIES_CATALOG: SpeciesDef[] = [
   // ── LÍNEA CLÁSICA / FANTASÍA (16) ───────────────────────────────
@@ -823,6 +899,462 @@ export const SPECIES_CATALOG: SpeciesDef[] = [
     accentColor: "#343a40",
     element: "Fuego",
     order: 48,
+  },
+
+  // ── LÍNEA DRAGONES (8) ───────────────────────────────────────────
+  {
+    id: "dragoncito",
+    name: "Dragoncito",
+    stage: "baby",
+    lineage: "dragones",
+    title: "Chispa de Escamas",
+    description:
+      "Recién salido del Huevo de Dragón. Suelta chispitas inofensivas cuando se emociona.",
+    hint: "Eclosiona un Huevo de Dragón (línea Dragones).",
+    primaryColor: "#ff7b54",
+    accentColor: "#ffd166",
+    element: "Dragón",
+    order: 49,
+  },
+  {
+    id: "draco_brasa",
+    name: "Brasita",
+    stage: "child",
+    lineage: "dragones",
+    title: "Llama Alegre",
+    description:
+      "Sus escamas brillan como brasas tibias y disfruta los juegos al aire libre.",
+    hint: "Dragones: evoluciona desde Dragoncito con cuidado normal o excelente.",
+    primaryColor: "#f25c54",
+    accentColor: "#ffd166",
+    element: "Fuego",
+    order: 50,
+  },
+  {
+    id: "draco_escama",
+    name: "Escamín",
+    stage: "child",
+    lineage: "dragones",
+    title: "Piel de Piedra",
+    description:
+      "Un dragón jovencito de escamas firmes y mirada traviesa. Le encantan las siestas largas.",
+    hint: "Dragones: evoluciona desde Dragoncito tras varios descuidos.",
+    primaryColor: "#5c8099",
+    accentColor: "#cbd5e1",
+    element: "Roca",
+    order: 51,
+  },
+  {
+    id: "wyvern",
+    name: "Wyvern",
+    stage: "teen",
+    lineage: "dragones",
+    title: "Alas de Viento",
+    description:
+      "Ágil y competitivo, despliega sus alas doradas para atrapar cualquier pelota.",
+    hint: "Dragones: adolescente con estilo juguetón.",
+    primaryColor: "#4ea8de",
+    accentColor: "#ffd166",
+    element: "Viento",
+    order: 52,
+  },
+  {
+    id: "draco_jade",
+    name: "Jadeín",
+    stage: "teen",
+    lineage: "dragones",
+    title: "Escama Serena",
+    description:
+      "Tranquilo y amante de los snacks, guarda piedras brillantes junto a su cama.",
+    hint: "Dragones: adolescente con estilo equilibrado o glotón.",
+    primaryColor: "#48b58a",
+    accentColor: "#f4e285",
+    element: "Jade",
+    order: 53,
+  },
+  {
+    id: "dragon_rubi",
+    name: "Dragón Rubí",
+    stage: "adult",
+    lineage: "dragones",
+    title: "Soberano Ígneo",
+    description:
+      "Noble, poderoso y leal. Sus alas carmesí iluminan la nieve al caer la noche.",
+    hint: "Dragones: adulto de cuidado excelente y estilo juguetón.",
+    primaryColor: "#d93848",
+    accentColor: "#ffca3a",
+    element: "Fuego",
+    order: 54,
+  },
+  {
+    id: "dragon_celeste",
+    name: "Dragón Celeste",
+    stage: "adult",
+    lineage: "dragones",
+    title: "Guardián del Cielo",
+    description:
+      "Elegante dragón de escamas azul cielo y reflejos plateados. Cumbre del buen cuidado.",
+    hint: "Dragones: adulto de cuidado excelente.",
+    primaryColor: "#56cfe1",
+    accentColor: "#fff3b0",
+    element: "Cielo",
+    order: 55,
+  },
+  {
+    id: "dragon_obsidiana",
+    name: "Dragón Obsidiana",
+    stage: "adult",
+    lineage: "dragones",
+    title: "Escama Nocturna",
+    description:
+      "Imponente y protector, aunque ronca bajito cuando se queda dormido.",
+    hint: "Dragones: adulto con cuidado normal o descuidos.",
+    primaryColor: "#3d3b5c",
+    accentColor: "#ff8c42",
+    element: "Sombra",
+    order: 56,
+  },
+
+  // ── LÍNEA HADAS (8) ──────────────────────────────────────────────
+  {
+    id: "hadita",
+    name: "Hadita",
+    stage: "baby",
+    lineage: "hadas",
+    title: "Brote de Luz",
+    description:
+      "Pequeña hada recién nacida que deja un rastro de brillitos pastel al flotar.",
+    hint: "Eclosiona un Huevo de Hada (línea Hadas).",
+    primaryColor: "#ff9ed2",
+    accentColor: "#fff3b0",
+    element: "Hada",
+    order: 57,
+  },
+  {
+    id: "petalo",
+    name: "Pétalo",
+    stage: "child",
+    lineage: "hadas",
+    title: "Ala de Flor",
+    description:
+      "Alegre y delicada, adora girar entre las flores y oler a lluvia fresca.",
+    hint: "Hadas: evoluciona desde Hadita con cuidado normal o excelente.",
+    primaryColor: "#ffb3d9",
+    accentColor: "#8ce99a",
+    element: "Flor",
+    order: 58,
+  },
+  {
+    id: "duendecillo",
+    name: "Duendín",
+    stage: "child",
+    lineage: "hadas",
+    title: "Travesura Verde",
+    description:
+      "Curioso y algo desordenado, siempre esconde miguitas debajo de las hojas.",
+    hint: "Hadas: evoluciona desde Hadita tras varios descuidos.",
+    primaryColor: "#80ed99",
+    accentColor: "#ffd166",
+    element: "Bosque",
+    order: 59,
+  },
+  {
+    id: "silfide",
+    name: "Sílfide",
+    stage: "teen",
+    lineage: "hadas",
+    title: "Danza de Brisa",
+    description:
+      "Flota veloz como el viento y nunca rechaza un minijuego contigo.",
+    hint: "Hadas: adolescente con estilo juguetón.",
+    primaryColor: "#a0e7e5",
+    accentColor: "#fff3b0",
+    element: "Brisa",
+    order: 60,
+  },
+  {
+    id: "hada_rocio",
+    name: "Rocío",
+    stage: "teen",
+    lineage: "hadas",
+    title: "Gota de Alba",
+    description:
+      "Serena y dulce, sus alas brillan como gotitas de agua al amanecer.",
+    hint: "Hadas: adolescente con estilo equilibrado o glotón.",
+    primaryColor: "#c77dff",
+    accentColor: "#e0aaff",
+    element: "Alba",
+    order: 61,
+  },
+  {
+    id: "reina_hada",
+    name: "Reina Hada",
+    stage: "adult",
+    lineage: "hadas",
+    title: "Corona de Pétalos",
+    description:
+      "Radiante soberana del bosque. Sus alas iridiscentes llenan la isla de armonía.",
+    hint: "Hadas: adulto de cuidado excelente.",
+    primaryColor: "#ff70c8",
+    accentColor: "#ffd43b",
+    element: "Luz",
+    order: 62,
+  },
+  {
+    id: "hada_aurora",
+    name: "Aurora",
+    stage: "adult",
+    lineage: "hadas",
+    title: "Velo Pastel",
+    description:
+      "Soñadora y golosa, pinta el cielo con tonos menta, rosa y dorado.",
+    hint: "Hadas: adulto glotón o normal equilibrado.",
+    primaryColor: "#72efdd",
+    accentColor: "#ff9ebb",
+    element: "Aurora",
+    order: 63,
+  },
+  {
+    id: "hada_musgo",
+    name: "Musguina",
+    stage: "adult",
+    lineage: "hadas",
+    title: "Espíritu de Hoja",
+    description:
+      "Protectora de las setas del bosque, un poco tímida pero de corazón enorme.",
+    hint: "Hadas: adulto con cuidado normal juguetón o descuidos.",
+    primaryColor: "#52b788",
+    accentColor: "#d8f3dc",
+    element: "Bosque",
+    order: 64,
+  },
+
+  // ── LÍNEA PELEA (8) ──────────────────────────────────────────────
+  {
+    id: "punos",
+    name: "Puñito",
+    stage: "baby",
+    lineage: "pelea",
+    title: "Guardia Chica",
+    description:
+      "Lleno de energía desde el primer día. Entrena dando saltitos frente a su cama.",
+    hint: "Eclosiona un Huevo de Dojo (línea Pelea).",
+    primaryColor: "#f4a261",
+    accentColor: "#e63946",
+    element: "Pelea",
+    order: 65,
+  },
+  {
+    id: "karatekin",
+    name: "Karatekín",
+    stage: "child",
+    lineage: "pelea",
+    title: "Cinta Valiente",
+    description:
+      "Disciplinado y cordial, siempre saluda con una reverencia antes de jugar.",
+    hint: "Pelea: evoluciona desde Puñito con cuidado normal o excelente.",
+    primaryColor: "#f8f9fa",
+    accentColor: "#e63946",
+    element: "Karate",
+    order: 66,
+  },
+  {
+    id: "boxin",
+    name: "Boxín",
+    stage: "child",
+    lineage: "pelea",
+    title: "Guante Travieso",
+    description:
+      "Impulsivo y divertido, lleva sus guantes rojos hasta para dormir.",
+    hint: "Pelea: evoluciona desde Puñito tras varios descuidos.",
+    primaryColor: "#457b9d",
+    accentColor: "#e63946",
+    element: "Boxeo",
+    order: 67,
+  },
+  {
+    id: "ninjato",
+    name: "Ninjato",
+    stage: "teen",
+    lineage: "pelea",
+    title: "Paso Silencioso",
+    description:
+      "Rápido como un rayo y fanático de los minijuegos de reflejos.",
+    hint: "Pelea: adolescente con estilo juguetón.",
+    primaryColor: "#3a405a",
+    accentColor: "#e63946",
+    element: "Agilidad",
+    order: 68,
+  },
+  {
+    id: "sumoko",
+    name: "Sumoko",
+    stage: "teen",
+    lineage: "pelea",
+    title: "Fuerza Serena",
+    description:
+      "Fuerte, risueño y amante de las comidas abundantes y los dulces.",
+    hint: "Pelea: adolescente con estilo equilibrado o glotón.",
+    primaryColor: "#e9c46a",
+    accentColor: "#264653",
+    element: "Fuerza",
+    order: 69,
+  },
+  {
+    id: "maestro_zen",
+    name: "Maestro Ki",
+    stage: "adult",
+    lineage: "pelea",
+    title: "Espíritu Invicto",
+    description:
+      "Alcanzó el equilibrio perfecto entre mente, cuerpo y cariño. Un verdadero referente.",
+    hint: "Pelea: adulto de cuidado excelente y estilo juguetón.",
+    primaryColor: "#f1faee",
+    accentColor: "#d62828",
+    element: "Ki",
+    order: 70,
+  },
+  {
+    id: "campeon_ring",
+    name: "Campeón",
+    stage: "adult",
+    lineage: "pelea",
+    title: "Cinturón Dorado",
+    description:
+      "Orgulloso y generoso, comparte cada victoria con una gran sonrisa.",
+    hint: "Pelea: adulto excelente o glotón.",
+    primaryColor: "#e63946",
+    accentColor: "#ffd166",
+    element: "Campeón",
+    order: 71,
+  },
+  {
+    id: "luchador_tigre",
+    name: "Enmascarado",
+    stage: "adult",
+    lineage: "pelea",
+    title: "Corazón de Ring",
+    description:
+      "Carismático y dramático, siempre entra dando un gran salto con su máscara.",
+    hint: "Pelea: adulto con cuidado normal o descuidos.",
+    primaryColor: "#ff9f1c",
+    accentColor: "#2b2d42",
+    element: "Lucha",
+    order: 72,
+  },
+
+  // ── LÍNEA FANTASMA (8) ───────────────────────────────────────────
+  {
+    id: "fantasmin",
+    name: "Fantasmín",
+    stage: "baby",
+    lineage: "fantasma",
+    title: "Sábana Tímida",
+    description:
+      "Un espíritu pequeñito que se esconde tras su sábana cuando lo miras de golpe.",
+    hint: "Eclosiona un Huevo Espectral (línea Fantasma).",
+    primaryColor: "#e8e6ff",
+    accentColor: "#9b87f5",
+    element: "Fantasma",
+    order: 73,
+  },
+  {
+    id: "linternin",
+    name: "Linternín",
+    stage: "child",
+    lineage: "fantasma",
+    title: "Fuego Fatuo",
+    description:
+      "Flota iluminando el camino con una chispita azulada muy amigable.",
+    hint: "Fantasma: evoluciona desde Fantasmín con cuidado normal o excelente.",
+    primaryColor: "#a29bfe",
+    accentColor: "#72efdd",
+    element: "Luz",
+    order: 74,
+  },
+  {
+    id: "espectrin",
+    name: "Espectrín",
+    stage: "child",
+    lineage: "fantasma",
+    title: "Broma Lunar",
+    description:
+      "Le gusta dar sustitos tiernos y esconder los calcetines de la isla.",
+    hint: "Fantasma: evoluciona desde Fantasmín tras varios descuidos.",
+    primaryColor: "#6c5ce7",
+    accentColor: "#ff9ebb",
+    element: "Sombra",
+    order: 75,
+  },
+  {
+    id: "polter",
+    name: "Polter",
+    stage: "teen",
+    lineage: "fantasma",
+    title: "Eco Travieso",
+    description:
+      "Adora hacer malabares flotantes y reírse bajito durante los minijuegos.",
+    hint: "Fantasma: adolescente con estilo juguetón.",
+    primaryColor: "#7f5af0",
+    accentColor: "#2cb67d",
+    element: "Eco",
+    order: 76,
+  },
+  {
+    id: "velita",
+    name: "Velita",
+    stage: "teen",
+    lineage: "fantasma",
+    title: "Llama Serena",
+    description:
+      "Cálida y tranquila, su llamita violeta nunca se apaga mientras está contenta.",
+    hint: "Fantasma: adolescente con estilo equilibrado o glotón.",
+    primaryColor: "#fff1d0",
+    accentColor: "#c77dff",
+    element: "Llama",
+    order: 77,
+  },
+  {
+    id: "rey_espectro",
+    name: "Rey Espectro",
+    stage: "adult",
+    lineage: "fantasma",
+    title: "Corona Etérea",
+    description:
+      "Sabio monarca de la luna. Su manto estelar flota en completo silencio.",
+    hint: "Fantasma: adulto de cuidado excelente.",
+    primaryColor: "#5e60ce",
+    accentColor: "#ffd166",
+    element: "Espectro",
+    order: 78,
+  },
+  {
+    id: "dama_niebla",
+    name: "Dama Niebla",
+    stage: "adult",
+    lineage: "fantasma",
+    title: "Velo de Plata",
+    description:
+      "Serena y afectuosa, acompaña los sueños con un murmullo suave de brisa.",
+    hint: "Fantasma: adulto glotón o normal equilibrado.",
+    primaryColor: "#c8d5f7",
+    accentColor: "#90e0ef",
+    element: "Niebla",
+    order: 79,
+  },
+  {
+    id: "calabazo",
+    name: "Calabazo",
+    stage: "adult",
+    lineage: "fantasma",
+    title: "Linterna Alegre",
+    description:
+      "Festivo y simpático, brilla como un farolillo de otoño todo el año.",
+    hint: "Fantasma: adulto con cuidado normal juguetón o descuidos.",
+    primaryColor: "#ff922b",
+    accentColor: "#6c5ce7",
+    element: "Otoño",
+    order: 80,
   },
 ];
 

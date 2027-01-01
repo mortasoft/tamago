@@ -4,7 +4,20 @@ import { SPECIES_CATALOG } from "@/lib/game/species";
 import { buildAnatomy } from "./anatomy";
 import { getLook, LOOKS } from "./looks";
 
-const LEGLESS = new Set(["nubea", "umbra", "sombro", "slime_rey"]);
+const LEGLESS = new Set([
+  "nubea",
+  "umbra",
+  "sombro",
+  "slime_rey",
+  "fantasmin",
+  "linternin",
+  "espectrin",
+  "polter",
+  "velita",
+  "rey_espectro",
+  "dama_niebla",
+  "calabazo",
+]);
 
 describe("anatomía", () => {
   const built = SPECIES_CATALOG.map((s) => ({ s, a: buildAnatomy(getLook(s.id), s.stage, new THREE.MeshBasicMaterial()) }));

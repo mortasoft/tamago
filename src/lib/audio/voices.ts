@@ -29,6 +29,14 @@ export const VOICES: Record<string, Voice> = {
   pipo: v("blob", 420), lumi: v("brillo", 700), moko: v("blob", 330), grum: v("grunido", 210), chispa: v("brillo", 820), nubea: v("blob", 520),
   bubu: v("burbuja", 380), umbra: v("fantasma", 420), drako: v("rugido", 260), ignis: v("rugido", 230), axol: v("burbuja", 520), nimbo: v("blob", 460),
   buhos: v("ulular", 390), slime_rey: v("burbuja", 260), sombro: v("fantasma", 340), mapache: v("hocico", 420),
+  dragoncito: v("rugido", 440), draco_brasa: v("rugido", 360), draco_escama: v("grunido", 290), wyvern: v("chillido", 980),
+  draco_jade: v("rugido", 310), dragon_rubi: v("rugido", 195), dragon_celeste: v("rugido", 240), dragon_obsidiana: v("grunido", 170),
+  hadita: v("brillo", 960), petalo: v("brillo", 860), duendecillo: v("burbuja", 620), silfide: v("brillo", 900),
+  hada_rocio: v("brillo", 760), reina_hada: v("brillo", 720), hada_aurora: v("brillo", 680), hada_musgo: v("ulular", 560),
+  punos: v("ladrido", 520), karatekin: v("hocico", 580), boxin: v("grunido", 330), ninjato: v("hocico", 680),
+  sumoko: v("grunido", 180), maestro_zen: v("hocico", 380), campeon_ring: v("rugido", 250), luchador_tigre: v("rugido", 220),
+  fantasmin: v("fantasma", 520), linternin: v("fantasma", 460), espectrin: v("fantasma", 490), polter: v("fantasma", 410),
+  velita: v("brillo", 620), rey_espectro: v("fantasma", 290), dama_niebla: v("fantasma", 370), calabazo: v("grunido", 260),
 };
 
 export const voiceOf = (speciesId: string): Voice => VOICES[speciesId] ?? v("blob", 420);

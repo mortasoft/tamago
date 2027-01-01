@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SPECIES_CATALOG } from "@/lib/game/species";
 import { LoginShowcase } from "./LoginShowcase";
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -54,7 +55,7 @@ export function LoginScreen({
     <main className="hud hud-login">
       <LoginShowcase />
       <div className="login-panel">
-        <p className="login-pitch">Cuida un huevo, mira cómo crece y descubre 48 criaturas en sus islas.</p>
+        <p className="login-pitch">Cuida un huevo, mira cómo crece y descubre {SPECIES_CATALOG.length} criaturas en sus islas.</p>
 
         {displayError && (
           <div role="alert" className="error-notice">
