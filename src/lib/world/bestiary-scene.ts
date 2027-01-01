@@ -98,13 +98,17 @@ export class BestiaryScene {
     pet.gravity = 11;
     pet.resize(Math.min(1.2, 1.05 / Math.max(0.55, pet.height)));
     if (!unlocked) {
+      const silhouette = new THREE.MeshStandardMaterial({
+        color: "#151a2e",
+        roughness: 0.96,
+        metalness: 0,
+      });
       pet.frozen = true;
-      pet.material.color.set("#1c2238");
-      pet.material.roughness = 0.9;
-      pet.material.clearcoat = 0;
-      pet.material.sheen = 0;
       pet.root.traverse((o) => {
-        if (o instanceof THREE.Mesh && o.material !== pet.material) {
+        if (!(o instanceof THREE.Mesh)) return;
+        if (o.material === pet.material) {
+          o.material = silhouette;
+        } else {
           o.visible = false;
         }
       });
@@ -175,8 +179,12 @@ export class BestiaryScene {
     this.yaw += (this.yawGoal - this.yaw) * Math.min(1, dt * 8);
 
     if (this.pet) {
-      this.pet.viewYaw = this.yaw;
-      this.pet.update(dt, this.time);
+      if (this.unlocked) {
+        this.pet.viewYaw = this.yaw;
+        this.pet.update(dt, this.time);
+      } else {
+        this.pet.root.rotation.y = this.yaw;
+      }
     }
     if (this.egg) {
       this.egg.root.rotation.y = this.yaw;
