@@ -3,6 +3,7 @@
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { petSong, petVoice, playSound } from "@/lib/audio";
+import type { ForageKind } from "@/lib/game/weather-effects";
 import type { DeathPhase } from "@/lib/world/death-timing";
 import type { Activity } from "@/lib/world/friends";
 import type { EvolvePhase, World, WorldAction, WorldState } from "@/lib/world/world";
@@ -41,6 +42,9 @@ interface WorldViewProps {
   onBallCatch?: () => void;
   onDecorInteract?: (itemId: string, text: string) => void;
   onPlaydate?: (friendId: string, activity: Activity) => void;
+  onChallenger?: () => void;
+  onPuddle?: () => void;
+  onForage?: (kind: ForageKind) => void;
   /** Acceso directo al mundo para la cámara de fotos. */
   worldRef?: RefObject<World | null>;
 }
@@ -67,16 +71,19 @@ export function WorldView({
   onBallCatch,
   onDecorInteract,
   onPlaydate,
+  onChallenger,
+  onPuddle,
+  onForage,
   worldRef: outerRef,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, paused });
+  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onChallenger, onPuddle, onForage, paused });
 
   useEffect(() => {
-    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, paused };
+    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onChallenger, onPuddle, onForage, paused };
   });
 
   useEffect(() => {
@@ -99,6 +106,9 @@ export function WorldView({
           onBallCatch: () => latest.current.onBallCatch?.(),
           onDecorInteract: (itemId, text) => latest.current.onDecorInteract?.(itemId, text),
           onPlaydate: (friendId, activity) => latest.current.onPlaydate?.(friendId, activity),
+          onChallenger: () => latest.current.onChallenger?.(),
+          onPuddle: () => latest.current.onPuddle?.(),
+          onForage: (kind) => latest.current.onForage?.(kind),
           onSing: petSong,
           onSound: playSound,
           onVoice: petVoice,

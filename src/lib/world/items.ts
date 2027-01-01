@@ -155,6 +155,16 @@ const SMALL: Record<string, Model> = {
     k.add(ball(0.1, 14, 10), "#ff5c8a", { p: [0, 0.88, 0] });
     k.add(ball(0.1, 14, 10), "#ff5c8a", { p: [0, 0.02, 0] });
   },
+  cofre: (k) => {
+    // Base de madera con bandas doradas y tapa abombada.
+    k.add(box(0.86, 0.42, 0.56, 0.05), "#8c4a24", { p: [0, 0.21, 0], top: "#b06635" });
+    k.add(box(0.88, 0.22, 0.58, 0.06), "#a65a2c", { p: [0, 0.49, 0], top: "#c77842" });
+    [-0.28, 0.28].forEach((x) => {
+      k.add(box(0.08, 0.62, 0.6, 0.02), "#f5bd38", { p: [x, 0.31, 0], top: "#ffe47a" });
+    });
+    k.add(box(0.18, 0.2, 0.08, 0.02), "#f5bd38", { p: [0, 0.38, 0.3], top: "#ffe47a" });
+    k.add(ball(0.045, 10, 8), "#2c1f14", { p: [0, 0.37, 0.34] });
+  },
 };
 
 function mushroom(k: Kit, low: string, high: string) {

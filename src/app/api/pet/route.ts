@@ -4,8 +4,12 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { bestiaryUnlocks } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { dayKey, getWeather } from "@/lib/game/calendar";
 import { petStateToDTO } from "@/lib/game/mapper";
+import { RARE_PALETTES } from "@/lib/game/personality";
+import { pick } from "@/lib/game/random";
 import { SPECIES_CATALOG } from "@/lib/game/species";
+import { effectiveRareChance, NEW_EGG_BASE_RARE_CHANCE } from "@/lib/game/weather-effects";
 import { GameError, getProgress, incubateStoredEgg } from "@/lib/progress-service";
 import {
   createNewEgg,
@@ -78,9 +82,20 @@ export async function POST(request: NextRequest) {
 
   let pet;
   try {
-    pet = parsed.data.eggId
-      ? await incubateStoredEgg(user, parsed.data.eggId, parsed.data.name)
-      : await createNewEgg(user.id, parsed.data.name, parsed.data.eggLineage ?? "random");
+    if (parsed.data.eggId) {
+      pet = await incubateStoredEgg(user, parsed.data.eggId, parsed.data.name);
+    } else {
+      const weather = getWeather(dayKey(new Date(), user.timezone), "pradera");
+      const rare = Math.random() < effectiveRareChance(NEW_EGG_BASE_RARE_CHANCE, weather);
+      const paletteOverride = rare ? pick(RARE_PALETTES, Math.random()) : undefined;
+      pet = await createNewEgg(
+        user.id,
+        parsed.data.name,
+        parsed.data.eggLineage ?? "random",
+        undefined,
+        paletteOverride
+      );
+    }
   } catch (error) {
     if (!(error instanceof GameError)) throw error;
     return NextResponse.json({ error: error.message }, { status: 409 });

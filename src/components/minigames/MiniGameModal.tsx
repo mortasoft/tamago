@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { Weather } from "@/lib/game/calendar";
+import { getWeatherBonus } from "@/lib/game/weather-effects";
 import type { MiniGameType, PetDTO } from "@/lib/game/types";
 import { CLASSIC_GAMES, getGameInfo, ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
@@ -11,14 +13,16 @@ import { IslandGame } from "./IslandGame";
 interface MiniGameModalProps {
   pet: PetDTO;
   island: IslandId;
+  weather?: Weather;
   onComplete: (game: MiniGameType, won: boolean, score: number) => Promise<void>;
   onClose: () => void;
 }
 
-export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModalProps) {
+export function MiniGameModal({ pet, island, weather, onComplete, onClose }: MiniGameModalProps) {
   const [selected, setSelected] = useState<MiniGameType | null>(null);
   const [saving, setSaving] = useState(false);
   const here = ISLAND_GAMES.find((g) => g.island === island);
+  const bonus = weather ? getWeatherBonus(weather) : null;
 
   async function finish(game: MiniGameType, won: boolean, score: number) {
     setSaving(true);
@@ -47,6 +51,11 @@ export function MiniGameModal({ pet, island, onComplete, onClose }: MiniGameModa
         />
       ) : (
         <>
+          {bonus?.badgeLabel && (
+            <div className="mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-extrabold text-amber-900">
+              Clima activo: {bonus.badgeLabel} — {bonus.badgeHint}
+            </div>
+          )}
           {here && (
             <button type="button" onClick={() => setSelected(here.id)} className="game-feature" data-island={here.island}>
               <IslandPortrait id={here.island} className="w-32 shrink-0 -my-2" />

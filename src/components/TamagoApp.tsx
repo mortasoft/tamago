@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic } from "lucide-react";
+import { Mic, Sparkles, Swords } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
@@ -20,6 +20,7 @@ import { getEggSpeciesIdForLineage, getSpecies } from "@/lib/game/species";
 import { getLocalHour } from "@/lib/game/simulation";
 import { SHELL_THEMES } from "@/lib/themes";
 import { dayKey, getWeather } from "@/lib/game/calendar";
+import { getWeatherBonus, type ForageKind } from "@/lib/game/weather-effects";
 import { HOME_ISLAND, ISLANDS, type IslandId } from "@/lib/world/island-list";
 import type { Felt, Heard } from "@/lib/senses";
 import { knownTricks, TRICK_GOAL, TRICKS, type TrickId } from "@/lib/game/tricks";
@@ -38,6 +39,7 @@ import type {
 import { AlbumModal } from "./AlbumModal";
 import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
+import { ChallengerDuelModal } from "./ChallengerDuelModal";
 import { DaycareIntroModal } from "./DaycareIntroModal";
 import { DevToolsPanel, type DevSimMode } from "./DevToolsPanel";
 import { FriendsModal } from "./FriendsModal";
@@ -95,7 +97,8 @@ type ActiveModal =
   | "memorial"
   | "settings"
   | "help"
-  | "daycare_intro";
+  | "daycare_intro"
+  | "duel";
 
 /** Datos que acompañan a algunas acciones. */
 interface ActionExtra {
@@ -630,8 +633,22 @@ export function TamagoApp({
       decor: decor.filter((d) => d.island === island),
       // Las vecinas de la isla también entran en casa.
       residents: residents.filter((r) => r.island === outside).map((r) => ({ ...r, tricks: knownTricks(tricks[r.id]) })),
+      challenger: progress.challenger,
+      forage: (() => {
+        const w = getWeather(progressDay, island);
+        const wb = getWeatherBonus(w);
+        if (wb.forageKind === "mushroom") {
+          const remaining = Math.max(0, progress.weatherForage.mushroomsMax - progress.weatherForage.mushrooms);
+          return remaining > 0 ? { kind: "mushroom" as const, remaining } : null;
+        }
+        if (wb.forageKind === "star") {
+          const remaining = Math.max(0, progress.weatherForage.starsMax - progress.weatherForage.stars);
+          return remaining > 0 ? { kind: "star" as const, remaining } : null;
+        }
+        return null;
+      })(),
     }),
-    [decor, island, outside, progressDay, residents, tricks]
+    [decor, island, outside, progress.challenger, progress.weatherForage, progressDay, residents, tricks]
   );
   const world = useMemo<WorldState>(
     () => lostSpecies && lostStage ? {
@@ -737,6 +754,32 @@ export function TamagoApp({
     },
     onTilt: (tilt) => worldRef.current?.setTilt(tilt),
   });
+
+  const currentWeather = getWeather(progressDay, island);
+  const weatherBonus = getWeatherBonus(currentWeather);
+  const challengerHere = Boolean(
+    canCare &&
+      !isEgg &&
+      island !== "casa" &&
+      island !== "guarderia" &&
+      !progress.challenger.doneToday &&
+      progress.challenger.island === island
+  );
+
+  const handleForage = async (kind: ForageKind) => {
+    try {
+      const { ok, data } = await requestJson("/api/forage", "POST", { kind });
+      if (ok && data.ok) {
+        absorb(data);
+        if (data.message) showMessage(data.message);
+        playSound("coin");
+      } else if (data.error) {
+        showMessage(data.error);
+      }
+    } catch {
+      showMessage(NETWORK_ERROR);
+    }
+  };
 
   const handlePlaydate = (friendId: string, activity: Activity) => {
     const friend = residents.find((r) => r.id === friendId);
@@ -850,6 +893,9 @@ export function TamagoApp({
         onBallCatch={handleBallCatch}
         onDecorInteract={(_itemId, text) => alive && showMessage(`${alive.name} ${text}`)}
         onPlaydate={handlePlaydate}
+        onChallenger={() => challengerHere && !photo && setActiveModal("duel")}
+        onPuddle={() => canCare && !photo && !actionBusy && void performAction("splash_puddle")}
+        onForage={(kind) => canCare && !photo && void handleForage(kind)}
         onNest={() => canCare && !photo && !actionBusy && void performAction("collect_egg")}
         onResident={(id) => {
           const friend = residents.find((r) => r.id === id);
@@ -906,6 +952,27 @@ export function TamagoApp({
           onOpen={handleRail}
         />
       </div>
+
+      {alive && !isPaused && !photo && activeModal === "none" && (weatherBonus.badgeLabel || challengerHere) && (
+        <div className="hud-weather-row">
+          {weatherBonus.badgeLabel && (
+            <span className="weather-bonus-pill" title={weatherBonus.badgeHint ?? undefined}>
+              <Sparkles className="w-3.5 h-3.5" aria-hidden />
+              {weatherBonus.badgeLabel}
+            </span>
+          )}
+          {challengerHere && (
+            <button
+              type="button"
+              className="challenger-cta"
+              onClick={() => setActiveModal("duel")}
+            >
+              <Swords className="w-3.5 h-3.5" aria-hidden />
+              ¡Duelo vs {progress.challenger.name}!
+            </button>
+          )}
+        </div>
+      )}
 
       {(offline || !pwa.isOnline) && (
         <p role="status" className="offline-banner">
@@ -1011,6 +1078,7 @@ export function TamagoApp({
           day={progressDay}
           favorite={alive?.favoriteIsland ?? null}
           residents={residents}
+          challenger={progress.challenger}
           onTravel={travel}
           onClose={close}
         />
@@ -1070,7 +1138,22 @@ export function TamagoApp({
         <MiniGameModal
           pet={pet}
           island={outside}
+          weather={currentWeather}
           onComplete={handleMinigameComplete}
+          onClose={() => setActiveModal("none")}
+        />
+      )}
+
+      {activeModal === "duel" && alive && !isEgg && (
+        <ChallengerDuelModal
+          pet={alive}
+          island={outside}
+          challenger={progress.challenger}
+          knownTricks={knownTricks(tricks[alive.id])}
+          onResolved={(data) => {
+            absorb(data);
+            if (data.message) showMessage(data.message);
+          }}
           onClose={() => setActiveModal("none")}
         />
       )}

@@ -1,5 +1,6 @@
 import type { IslandId } from "@/lib/world/island-list";
 import type { EventId } from "./calendar";
+import type { DailyChallenger } from "./challenger";
 import type { DiscoveryId, PaletteId, TraitId } from "./personality";
 import type { TrickBook } from "./tricks";
 
@@ -48,7 +49,8 @@ export type PetActionType =
   | "collect_egg"
   | "trick"
   | "friend"
-  | "graduate";
+  | "graduate"
+  | "splash_puddle";
 
 export interface UserSettings {
   timezone: string;
@@ -257,6 +259,13 @@ export interface ProgressDTO {
   residents: ResidentDTO[];
   /** Puntos de práctica por mascota. */
   tricks: Record<string, TrickBook>;
+  challenger: DailyChallenger & { doneToday: boolean };
+  weatherForage: {
+    mushrooms: number;
+    mushroomsMax: number;
+    stars: number;
+    starsMax: number;
+  };
 }
 
 export interface AlbumEntryDTO {

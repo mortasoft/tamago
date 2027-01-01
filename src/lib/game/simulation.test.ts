@@ -6,6 +6,7 @@ import {
   applyHatchEgg,
   applyHeal,
   applyMinigameResult,
+  applySplashPuddle,
   applyToggleLights,
   applyTogglePause,
   applyWarmEgg,
@@ -449,5 +450,49 @@ describe("simulation engine", () => {
     expect(healRes.ok).toBe(false);
     expect(healRes.pet.xp).toBe(20);
     expect(healRes.pet.medicinesGiven).toBe(0);
+  });
+
+  it("lets awake pets splash in rain puddles (+happiness, -hygiene, +bond)", () => {
+    const now = new Date("2026-05-01T12:00:00Z");
+    const pet = makePet({
+      stage: "child",
+      speciesId: "lumi",
+      happiness: 60,
+      hygiene: 80,
+      bond: 5,
+    });
+    const res = applySplashPuddle(pet, now);
+    expect(res.ok).toBe(true);
+    expect(res.pet.happiness).toBe(67);
+    expect(res.pet.hygiene).toBe(74);
+    expect(res.pet.bond).toBeGreaterThan(5);
+
+    const sleeping = applySplashPuddle({ ...pet, isSleeping: true }, now);
+    expect(sleeping.ok).toBe(false);
+
+    const egg = applySplashPuddle(makePet({ stage: "egg", speciesId: "egg" }), now);
+    expect(egg.ok).toBe(false);
+  });
+
+  it("doubles minigame XP when xpMultiplier is 2", () => {
+    const now = new Date("2026-05-01T12:00:00Z");
+    const pet = makePet({
+      stage: "child",
+      speciesId: "lumi",
+      happiness: 70,
+      energy: 90,
+      xp: 0,
+      level: 1,
+    });
+    const base = applyMinigameResult(pet, "fruta", true, 5, now);
+    const boosted = applyMinigameResult(pet, "fruta", true, 5, now, { xpMultiplier: 2 });
+    expect(base.ok).toBe(true);
+    expect(boosted.ok).toBe(true);
+    // base: 28 + 10 = 38 XP (level 1, 38 xp); boosted: 76 XP -> level 2 (60 XP) + 16 xp
+    expect(base.pet.level).toBe(1);
+    expect(base.pet.xp).toBe(38);
+    expect(boosted.pet.level).toBe(2);
+    expect(boosted.pet.xp).toBe(16);
+    expect(boosted.message).toContain("+76 XP (×2)");
   });
 });

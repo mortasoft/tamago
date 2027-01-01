@@ -1,8 +1,10 @@
 "use client";
 
-import { Cloud, CloudRain, GraduationCap, Heart, Moon, Snowflake, Sun } from "lucide-react";
+import { Cloud, CloudRain, GraduationCap, Heart, Moon, Snowflake, Sparkles, Sun, Swords } from "lucide-react";
 import { useState } from "react";
 import { getWeather, WEATHER_LABELS, type Weather } from "@/lib/game/calendar";
+import type { DailyChallenger } from "@/lib/game/challenger";
+import { getWeatherBonus } from "@/lib/game/weather-effects";
 import type { ResidentDTO } from "@/lib/game/types";
 import { ARCHIPELAGO_ROUTES, getMapNode } from "@/lib/world/archipelago";
 import { ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
@@ -24,6 +26,7 @@ export function TravelModal({
   day,
   favorite,
   residents,
+  challenger,
   onTravel,
   onClose,
 }: {
@@ -32,6 +35,7 @@ export function TravelModal({
   /** Isla preferida, si ya se ha descubierto. */
   favorite: IslandId | null;
   residents: ResidentDTO[];
+  challenger?: (DailyChallenger & { doneToday: boolean }) | null;
   onTravel: (id: IslandId) => void;
   onClose: () => void;
 }) {
@@ -41,9 +45,11 @@ export function TravelModal({
 
   const selected = ISLANDS.find((i) => i.id === focused) ?? ISLANDS[0];
   const selectedWeather = getWeather(day, selected.id);
+  const selectedBonus = getWeatherBonus(selectedWeather);
   const selectedGame = ISLAND_GAMES.find((g) => g.island === selected.id);
   const selectedResidents = residents.filter((r) => r.island === selected.id);
   const isHere = selected.id === current;
+  const rivalHere = Boolean(challenger && !challenger.doneToday && challenger.island === selected.id);
 
   return (
     <GameDialog title="Archipiélago" subtitle="Elige una isla en el mapa · el clima cambia cada día" maxWidth={680} onClose={onClose}>
@@ -74,6 +80,7 @@ export function TravelModal({
           const isCurrent = island.id === current;
           const isFav = island.id === favorite;
           const isSelected = island.id === focused;
+          const hasRival = Boolean(challenger && !challenger.doneToday && challenger.island === island.id);
 
           return (
             <button
@@ -105,6 +112,11 @@ export function TravelModal({
                     {count}
                   </span>
                 )}
+                {hasRival && (
+                  <span className="archipelago-rival" title={`Retador de hoy: ${challenger!.name}`}>
+                    <Swords className="w-3 h-3" aria-hidden />
+                  </span>
+                )}
               </span>
               <span className="archipelago-label font-display">{island.name}</span>
             </button>
@@ -121,6 +133,18 @@ export function TravelModal({
               <WeatherIcon weather={selectedWeather} />
               {WEATHER_LABELS[selectedWeather]}
             </span>
+            {selectedBonus.badgeLabel && (
+              <span className="archipelago-chip archipelago-chip-bonus">
+                <Sparkles className="w-3 h-3" aria-hidden />
+                {selectedBonus.badgeLabel}
+              </span>
+            )}
+            {rivalHere && (
+              <span className="archipelago-chip archipelago-chip-rival">
+                <Swords className="w-3 h-3" aria-hidden />
+                Reto: {challenger!.name}
+              </span>
+            )}
             {selected.id === favorite && (
               <span className="archipelago-chip archipelago-chip-fav">
                 <Heart className="w-3 h-3 fill-current" aria-hidden />

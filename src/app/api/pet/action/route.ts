@@ -12,6 +12,7 @@ import {
   applyItem,
   applyPetting,
   applyPlaydate,
+  applySplashPuddle,
   applyToggleLights,
   applyTogglePause,
   applyTravel,
@@ -60,6 +61,7 @@ const actionSchema = z.object({
     "graduate",
     "trick",
     "friend",
+    "splash_puddle",
   ]),
   itemId: z.string().max(40).nullish(),
   island: z.string().max(20).optional(),
@@ -171,7 +173,7 @@ export async function POST(request: NextRequest) {
     }
     case "collect_egg":
       if (!pet.nestEgg) throw new GameError("El nido está vacío.");
-      await collectNestEgg(pet, now);
+      await collectNestEgg(pet, now, user.timezone);
       await addMoment(pet, "huevo", now);
       result = { pet: { ...pet, nestEgg: false }, ok: true, message: "¡Huevo guardado en la mochila!" };
       saved = true;
@@ -208,6 +210,9 @@ export async function POST(request: NextRequest) {
         await addMoment(result.pet, "graduar", now);
         deeds.push("graduate");
       }
+      break;
+    case "splash_puddle":
+      result = applySplashPuddle(pet, now);
       break;
   }
 
