@@ -102,11 +102,15 @@ export class BestiaryScene {
         color: "#151a2e",
         roughness: 0.96,
         metalness: 0,
+        side: THREE.DoubleSide,
       });
       pet.frozen = true;
+      // Velos y luces también cuentan: sin ellos la silueta perdería las alas.
+      const { veil, glow } = pet.material.userData;
+      const body: unknown[] = [pet.material, veil, glow].filter(Boolean);
       pet.root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
-        if (o.material === pet.material) {
+        if (body.includes(o.material)) {
           o.material = silhouette;
         } else {
           o.visible = false;

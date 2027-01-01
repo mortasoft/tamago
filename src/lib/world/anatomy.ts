@@ -20,6 +20,35 @@ export interface Frame {
   legRadius: number;
 }
 
+/** Lo que devuelve una especie con cuerpo propio. */
+export interface Figure {
+  /** Donde van los ojos y el rubor. */
+  head: Host;
+  body: Host;
+  /** Acimut y elevación de los ojos sobre la cabeza. */
+  eyes: [number, number];
+  mouth: V3;
+  /** Coronilla y anchura, para los sombreros. */
+  crown: V3;
+  hatWidth?: number;
+}
+
+export interface EyeStyle {
+  size?: number;
+  color?: string;
+  spread?: number;
+  rim?: string;
+  /** Anchura y altura del ojo; lo normal es 0.86 × 1.18. */
+  shape?: [number, number];
+  /** Giro hacia fuera: positivo, mirada traviesa. */
+  tilt?: number;
+  /** Pupila vertical de reptil o redonda sobre el iris. */
+  pupil?: "slit" | "round";
+  lashes?: string;
+  /** Brilla en la oscuridad. */
+  glow?: boolean;
+}
+
 export interface Look {
   main: string;
   /** Orejas, patas o detalles oscuros. */
@@ -45,7 +74,22 @@ export interface Look {
   /** Anchura del cuerpo respecto a lo normal en su etapa. */
   chub?: number;
   headSize?: number;
-  eye?: { size?: number; color?: string; spread?: number; rim?: string };
+  eye?: EyeStyle;
+  mouthSize?: number;
+  /** Color de la boca: clara sobre caras oscuras. */
+  lips?: string;
+  /** Cómo bate las alas: a golpes de dragón, o revoloteando. */
+  flap?: "beat" | "flutter";
+  /** Anchura de la boca abierta en los hocicos. */
+  maw?: number;
+  /** Cuánto baja al sentarse; si no, se calcula por las piernas. */
+  seat?: number;
+  /** A cuatro patas: se tumba con las delanteras estiradas. */
+  fours?: boolean;
+  /** Sabe echarse a volar. */
+  flies?: boolean;
+  /** Cuerpo propio de la especie: sustituye entera a la figura común. */
+  sculpt?: (s: Sculpt, stage: Stage) => Figure;
   /** Rasgos propios de la especie. */
   extra?: (s: Sculpt, f: Frame) => void;
 }
@@ -60,7 +104,11 @@ export interface Anatomy extends ReturnType<Sculpt["build"]> {
   beak: { anchor: FaceAnchor; color: string; kind: "cone" | "bill" | "hook" } | null;
   crown: FaceAnchor;
   eyeScale: number;
-  eyeColor?: string;
+  eye: EyeStyle;
+  mouthSize: number;
+  lips?: string;
+  maw?: number;
+  flap: "beat" | "flutter";
 }
 
 /** De bolita con patitas a cuerpo entero: cada etapa estiriliza un poco más la figura. */
@@ -283,7 +331,42 @@ function addMuzzle(s: Sculpt, f: Frame, look: Look): FaceAnchor {
   return onSurface(f.head, 0, -0.3);
 }
 
+/** Mide la figura y deja las anclas de la cara en coordenadas de la cabeza. */
+function finish(s: Sculpt, look: Look, stage: Stage, material: THREE.Material, face: { eyes: FaceAnchor[]; mouth: FaceAnchor; beak?: FaceAnchor; crown: V3; halfWidth: number; headWidth: number }): Anatomy {
+  const built = s.build(material);
+  const box = new THREE.Box3().setFromObject(built.joints.root);
+  const origin = built.pivotOf("head");
+  const local = (a: FaceAnchor): FaceAnchor => ({ position: a.position.clone().sub(origin), normal: a.normal.clone() });
+  return {
+    ...built,
+    height: box.max.y,
+    halfWidth: face.halfWidth,
+    headWidth: face.headWidth,
+    eyes: face.eyes.map(local),
+    mouth: local(face.mouth),
+    beak: look.beak && face.beak ? { anchor: local(face.beak), color: look.beak.color, kind: look.beak.kind } : null,
+    crown: local({ position: new THREE.Vector3(...face.crown), normal: new THREE.Vector3(0, 1, 0) }),
+    eyeScale: (look.eye?.size ?? 1) * (stage === "baby" ? 0.92 : 1),
+    eye: look.eye ?? {},
+    mouthSize: look.mouthSize ?? 1,
+    lips: look.lips,
+    maw: look.maw,
+    flap: look.flap ?? "flutter",
+  };
+}
+
 export function buildAnatomy(look: Look, stage: Stage, material: THREE.Material): Anatomy {
+  if (look.sculpt) {
+    const s = new Sculpt();
+    const { head, body, eyes, mouth, crown, hatWidth } = look.sculpt(s, stage);
+    return finish(s, look, stage, material, {
+      eyes: [-eyes[0], eyes[0]].map((a) => onSurface(head, a, eyes[1])),
+      mouth: { position: new THREE.Vector3(...mouth), normal: new THREE.Vector3(0, 0, 1) },
+      crown,
+      halfWidth: body.r[0],
+      headWidth: hatWidth ?? head.r[0] * 2,
+    });
+  }
   const f = frameFor(stage, look.chub ?? 1, look.headSize ?? 1);
   const s = new Sculpt();
   const baby = stage === "baby";
@@ -303,20 +386,12 @@ export function buildAnatomy(look: Look, stage: Stage, material: THREE.Material)
   if (look.blush !== false) for (const a of [-0.82, 0.82]) s.patch("head", look.pink ?? "#ff9ebb", f.head, [a, -0.27], [0.17, 0.1], { lift: 0.012 });
   look.extra?.(s, f);
 
-  const built = s.build(material);
-  const box = new THREE.Box3().setFromObject(built.joints.root);
-  const origin = built.pivotOf("head");
-  const local = (a: FaceAnchor): FaceAnchor => ({ position: a.position.clone().sub(origin), normal: a.normal.clone() });
-  return {
-    ...built,
-    height: box.max.y,
+  return finish(s, look, stage, material, {
+    eyes: eyeAt,
+    mouth,
+    beak: onSurface(f.head, 0, -0.14),
+    crown: [0, f.head.p[1] + f.head.r[1], f.head.p[2]],
     halfWidth: Math.max(f.head.r[0], f.body.r[0]),
     headWidth: f.head.r[0] * 2,
-    eyes: eyeAt.map(local),
-    mouth: local(mouth),
-    beak: look.beak ? { anchor: local(onSurface(f.head, 0, -0.14)), color: look.beak.color, kind: look.beak.kind } : null,
-    crown: local({ position: new THREE.Vector3(0, f.head.p[1] + f.head.r[1], f.head.p[2]), normal: new THREE.Vector3(0, 1, 0) }),
-    eyeScale: (look.eye?.size ?? 1) * (baby ? 0.92 : 1),
-    eyeColor: look.eye?.color,
-  };
+  });
 }

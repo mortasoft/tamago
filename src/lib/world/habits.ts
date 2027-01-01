@@ -3,7 +3,7 @@ import type { TraitId } from "@/lib/game/personality";
 /** Gestos que hace por su cuenta cuando nadie le pide nada. */
 export type Habit =
   | "idle" | "look" | "sit" | "wave" | "peck" | "shake" | "cheer"
-  | "yawn" | "stretch" | "scratch" | "groom" | "dance" | "roll" | "sneeze" | "doze"
+  | "fly" | "yawn" | "stretch" | "scratch" | "groom" | "dance" | "roll" | "sneeze" | "doze"
   | "beg" | "stomp" | "sulk";
 
 /** 0 a gusto, 1 con ganas de jugar, 2 enfadada. */
@@ -14,8 +14,8 @@ const WEIGHTS: Partial<Record<Habit, number>> = {
   yawn: 0.7, stretch: 0.9, scratch: 0.9, groom: 1, dance: 0.9, roll: 0.7, sneeze: 0.35, doze: 0.4,
 };
 const TASTES: Record<TraitId, Partial<Record<Habit, number>>> = {
-  juguetona: { dance: 2.4, roll: 2.4, cheer: 2, doze: 0.2, sit: 0.5 },
-  dormilona: { yawn: 3, doze: 4, sit: 1.8, stretch: 1.6, dance: 0.4 },
+  juguetona: { fly: 1.5, dance: 2.4, roll: 2.4, cheer: 2, doze: 0.2, sit: 0.5 },
+  dormilona: { fly: 0.5, yawn: 3, doze: 4, sit: 1.8, stretch: 1.6, dance: 0.4 },
   curiosa: { look: 2, peck: 2.4, scratch: 1.4, doze: 0.5 },
   timida: { groom: 2, sit: 1.6, look: 1.3, dance: 0.5, wave: 0.6 },
   glotona: { peck: 2.6, sit: 1.4, roll: 1.2 },
@@ -32,10 +32,12 @@ const MOODY: Record<1 | 2, Partial<Record<Habit, number>>> = {
 export const SECONDS: Record<Habit, [number, number]> = {
   idle: [1.2, 2.8], look: [1.4, 2.4], sit: [3.5, 6.5], wave: [2, 2], peck: [1.5, 1.5], shake: [0.8, 0.8], cheer: [1.1, 1.1],
   yawn: [2.2, 2.2], stretch: [2.2, 2.2], scratch: [1.7, 1.7], groom: [2.4, 3], dance: [3.2, 4.4], roll: [2.8, 3.4], sneeze: [1.3, 1.3], doze: [4.5, 7],
-  beg: [2.6, 2.6], stomp: [2.4, 2.4], sulk: [5, 8],
+  fly: [4.5, 6.5], beg: [2.6, 2.6], stomp: [2.4, 2.4], sulk: [5, 8],
 };
 
 export interface HabitContext {
+  /** Tiene alas y sabe usarlas. */
+  flier?: boolean;
   trait: TraitId | null;
   temper: Temper;
   /** Enferma, triste, cansada o hambrienta. */
@@ -48,6 +50,7 @@ export interface HabitContext {
 /** Elige el siguiente gesto sin repetir el anterior. `roll` va de 0 a 1. */
 export function pickHabit(roll: number, c: HabitContext): Habit {
   const table = { ...(c.temper ? MOODY[c.temper] : c.weak ? WEAK : WEIGHTS) };
+  if (c.flier && !c.weak && !c.temper) table.fly = 3.4;
   if (!c.temper) {
     const taste = c.trait ? TASTES[c.trait] : {};
     for (const key of Object.keys(table) as Habit[]) table[key]! *= taste[key] ?? 1;

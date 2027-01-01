@@ -486,7 +486,7 @@ export class World {
         else if (act === "stomp") this.say(pet, "angry");
         else if (act === "sulk") this.say(pet, "no");
         else if (act === "beg") this.say(pet, "hello");
-        else if (act === "dance" || act === "roll") this.say(pet, "happy");
+        else if (act === "dance" || act === "roll" || act === "fly") this.say(pet, "happy");
         else if (act === "sneeze") this.say(pet, "sneeze");
         else if (act === "shake") {
           if (pet.ill) this.say(pet, "sick");

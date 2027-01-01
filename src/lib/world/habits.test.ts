@@ -20,6 +20,12 @@ describe("gestos espontáneos", () => {
     for (const h of Object.keys(seen) as Habit[]) expect(SECONDS[h][0]).toBeGreaterThan(0);
   });
 
+  it("solo vuela quien tiene alas, y no cuando está débil", () => {
+    expect(tally({}).fly).toBeUndefined();
+    expect(tally({ flier: true }).fly!).toBeGreaterThan(250);
+    expect(tally({ flier: true, weak: true }).fly).toBeUndefined();
+  });
+
   it("no repite el anterior y cada carácter tiene sus manías", () => {
     expect(tally({ last: "sit" }).sit).toBeUndefined();
     expect(tally({ trait: "dormilona" }).doze!).toBeGreaterThan(tally({ trait: "juguetona" }).doze! * 4);

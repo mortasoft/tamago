@@ -17,7 +17,17 @@ export interface Host {
 export type JointName =
   | "root" | "body" | "head" | "hat"
   | "armL" | "armR" | "legL" | "legR"
-  | "earL" | "earR" | "wingL" | "wingR" | "tail";
+  | "earL" | "earR" | "wingL" | "wingR" | "tail"
+  /** Punta del ala: llega tarde al aletear. */
+  | "tipL" | "tipR"
+  /** Segunda mitad de una cola o melena larga. */
+  | "flow"
+  /** Lo que gira alrededor del cuerpo. */
+  | "orbit";
+
+/** De qué está hecha una pieza: piel, velo translúcido o luz propia. */
+export type Layer = "skin" | "veil" | "glow";
+export type Paint = string | THREE.Color;
 
 const PARENT: Record<JointName, JointName | null> = {
   root: null,
@@ -33,7 +43,15 @@ const PARENT: Record<JointName, JointName | null> = {
   earL: "head",
   earR: "head",
   hat: "head",
+  tipL: "wingL",
+  tipR: "wingR",
+  flow: "tail",
+  orbit: "body",
 };
+
+const veilMaterial = () =>
+  new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false, side: THREE.DoubleSide, roughness: 0.22, clearcoat: 0.8, iridescence: 0.55, iridescenceIOR: 1.35, emissive: "#ffffff", emissiveIntensity: 0.06 });
+const glowMaterial = () => new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface BlobOptions {
   /** Giro en radianes. */
@@ -98,7 +116,31 @@ export function onSurface(host: Host, az: number, el: number): FaceAnchor {
 
 /** Modela una figura por articulaciones. Todo se da en coordenadas de la figura en reposo. */
 export class Sculpt {
-  private readonly parts = new Map<JointName, THREE.BufferGeometry[]>();
+  private readonly layers: Record<Layer, Map<JointName, THREE.BufferGeometry[]>> = { skin: new Map(), veil: new Map(), glow: new Map() };
+  private readonly parents = new Map<JointName, JointName>();
+  private layer: Layer = "skin";
+
+  /** Lo que se modele dentro de `fn` será de ese material. */
+  as(layer: Layer, fn: () => void) {
+    const before = this.layer;
+    this.layer = layer;
+    fn();
+    this.layer = before;
+    return this;
+  }
+
+  /** Cuelga una articulación de otra distinta de la habitual. */
+  attach(joint: JointName, parent: JointName) {
+    this.parents.set(joint, parent);
+    return this;
+  }
+
+  private add(joint: JointName, g: THREE.BufferGeometry) {
+    const parts = this.layers[this.layer];
+    parts.set(joint, [...(parts.get(joint) ?? []), g]);
+    return this;
+  }
+
   private readonly pivots = new Map<JointName, THREE.Vector3>([
     ["root", new THREE.Vector3()],
     ["body", new THREE.Vector3()],
@@ -110,10 +152,7 @@ export class Sculpt {
   }
 
   private push(joint: JointName, g: THREE.BufferGeometry, color: string) {
-    const list = this.parts.get(joint) ?? [];
-    list.push(paint(g, color));
-    this.parts.set(joint, list);
-    return this;
+    return this.add(joint, paint(g, color));
   }
 
   /** Volumen redondeado: cuerpo, orejas, patas, plumas… */
@@ -216,10 +255,162 @@ export class Sculpt {
     g.computeVertexNormals();
     paint(g, "#fff");
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    const list = this.parts.get(joint) ?? [];
-    list.push(g);
-    this.parts.set(joint, list);
-    return this;
+    return this.add(joint, g);
+  }
+
+  private mesh(joint: JointName, pos: number[], col: number[], index: number[]) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return this.add(joint, g);
+  }
+
+  /** Cuerpo que recorre una curva con el grosor que se quiera: cuellos, torsos, serpientes, mechones. `color` recibe el avance y hacia dónde mira la piel. */
+  sweep(joint: JointName, color: Paint | ((t: number, n: THREE.Vector3) => Paint), points: V3[], radius: (t: number) => number, { steps = 40, seg = 20, flat = 1 }: { steps?: number; seg?: number; flat?: number } = {}) {
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, "centripetal");
+    const frames = curve.computeFrenetFrames(steps);
+    const long = curve.getLength();
+    const pos: number[] = [];
+    const col: number[] = [];
+    const index: number[] = [];
+    const c = new THREE.Color();
+    const q = new THREE.Vector3();
+    const d = new THREE.Vector3();
+    for (let j = 0; j <= steps; j += 1) {
+      const t = j / steps;
+      const full = radius(t);
+      // Extremos redondeados sea cual sea el grosor.
+      const near = Math.min(t, 1 - t) * long;
+      const cap = Math.max(1e-6, full);
+      const r = Math.max(0.0006, near < cap ? full * Math.sqrt(1 - (1 - near / cap) ** 2) : full);
+      curve.getPointAt(t, q);
+      for (let i = 0; i < seg; i += 1) {
+        const a = (i / seg) * Math.PI * 2;
+        d.copy(frames.normals[j]).multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[j], Math.sin(a));
+        pos.push(q.x + d.x * r, q.y + d.y * r, q.z + d.z * r * flat);
+        c.set(typeof color === "function" ? color(t, d) : color).toArray(col, col.length);
+        if (j < steps) {
+          const p0 = j * seg + i;
+          const p1 = j * seg + ((i + 1) % seg);
+          index.push(p0, p1, p0 + seg, p1, p1 + seg, p0 + seg);
+        }
+      }
+    }
+    return this.mesh(joint, pos, col, index);
+  }
+
+  /** Torneado con pliegues: faldas, sábanas, sombreros, calabazas. El perfil va de arriba abajo como [radio, altura]. */
+  lathe(
+    joint: JointName,
+    color: Paint | ((t: number, a: number) => Paint),
+    profile: Array<[number, number]>,
+    {
+      at = [0, 0, 0],
+      rot = [0, 0, 0],
+      deep = 1,
+      fold,
+      drop,
+      spine,
+      steps = 30,
+      seg = 48,
+    }: { at?: V3; rot?: V3; deep?: number; fold?: (t: number, a: number) => number; drop?: (t: number, a: number) => number; spine?: (t: number) => [number, number]; steps?: number; seg?: number } = {}
+  ) {
+    const line = new THREE.CatmullRomCurve3(profile.map(([r, y]) => new THREE.Vector3(r, y, 0)), false, "centripetal");
+    const spin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)).setPosition(...at);
+    const pos: number[] = [];
+    const col: number[] = [];
+    const index: number[] = [];
+    const c = new THREE.Color();
+    const q = new THREE.Vector3();
+    for (let j = 0; j <= steps; j += 1) {
+      const t = j / steps;
+      const p = line.getPoint(t);
+      const [ox, oz] = spine?.(t) ?? [0, 0];
+      for (let i = 0; i < seg; i += 1) {
+        const a = (i / seg) * Math.PI * 2;
+        const r = Math.max(0.0006, p.x) * (1 + (fold?.(t, a) ?? 0));
+        q.set(Math.sin(a) * r + ox, p.y + (drop?.(t, a) ?? 0), Math.cos(a) * r * deep + oz).applyMatrix4(spin);
+        pos.push(q.x, q.y, q.z);
+        c.set(typeof color === "function" ? color(t, a) : color).toArray(col, col.length);
+        if (j < steps) {
+          const p0 = j * seg + i;
+          const p1 = j * seg + ((i + 1) % seg);
+          index.push(p0, p0 + seg, p1, p1, p0 + seg, p1 + seg);
+        }
+      }
+    }
+    return this.mesh(joint, pos, col, index);
+  }
+
+  /** Casquete que sigue una cabeza hasta donde diga `limit` según el acimut: pelo, capuchas, yelmos. */
+  shell(joint: JointName, color: Paint | ((t: number, az: number) => Paint), host: Host, limit: (az: number) => number, { out = 1.07, lift }: { out?: number; lift?: (t: number, az: number) => number } = {}) {
+    const rows = 18;
+    const seg = 72;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const index: number[] = [];
+    const c = new THREE.Color();
+    for (let j = 0; j <= rows + 1; j += 1)
+      for (let i = 0; i < seg; i += 1) {
+        const a = (i / seg) * Math.PI * 2;
+        const az = a > Math.PI ? a - Math.PI * 2 : a;
+        const t = Math.min(1, j / rows);
+        const el = Math.PI / 2 - (Math.PI / 2 - limit(az)) * t;
+        // La última vuelta se mete hacia dentro para que el borde tenga grosor.
+        const k = j > rows ? 0.94 : out + (lift?.(t, az) ?? 0) - 0.02 * t ** 8;
+        pos.push(host.p[0] + Math.sin(a) * Math.cos(el) * host.r[0] * k, host.p[1] + Math.sin(el) * host.r[1] * k, host.p[2] + Math.cos(a) * Math.cos(el) * host.r[2] * k);
+        c.set(typeof color === "function" ? color(t, az) : color).toArray(col, col.length);
+        if (j <= rows) {
+          const p0 = j * seg + i;
+          const p1 = j * seg + ((i + 1) % seg);
+          index.push(p0, p0 + seg, p1, p1, p0 + seg, p1 + seg);
+        }
+      }
+    return this.mesh(joint, pos, col, index);
+  }
+
+  /**
+   * Lámina con forma libre: membranas, alas, pétalos. Se dibuja en plano (u hacia fuera, v hacia arriba) y se refleja con `side`.
+   * `color` recibe el avance desde `from` hasta el borde y la posición a lo largo del contorno, ambos de 0 a 1.
+   */
+  sheet(
+    joint: JointName,
+    color: Paint | ((q: number, k: number, u: number, v: number) => Paint),
+    outline: THREE.Shape,
+    { at, side = 1, from = [0, 0], bend, thick = 0.014, rot = [0, 0, 0], rings = 12, seg = 84 }: { at: V3; side?: -1 | 1; from?: [number, number]; bend?: (u: number, v: number) => number; thick?: number; rot?: V3; rings?: number; seg?: number }
+  ) {
+    const edge = outline.getSpacedPoints(seg).slice(0, seg);
+    const ccw = THREE.ShapeUtils.area(edge) > 0;
+    const flip = ccw === side < 0;
+    const spin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1] * side, rot[2] * side)).setPosition(at[0] * side, at[1], at[2]);
+    const pos: number[] = [];
+    const col: number[] = [];
+    const index: number[] = [];
+    const c = new THREE.Color();
+    const p = new THREE.Vector3();
+    const faces = this.layer === "skin" ? [1, -1] : [0];
+    faces.forEach((face, f) => {
+      const base = f * (rings + 1) * seg;
+      for (let j = 0; j <= rings; j += 1) {
+        const q = j / rings;
+        for (let i = 0; i < seg; i += 1) {
+          const u = from[0] + (edge[i].x - from[0]) * q;
+          const v = from[1] + (edge[i].y - from[1]) * q;
+          p.set(u * side, v, (bend?.(u, v) ?? 0) + face * thick * (1 - q ** 5 * 0.85)).applyMatrix4(spin);
+          pos.push(p.x, p.y, p.z);
+          c.set(typeof color === "function" ? color(q, i / seg, u, v) : color).toArray(col, col.length);
+          if (j < rings) {
+            const a = base + j * seg + i;
+            const b = base + j * seg + ((i + 1) % seg);
+            if (flip === face < 0) index.push(a, a + seg, b, b, a + seg, b + seg);
+            else index.push(a, b, a + seg, b, b + seg, a + seg);
+          }
+        }
+      }
+    });
+    return this.mesh(joint, pos, col, index);
   }
 
   /** Cualquier geometría de three, ya colocada. */
@@ -239,24 +430,26 @@ export class Sculpt {
       const node = new THREE.Group();
       joints[name] = node;
       const pivot = this.pivots.get(name) ?? new THREE.Vector3();
-      const parent = PARENT[name];
+      const parent = this.parents.get(name) ?? PARENT[name];
       if (parent) {
         node.position.copy(pivot).sub(this.pivots.get(parent) ?? new THREE.Vector3());
         make(parent).add(node);
       }
-      const parts = this.parts.get(name);
-      if (parts) {
+      for (const layer of ["skin", "glow", "veil"] as const) {
+        const parts = this.layers[layer].get(name);
+        if (!parts) continue;
         const g = mergeGeometries(parts)!;
         parts.forEach((part) => part.dispose());
         g.translate(-pivot.x, -pivot.y, -pivot.z);
-        const mesh = new THREE.Mesh(g, material);
-        mesh.castShadow = mesh.receiveShadow = true;
+        const mesh = new THREE.Mesh(g, layer === "skin" ? material : (material.userData[layer] ??= layer === "veil" ? veilMaterial() : glowMaterial()));
+        mesh.castShadow = layer !== "glow";
+        mesh.receiveShadow = layer === "skin";
         node.add(mesh);
       }
       return node;
     };
     make("head");
-    [...this.parts.keys()].forEach(make);
+    for (const parts of Object.values(this.layers)) [...parts.keys()].forEach(make);
     return {
       joints: joints as Partial<Record<JointName, THREE.Group>> & Record<"root" | "body" | "head", THREE.Group>,
       pivotOf: (name: JointName) => (this.pivots.get(name) ?? new THREE.Vector3()).clone(),
