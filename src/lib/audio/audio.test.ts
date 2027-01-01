@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SPECIES_CATALOG } from "../game/species";
 import { ISLANDS } from "../world/island-list";
-import { bedLevels, visitors } from "./ambience";
+import { bedLevels, fliesLevel, visitors } from "./ambience";
 import { composeBar, getTrack, type TrackId, TRACKS } from "./music";
 import { VOICES } from "./voices";
 
@@ -60,5 +60,19 @@ describe("voces y ambiente", () => {
     expect(new Set(beds).size).toBe(ISLANDS.length);
     expect(bedLevels({ ...place, island: "pradera", weather: "lluvia" }).lluvia).toBe(1);
     expect(visitors({ ...place, island: "pradera", poops: 2 })).toHaveLength(visitors({ ...place, island: "pradera" }).length + 1);
+  });
+
+  it("las moscas zumban desde la primera caca y aumentan con más", () => {
+    const place = { island: "pradera", weather: "sol", night: false } as const;
+    expect(fliesLevel({ poops: 0 })).toBe(0);
+    expect(fliesLevel({ poops: 1 })).toBeGreaterThan(0);
+    expect(fliesLevel({ poops: 3 })).toBeGreaterThan(fliesLevel({ poops: 1 }));
+    expect(fliesLevel({ poops: 10 })).toBeLessThanOrEqual(1);
+
+    const v0 = visitors({ ...place, poops: 0 });
+    const v1 = visitors({ ...place, poops: 1 });
+    const v3 = visitors({ ...place, poops: 3 });
+    expect(v1).toHaveLength(v0.length + 1);
+    expect(v3[v3.length - 1][0]).toBeLessThan(v1[v1.length - 1][0]);
   });
 });

@@ -72,9 +72,16 @@ const radio = (o: Out, t: number) => {
   for (let i = 0; i < 4; i += 1) tone(o, t + i * 0.12, { f: pick([660, 880, 990, 1320]), d: 0.07, g: 0.014 });
 };
 const gust = (o: Out, t: number) => hiss(o, t, { f: 350, to: 950, d: 3.4, g: 0.06, a: 1.5, q: 2.2 });
+export function fliesLevel({ poops }: Pick<Place, "poops">): number {
+  if (poops <= 0) return 0;
+  return Math.min(1, 0.55 + (poops - 1) * 0.22);
+}
+
 const buzz = (o: Out, t: number) => {
-  const f = rand(195, 260);
-  cry(o, t, { f, bend: [1, 1.08, 0.94, 1.05], d: rand(0.5, 1.1), g: 0.02, a: 0.15, mouth: [[700, 1500], [900, 1900]], vib: [17, 0.03] });
+  const f = rand(195, 255);
+  const d = rand(0.55, 1.15);
+  tone(o, t, { f, to: f * rand(0.92, 1.14), d, g: 0.055, a: 0.12, type: "sawtooth", vib: [22, 0.05], lp: 1900 });
+  cry(o, t, { f: f * 1.02, bend: [1, 1.09, 0.93, 1.06], d, g: 0.045, a: 0.12, mouth: [[750, 1550], [950, 1950]], vib: [19, 0.04] });
 };
 
 /** Ruidos sueltos y cada cuántos segundos aparecen de media. */
@@ -90,12 +97,13 @@ export function visitors({ island, weather, night, poops }: Place): Array<[numbe
   if (island === "casa") list.push([1, clock], [21, creak]);
   if (wet) list.push([1.4, drip], [32, thunder]);
   if (weather === "aurora" || weather === "estrellas" || weather === "arcoiris") list.push([8, chime]);
-  if (poops > 0) list.push([5 / Math.min(3, poops), buzz]);
+  if (poops > 0) list.push([2.2 / Math.min(3, poops), buzz]);
   return list;
 }
 
 export class Ambience {
   private readonly beds = new Map<Bed, GainNode>();
+  private readonly fliesGain: GainNode;
 
   constructor(private readonly out: Out) {
     const { ctx, noise, dest } = out;
@@ -121,11 +129,42 @@ export class Ambience {
       lfo.start();
       this.beds.set(id, level);
     }
+
+    // Zumbido continuo de las moscas cuando hay cacas en la isla.
+    const flyFilter = ctx.createBiquadFilter();
+    flyFilter.type = "bandpass";
+    flyFilter.frequency.value = 1150;
+    flyFilter.Q.value = 1.6;
+    const flutter = ctx.createGain();
+    flutter.gain.value = 0.7;
+    const flutterLfo = ctx.createOscillator();
+    const flutterDepth = ctx.createGain();
+    flutterLfo.frequency.value = 4.5;
+    flutterDepth.gain.value = 0.3;
+    flutterLfo.connect(flutterDepth).connect(flutter.gain);
+    this.fliesGain = ctx.createGain();
+    this.fliesGain.gain.value = 0;
+    for (const [freq, vibRate] of [[214, 22], [229, 18]] as const) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = freq;
+      const vib = ctx.createOscillator();
+      const vibDepth = ctx.createGain();
+      vib.frequency.value = vibRate;
+      vibDepth.gain.value = freq * 0.04;
+      vib.connect(vibDepth).connect(osc.frequency);
+      osc.connect(flyFilter);
+      osc.start();
+      vib.start();
+    }
+    flyFilter.connect(flutter).connect(this.fliesGain).connect(dest);
+    flutterLfo.start();
   }
 
   settle(place: Place) {
     const levels = bedLevels(place);
     for (const [id, node] of this.beds) node.gain.setTargetAtTime(levels[id], this.out.ctx.currentTime, 0.8);
+    this.fliesGain.gain.setTargetAtTime(0.042 * fliesLevel(place), this.out.ctx.currentTime, 0.25);
   }
 
   /** Se llama a menudo: cada visitante tiene su probabilidad según el tiempo pasado. */

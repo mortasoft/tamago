@@ -418,6 +418,7 @@ export class World {
     if (this.pet && !this.evo) {
       const wasAsleep = this.pet.asleep;
       this.pet.mood = s.mood;
+      this.pet.disgusted = !s.paused && !isEgg(s) && s.poops > 0;
       this.pet.resting = s.paused;
       if (s.asleep && !wasAsleep) {
         this.interrupt();
@@ -619,6 +620,7 @@ export class World {
     this.syncBed(false);
     pet.asleep = false;
     pet.resting = false;
+    pet.disgusted = false;
     pet.mood = s.mood;
     pet.frozen = true;
     pet.faint = 0.5;

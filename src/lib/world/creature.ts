@@ -97,8 +97,8 @@ export function putHat(anatomy: Anatomy, id: string | null) {
   return node;
 }
 
-type EyeLook = "open" | "closed" | "happy" | "half";
-type MouthLook = "smile" | "open" | "sad" | "flat";
+type EyeLook = "open" | "closed" | "happy" | "half" | "gross";
+type MouthLook = "smile" | "open" | "sad" | "flat" | "gross";
 
 interface Face {
   group: THREE.Group;
@@ -135,8 +135,10 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
 
   const R = UNIT * 0.86 * figure.eyeScale;
   const balls: THREE.Group[] = [];
-  const lids: Array<{ closed: THREE.Mesh; happy: THREE.Mesh }> = [];
-  for (const eye of figure.eyes) {
+  const lids: Array<{ closed: THREE.Mesh; happy: THREE.Mesh; gross: THREE.Group }> = [];
+  const grossBarGeo = new THREE.CapsuleGeometry(R * 0.16, R * 0.85, 4, 8);
+  figure.eyes.forEach((eye, i) => {
+    const side = i === 0 ? -1 : 1;
     const node = place(eye);
     const ball = new THREE.Group();
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 16), iris);
@@ -148,12 +150,20 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
     ball.add(pupil, glint, glint2);
     const closed = new THREE.Mesh(arc(R * 0.95, -R * 1.1, R * 0.2), ink);
     const happy = new THREE.Mesh(arc(R * 0.95, R * 1.5, R * 0.22), ink);
+    const gross = new THREE.Group();
+    const upper = new THREE.Mesh(grossBarGeo, ink);
+    upper.position.set(0, R * 0.24, R * 0.22);
+    upper.rotation.z = -side * 1.12;
+    const lower = new THREE.Mesh(grossBarGeo, ink);
+    lower.position.set(0, -R * 0.24, R * 0.22);
+    lower.rotation.z = side * 1.12;
+    gross.add(upper, lower);
     closed.position.z = happy.position.z = R * 0.2;
-    closed.visible = happy.visible = false;
-    node.add(ball, closed, happy);
+    closed.visible = happy.visible = gross.visible = false;
+    node.add(ball, closed, happy, gross);
     balls.push(ball);
-    lids.push({ closed, happy });
-  }
+    lids.push({ closed, happy, gross });
+  });
 
   const mouths: Partial<Record<MouthLook, THREE.Mesh>> = {};
   let jaw: THREE.Mesh | null = null;
@@ -188,6 +198,14 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
     mouths.smile = new THREE.Mesh(arc(UNIT * 0.5, -UNIT * 0.62, UNIT * 0.1), ink);
     mouths.sad = new THREE.Mesh(arc(UNIT * 0.45, UNIT * 0.55, UNIT * 0.1), ink);
     mouths.flat = new THREE.Mesh(arc(UNIT * 0.38, 0, UNIT * 0.1), ink);
+    const wave = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-UNIT * 0.48, -UNIT * 0.08, 0.01),
+      new THREE.Vector3(-UNIT * 0.24, UNIT * 0.14, 0.02),
+      new THREE.Vector3(0, -UNIT * 0.1, 0.02),
+      new THREE.Vector3(UNIT * 0.24, UNIT * 0.14, 0.02),
+      new THREE.Vector3(UNIT * 0.48, -UNIT * 0.08, 0.01),
+    ]);
+    mouths.gross = new THREE.Mesh(new THREE.TubeGeometry(wave, 18, UNIT * 0.105, 6), ink);
     mouths.open = open;
     for (const m of Object.values(mouths)) {
       m.position.z = UNIT * 0.1;
@@ -204,6 +222,7 @@ function addFace(parent: THREE.Object3D, figure: Anatomy): Face {
       lids.forEach((l) => {
         l.closed.visible = look === "closed";
         l.happy.visible = look === "happy";
+        l.gross.visible = look === "gross";
       });
     },
     setMouth(look) {
@@ -258,6 +277,7 @@ export class Creature {
   private readonly tint = new THREE.Color("#ffffff");
 
   mood: Mood = "neutral";
+  disgusted = false;
   asleep = false;
   resting = false;
   gravity = 11;
@@ -658,6 +678,22 @@ export class Creature {
       x += Math.sin(time * 38) * 0.022 * chill * calm;
       if (!this.asleep) roll += Math.sin(time * 1.1) * 0.06 * calm;
       flat += Math.sin(time * 38) * 0.006 * chill * calm;
+    } else if (
+      this.disgusted &&
+      !this.soul &&
+      this.faint === 0 &&
+      !this.asleep &&
+      this.act !== "sleep" &&
+      this.act !== "eat" &&
+      this.act !== "cheer" &&
+      this.act !== "bathe" &&
+      this.act !== "petted" &&
+      this.act !== "spin" &&
+      this.act !== "sing"
+    ) {
+      pitch -= 0.05;
+      const ew = Math.max(0, Math.sin(time * 1.7)) ** 8;
+      roll += Math.sin(time * 28) * 0.045 * ew * calm;
     }
     if (this.act === "eat") pitch += 0.06;
     if (this.act === "peck") pitch += Math.max(0, Math.sin(this.clock * 8.4)) * 0.16 * calm;
@@ -722,6 +758,19 @@ export class Creature {
     const { face } = this;
     const eating = this.act === "eat";
     const joyful = this.act === "cheer" || this.mood === "happy";
+    const gross =
+      (this.disgusted || this.act === "refuse") &&
+      !this.soul &&
+      this.faint === 0 &&
+      !this.ill &&
+      !this.asleep &&
+      this.act !== "sleep" &&
+      !eating &&
+      this.act !== "cheer" &&
+      this.act !== "bathe" &&
+      this.act !== "petted" &&
+      this.act !== "spin" &&
+      this.act !== "sing";
     face.setEyes(
       this.soul
         ? "happy"
@@ -733,6 +782,8 @@ export class Creature {
         ? "closed"
         : this.act === "cheer" || this.act === "bathe" || this.act === "petted" || this.act === "spin" || this.act === "sing" || eating
           ? "happy"
+          : gross
+            ? "gross"
           : this.mood === "tired" || this.ill
             ? "half"
             : this.act === "sit" && this.mood === "happy"
@@ -744,9 +795,13 @@ export class Creature {
         ? "smile"
         : this.faint > 0
         ? this.faint >= 1 ? "flat" : "sad"
-        : eating || this.act === "cheer" || this.act === "sing" || this.act === "spin" || (this.mood === "hungry" && this.act !== "sleep")
+        : eating || this.act === "cheer" || this.act === "sing" || this.act === "spin"
         ? "open"
-        : this.ill || this.act === "refuse"
+        : gross
+        ? "gross"
+        : this.mood === "hungry" && this.act !== "sleep"
+        ? "open"
+        : this.ill
           ? "flat"
           : this.mood === "sad"
           ? "sad"
@@ -754,7 +809,7 @@ export class Creature {
             ? "flat"
             : "smile"
     );
-    face.chew(this.act === "sing" ? 0.35 + Math.abs(Math.sin(this.clock * 7.5)) * 0.65 : eating ? Math.abs(Math.sin(this.clock * 9)) : joyful ? 0.9 : this.mood === "hungry" ? 0.55 + Math.sin(time * 3) * 0.2 : 0);
+    face.chew(gross ? 0 : this.act === "sing" ? 0.35 + Math.abs(Math.sin(this.clock * 7.5)) * 0.65 : eating ? Math.abs(Math.sin(this.clock * 9)) : joyful ? 0.9 : this.mood === "hungry" ? 0.55 + Math.sin(time * 3) * 0.2 : 0);
 
     if (time > this.nextBlink) {
       this.blinkT = 0;
