@@ -168,6 +168,7 @@ export function TamagoApp({
   /** Mientras dura la fiesta, la mascota sigue en pantalla aunque ya no sea la activa. */
   const holdRef = useRef(false);
   const afterParty = useRef<ProgressDTO | null>(null);
+  const shownPage = useRef<string | null>(null);
   const lastPetting = useRef(0);
   const lastPlaydate = useRef(0);
   /** Está dentro de la casa. La isla en la que vive no cambia. */
@@ -222,7 +223,10 @@ export function TamagoApp({
 
   /** Actualiza la partida con lo que haya devuelto el servidor. */
   const absorb = useCallback((data: { pet?: PetDTO | null; progress?: ProgressDTO }) => {
-    if (data.progress) setProgress(data.progress);
+    if (data.progress) {
+      setProgress(data.progress);
+      setClock(Date.now());
+    }
     if (data.pet !== undefined && !holdRef.current) setPet(data.pet);
   }, []);
 
@@ -513,14 +517,20 @@ export function TamagoApp({
 
   const handleDevSimulate = useCallback(
     async (mode: DevSimMode, extra?: { speciesId?: string }) => {
-      const { data } = await requestJson("/api/dev/simulate", "POST", {
+      const { ok, data } = await requestJson("/api/dev/simulate", "POST", {
         mode,
         ...extra,
       }).catch(() => ({
+        ok: false,
         data: { message: NETWORK_ERROR } as Record<string, never> & { message: string },
       }));
       absorb(data);
-      if (data.message) showMessage(data.message);
+      const feedback = data.message ?? data.error;
+      if (feedback) showMessage(feedback);
+      if (ok && data.ok !== false && mode === "write_diary") {
+        shownPage.current = data.progress?.diary?.day ?? null;
+        setActiveModal("diary");
+      }
       if (mode === "set_species") void refreshPet();
     },
     [absorb, refreshPet, showMessage]
@@ -850,14 +860,15 @@ export function TamagoApp({
       Number(progress.bonus.ready && !progress.bonus.claimed) +
       Number(Boolean(progress.event && !progress.event.claimed)),
   };
-  const canGraduate = Boolean(canCare && alive?.activeAlerts.includes("graduation_ready"));
+  const canGraduate = Boolean(
+    canCare && alive && alive.graduation.length > 0 && alive.graduation.every((r) => r.done)
+  );
   const lastGraduate = residents[0];
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
   const close = () => setActiveModal("none");
 
   // La página que escribió anoche se lee al abrir el juego, una vez.
   const newPage = progress.diary && progress.diary.petId === alive?.id ? progress.diary.day : null;
-  const shownPage = useRef<string | null>(null);
   useEffect(() => {
     if (!newPage || shownPage.current === newPage || activeModal !== "none" || onboardingStep || photo || evolving || graduating) return;
     // Un momento para verla en su isla antes de abrir el cuaderno.

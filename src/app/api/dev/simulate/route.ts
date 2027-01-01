@@ -15,8 +15,8 @@ import { getDb } from "@/db";
 import { diaryEntries, diaryFacts, expeditions, users } from "@/db/schema";
 import { writeDiary } from "@/lib/diary-service";
 import { dayKey } from "@/lib/game/calendar";
-import { previousDay } from "@/lib/game/diary";
-import { SPECIES_BY_ID } from "@/lib/game/species";
+import { previousDay, writeEntry } from "@/lib/game/diary";
+import { getSpecies, SPECIES_BY_ID, SPECIES_CATALOG } from "@/lib/game/species";
 import {
   createNewEgg,
   getSimulatedActivePet,
@@ -115,6 +115,30 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  if (parsed.data.mode === "trip_back") {
+    const open = await getDb()
+      .select({ id: expeditions.id })
+      .from(expeditions)
+      .where(and(eq(expeditions.userId, user.id), isNull(expeditions.claimedAt)));
+    if (!open.length) {
+      return NextResponse.json(
+        { error: "QA: No hay expediciones en curso. Envía una graduada desde el Santuario." },
+        { status: 400 }
+      );
+    }
+    const past = new Date(now.getTime() - 60_000);
+    await getDb()
+      .update(expeditions)
+      .set({ returnsAt: past })
+      .where(and(eq(expeditions.userId, user.id), isNull(expeditions.claimedAt)));
+    return NextResponse.json({
+      ok: true,
+      ...(pet ? { pet: petStateToDTO(pet, now) } : {}),
+      progress: await getProgress(user, now),
+      message: "QA: ¡Expediciones finalizadas! Recíbelas en el Santuario.",
+    });
+  }
+
   if (!pet) {
     return NextResponse.json({ error: "No hay mascota activa." }, { status: 404 });
   }
@@ -194,18 +218,49 @@ export async function POST(request: NextRequest) {
       break;
     }
     case "ready_graduate": {
+      if (pet.stage === "egg") {
+        return NextResponse.json(
+          { error: "QA: El huevo todavía no ha nacido." },
+          { status: 400 }
+        );
+      }
+      if (pet.status === "paused") {
+        return NextResponse.json(
+          { error: "QA: Saca a la mascota de la guardería para prepararla." },
+          { status: 400 }
+        );
+      }
+      if (pet.stage !== "adult") {
+        const lineage = getSpecies(pet.speciesId).lineage;
+        const adult = SPECIES_CATALOG.find((s) => s.stage === "adult" && s.lineage === lineage);
+        if (adult) {
+          pet.speciesId = adult.id;
+          pet.stage = "adult";
+          pet.level = Math.max(pet.level, MIN_LEVEL_BY_STAGE.adult);
+          pet.pendingEvolutionSpeciesId = null;
+          pet.stageUpdatedAt = now;
+          await unlockBestiarySpecies(user.id, adult.id, now);
+        }
+      }
       pet.stageActiveMinutes = Math.max(pet.stageActiveMinutes, GRADUATION.minutes);
       pet.bond = 100;
       pet.isSick = false;
+      pet.sickSince = null;
+      pet.health = Math.max(pet.health, 90);
       pet.careScoreSum = 90;
       pet.careScoreTicks = 1;
-      break;
-    }
-    case "trip_back": {
-      await getDb().update(expeditions).set({ returnsAt: now }).where(and(eq(expeditions.userId, user.id), isNull(expeditions.claimedAt)));
+      message = pet.nestEgg
+        ? "QA: Lista para graduarse (recoge antes el huevo del nido)."
+        : "QA: ¡Lista para graduarse! Abre su ficha para celebrar.";
       break;
     }
     case "write_diary": {
+      if (pet.stage === "egg") {
+        return NextResponse.json(
+          { error: "QA: El huevo todavía no escribe en el diario." },
+          { status: 400 }
+        );
+      }
       // Lo vivido hoy pasa a ser de ayer, y se escribe ya.
       const today = dayKey(now, user.timezone);
       const yesterday = previousDay(today);
@@ -213,6 +268,23 @@ export async function POST(request: NextRequest) {
       await getDb().delete(diaryFacts).where(and(eq(diaryFacts.petId, pet.id), eq(diaryFacts.day, yesterday)));
       await getDb().update(diaryFacts).set({ day: yesterday }).where(and(eq(diaryFacts.petId, pet.id), eq(diaryFacts.day, today)));
       await writeDiary(user, pet, now);
+      const [written] = await getDb()
+        .select({ day: diaryEntries.day })
+        .from(diaryEntries)
+        .where(and(eq(diaryEntries.petId, pet.id), eq(diaryEntries.day, yesterday)))
+        .limit(1);
+      if (!written) {
+        const text = writeEntry({ petId: pet.id, stage: pet.stage, trait: pet.trait }, yesterday, []);
+        await getDb().insert(diaryEntries).ignore().values({
+          petId: pet.id,
+          day: yesterday,
+          userId: user.id,
+          stage: pet.stage,
+          speciesId: pet.speciesId,
+          text,
+        });
+      }
+      message = "QA: ¡Página del diario escrita!";
       break;
     }
     case "kill": {
