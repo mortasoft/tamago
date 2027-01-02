@@ -92,6 +92,9 @@ export const pets = mysqlTable(
     diedAt: datetime("died_at", { mode: "date" }),
     deathCause: varchar("death_cause", { length: 120 }),
     stageActiveMinutes: int("stage_active_minutes").notNull().default(0),
+    extremeMinutes: int("extreme_minutes").notNull().default(0),
+    // Cómo estaba la última vez que el jugador la vio (JSON). Solo lo usa el resumen al volver.
+    seen: varchar("seen", { length: 255 }),
     bond: double("bond").notNull().default(0),
     bondToday: double("bond_today").notNull().default(0),
     bondDay: varchar("bond_day", { length: 10 }).notNull().default(""),

@@ -20,6 +20,7 @@ import {
   applyTrick,
   applyWarmEgg,
 } from "@/lib/game/simulation";
+import { EXTREME_GRADUATE_MINUTES } from "@/lib/game/pace";
 import { ITEMS_BY_ID } from "@/lib/game/items";
 import type { Deed } from "@/lib/game/missions";
 import { getSpecies } from "@/lib/game/species";
@@ -238,6 +239,7 @@ export async function POST(request: NextRequest) {
         saved = true;
         await addMoment(result.pet, "graduar", now);
         deeds.push("graduate");
+        if (user.difficulty === "extremo" && pet.extremeMinutes >= EXTREME_GRADUATE_MINUTES) deeds.push("graduate_extreme");
         memories.push(["graduate"]);
       }
       break;

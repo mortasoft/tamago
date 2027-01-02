@@ -29,7 +29,7 @@ export interface PetNeed {
   /** Icono del globo de pensamiento (clave de ICON_SPRITES). */
   icon: "medicine" | "meal" | "soap" | "moon" | "ball";
   /** Acción del dock que resuelve la necesidad. */
-  action: "heal" | "meal" | "clean" | "lights" | "play";
+  action: "heal" | "meal" | "clean" | "lights" | "play" | "snack";
   text: string;
 }
 
@@ -63,7 +63,7 @@ export function getNeeds(pet: NeedInput): PetNeed[] {
     needs.push({ id: "sad", icon: "ball", action: "play", text: "Está tan triste que no quiere comer. Juega o dale un Snack." });
   }
   if (!pet.isSleeping && pet.hunger < LOW_STAT) {
-    needs.push({ id: "hungry", icon: "meal", action: "meal", text: "Tiene hambre. Dale Comida." });
+    needs.push({ id: "hungry", icon: "meal", action: tooSad ? "snack" : "meal", text: tooSad ? "Tiene hambre. Dale un Snack." : "Tiene hambre. Dale Comida." });
   }
   if (pet.poopCount > 0 || pet.hygiene < LOW_STAT) {
     needs.push({ id: "dirty", icon: "soap", action: "clean", text: "Necesita un baño. Pulsa Limpiar." });

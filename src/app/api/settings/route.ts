@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { users } from "@/db/schema";
+import { pets, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { rowToUserPublic, VALID_SHELL_THEMES } from "@/lib/game/mapper";
 import { DIFFICULTIES, type Difficulty } from "@/lib/game/pace";
@@ -66,7 +66,11 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (Object.keys(patch).length > 0) {
-    await db.update(users).set(patch).where(eq(users.id, user.id));
+    await db.transaction(async (tx) => {
+      await tx.update(users).set(patch).where(eq(users.id, user.id));
+      // El premio de Extremo se gana seguido: cambiar de dificultad lo empieza de cero.
+      if (patch.difficulty) await tx.update(pets).set({ extremeMinutes: 0 }).where(and(eq(pets.userId, user.id), inArray(pets.status, ["alive", "paused"])));
+    });
   }
 
   const [updated] = await db

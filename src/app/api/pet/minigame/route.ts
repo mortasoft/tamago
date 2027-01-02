@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { remember } from "@/lib/diary-service";
 import { dayKey, getWeather } from "@/lib/game/calendar";
 import { petStateToDTO } from "@/lib/game/mapper";
+import { extremePrize } from "@/lib/game/pace";
 import { applyMinigameResult } from "@/lib/game/simulation";
 import type { Deed } from "@/lib/game/missions";
 import { getSpecies } from "@/lib/game/species";
@@ -56,13 +57,14 @@ export async function POST(request: NextRequest) {
   const goal = ISLAND_GAME_GOALS[game as IslandGameType] as number | undefined;
   // En los juegos de isla la victoria la decide el marcador, no el navegador.
   const won = goal === undefined ? parsed.data.won : effectiveScore >= goal;
+  const prize = extremePrize(user.difficulty, pet.extremeMinutes);
   const result = applyMinigameResult(
     pet,
     game,
     won,
     effectiveScore,
     now,
-    { xpMultiplier: weatherBonus.xpMultiplier }
+    { xpMultiplier: weatherBonus.xpMultiplier * prize }
   );
 
   let coins = 0;
@@ -70,6 +72,7 @@ export async function POST(request: NextRequest) {
     await persistPetState(result.pet);
     const deeds: Deed[] = ["play"];
     if (won) deeds.push("win");
+    if (won && prize > 1) deeds.push("win_extreme");
     if (goal !== undefined) {
       deeds.push("island_game");
       if (won) deeds.push(`win_${game}` as Deed);
@@ -78,6 +81,7 @@ export async function POST(request: NextRequest) {
     await remember(user, result.pet, [[won ? "win" : "lose"]], now);
     coins = await payForGame(user, won, effectiveScore, now);
     const extraCoins =
+      Math.ceil(coins * (prize - 1)) +
       weatherBonus.extraMinigameCoins +
       (game === "setas" ? weatherBonus.setasExtraCoins : 0);
     if (extraCoins > 0) {
@@ -88,7 +92,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     ok: result.ok,
-    message: coins ? `${result.message} · +${coins} monedas` : result.message,
+    message: coins ? `${result.message} · +${coins} monedas${prize > 1 ? " (premio de Extremo)" : ""}` : result.message,
     progress: await getProgress(user, now),
     pet: petStateToDTO(result.pet, now),
   });

@@ -123,6 +123,8 @@ export interface PetState {
   deathCause: string | null;
   /** Minutos vividos en la etapa actual, sin contar la Guardería. */
   stageActiveMinutes: number;
+  /** Minutos seguidos vividos en Extremo, sin contar la Guardería. */
+  extremeMinutes: number;
   /** Cariño acumulado, de 0 a 100. */
   bond: number;
   bondToday: number;
@@ -190,6 +192,7 @@ export interface PetDTO {
   diedAt: string | null;
   deathCause: string | null;
   stageActiveMinutes: number;
+  extremeMinutes: number;
   bond: number;
   /** Los gustos sin descubrir llegan como null. */
   trait: TraitId | null;

@@ -16,7 +16,7 @@ const adult = (over: Partial<PetState> = {}): PetState => ({
   careMistakes: 0, mealsFed: 0, snacksFed: 0, snackStreak: 0, gamesPlayed: 0, gamesWon: 0, poopsCleaned: 0, medicinesGiven: 0,
   careScoreSum: 90, careScoreTicks: 1, bornAt: NOW, hatchedAt: NOW, stageUpdatedAt: NOW, lastSimulatedAt: NOW, lastPoopAt: NOW,
   pausedAt: null, totalPausedSeconds: 0, diedAt: null, deathCause: null,
-  stageActiveMinutes: GRADUATION.minutes, bond: 80, bondToday: 0, bondDay: "",
+  stageActiveMinutes: GRADUATION.minutes, extremeMinutes: 0, bond: 80, bondToday: 0, bondDay: "",
   trait: "curiosa", favoriteFood: "sushi", dislikedFood: "queso", favoriteIsland: "playa",
   discoveries: [], palette: "normal", island: null, hat: null, eggsLaid: 0, lastEggMinutes: 0, nestEgg: false,
   generation: 1, parentName: null, graduatedAt: null, ...over,

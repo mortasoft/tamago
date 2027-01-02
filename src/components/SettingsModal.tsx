@@ -30,6 +30,8 @@ const MIX: Array<{ bus: Bus; label: string }> = [
 
 interface SettingsModalProps {
   user: UserPublic;
+  /** Minutos que faltan para el premio de Extremo; null sin mascota. */
+  prizeMinutes: number | null;
   batterySaver: boolean;
   onToggleBatterySaver: (on: boolean) => void;
   canInstall: boolean;
@@ -42,6 +44,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   user,
+  prizeMinutes,
   batterySaver,
   onToggleBatterySaver,
   canInstall,
@@ -250,6 +253,15 @@ export function SettingsModal({
             ))}
           </div>
           <p aria-live="polite" className="mt-2 text-sm font-semibold">{DIFFICULTIES[user.difficulty].text}</p>
+          <p className="mt-1 text-sm font-semibold">
+            {user.difficulty !== "extremo"
+              ? "En Extremo, tras un día seguido, los minijuegos dan un 50 % más de monedas y XP."
+              : prizeMinutes === null
+                ? "Cuando tu mascota lleve un día seguido en Extremo, los minijuegos darán un 50 % más de monedas y XP."
+                : prizeMinutes > 0
+                  ? `En ${Math.ceil(prizeMinutes / 60)} h más en Extremo, los minijuegos darán un 50 % más de monedas y XP. Si cambias, vuelve a empezar.`
+                  : "Premio activo: los minijuegos dan un 50 % más de monedas y XP. Si cambias, lo pierdes."}
+          </p>
           <Notice text={difficultyMsg} />
         </section>
 

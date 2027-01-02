@@ -343,6 +343,7 @@ export function simulatePet(
     tickTimeMs += TICK_SECONDS * 1000;
     const tickDate = new Date(tickTimeMs);
     pet.stageActiveMinutes += TICK_MINUTES;
+    pet.extremeMinutes = difficulty === "extremo" ? pet.extremeMinutes + TICK_MINUTES : 0;
 
     const nightSleep = isInNightSchedule(
       tickDate,

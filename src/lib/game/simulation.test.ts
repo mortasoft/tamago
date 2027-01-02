@@ -75,7 +75,7 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
     totalPausedSeconds: 0,
     diedAt: null,
     deathCause: null,
-    stageActiveMinutes: 0,
+    stageActiveMinutes: 0, extremeMinutes: 0,
     bond: 0,
     bondToday: 0,
     bondDay: "",

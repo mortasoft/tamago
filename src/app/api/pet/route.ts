@@ -13,6 +13,7 @@ import { effectiveRareChance, NEW_EGG_BASE_RARE_CHANCE } from "@/lib/game/weathe
 import { GameError, getProgress, incubateStoredEgg } from "@/lib/progress-service";
 import {
   createNewEgg,
+  getAway,
   getLatestMemorial,
   getSimulatedActivePet,
 } from "@/lib/pet-service";
@@ -59,6 +60,7 @@ export async function GET() {
 
   return NextResponse.json({
     pet: pet ? petStateToDTO(pet, now) : null,
+    away: await getAway(user, pet, now),
     latestMemorial,
     bestiarySummary: {
       unlockedCount: unlocks.length,

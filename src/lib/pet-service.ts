@@ -8,6 +8,7 @@ import {
   type StoredEggRow,
   type UserRow,
 } from "@/db/schema";
+import { awaySummary, parseSeen, takeSeen, type AwayDTO } from "@/lib/game/away";
 import { rowToPetState, rowToUserSettings } from "@/lib/game/mapper";
 import { isPalette, isTrait, makePersonality } from "@/lib/game/personality";
 import { simulatePet } from "@/lib/game/simulation";
@@ -60,6 +61,7 @@ export async function persistPetState(
       diedAt: pet.diedAt,
       deathCause: pet.deathCause,
       stageActiveMinutes: pet.stageActiveMinutes,
+      extremeMinutes: pet.extremeMinutes,
       bond: pet.bond,
       bondToday: pet.bondToday,
       bondDay: pet.bondDay,
@@ -105,6 +107,24 @@ export async function getSimulatedActivePet(
   }
 
   return simulated;
+}
+
+async function readSeen(petId: string) {
+  const [row] = await getDb().select({ seen: pets.seen }).from(pets).where(eq(pets.id, petId)).limit(1);
+  return parseSeen(row?.seen);
+}
+
+/** Lo que ha pasado desde la última vez que el jugador la vio. */
+export async function getAway(user: UserRow, pet: PetState | null, now: Date): Promise<AwayDTO | null> {
+  if (!pet || pet.status !== "alive") return null;
+  return awaySummary(await readSeen(pet.id), pet, rowToUserSettings(user), now);
+}
+
+/** Apunta que la está viendo. Si hay una ausencia sin leer no la pisa, salvo que ya la haya leído. */
+export async function markSeen(user: UserRow, pet: PetState, read: boolean, now: Date): Promise<boolean> {
+  if (!read && (await getAway(user, pet, now))) return false;
+  await getDb().update(pets).set({ seen: JSON.stringify(takeSeen(pet, now)) }).where(eq(pets.id, pet.id));
+  return true;
 }
 
 export async function createNewEgg(

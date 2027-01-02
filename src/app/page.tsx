@@ -8,7 +8,7 @@ import { writeDiary } from "@/lib/diary-service";
 import { petStateToDTO, rowToUserPublic } from "@/lib/game/mapper";
 import { SPECIES_CATALOG } from "@/lib/game/species";
 import { getProgress } from "@/lib/progress-service";
-import { getLatestMemorial, getSimulatedActivePet } from "@/lib/pet-service";
+import { getAway, getLatestMemorial, getSimulatedActivePet } from "@/lib/pet-service";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +39,7 @@ export default async function HomePage({
     <TamagoApp
       initialUser={rowToUserPublic(user)}
       initialPet={pet ? petStateToDTO(pet, now) : null}
+      initialAway={await getAway(user, pet, now)}
       initialProgress={await getProgress(user, now)}
       initialLatestMemorial={latestMemorial}
       initialBestiarySummary={{

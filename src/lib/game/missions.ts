@@ -26,6 +26,8 @@ export type Deed =
   | "craft"
   | "visit"
   | "missions"
+  | "win_extreme"
+  | "graduate_extreme"
   | "win_fruta"
   | "win_pesca"
   | "win_setas"
@@ -97,6 +99,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "visit5", label: "Buena vecindad: juega en 5 visitas", goal: 5, coins: 70, value: count("visit") },
   { id: "photo10", label: "Álbum lleno: haz 10 fotos", goal: 10, coins: 40, value: count("photo") },
   { id: "missions20", label: "Constancia: cobra 20 misiones", goal: 20, coins: 100, value: count("missions") },
+  { id: "extreme10", label: "Sin miedo: gana 10 minijuegos con el premio de Extremo", goal: 10, coins: 100, value: count("win_extreme") },
+  { id: "extreme1", label: "Leyenda: gradúa a una mascota tras 3 días seguidos en Extremo", goal: 1, coins: 300, value: count("graduate_extreme") },
   { id: "bestiary12", label: "Exploradora: descubre 12 especies", goal: 12, coins: 80, value: (_c, b) => b },
   { id: "bestiary24", label: "Naturalista: descubre 24 especies", goal: 24, coins: 160, value: (_c, b) => b },
   { id: "bestiary48", label: "Coleccionista: descubre 48 especies", goal: 48, coins: 500, value: (_c, b) => b },

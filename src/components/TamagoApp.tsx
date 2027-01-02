@@ -37,7 +37,10 @@ import type {
   ProgressDTO,
   UserPublic,
 } from "@/lib/game/types";
+import type { AwayDTO } from "@/lib/game/away";
+import { EXTREME_PRIZE } from "@/lib/game/pace";
 import { AlbumModal } from "./AlbumModal";
+import { AwayModal } from "./AwayModal";
 import { BagModal } from "./BagModal";
 import { BestiaryModal } from "./BestiaryModal";
 import { ChallengerDuelModal } from "./ChallengerDuelModal";
@@ -78,6 +81,7 @@ import { WorldView, type ActionPulse } from "./WorldView";
 interface TamagoAppProps {
   initialUser: UserPublic;
   initialPet: PetDTO | null;
+  initialAway: AwayDTO | null;
   initialProgress: ProgressDTO;
   initialLatestMemorial: MemorialEntryDTO | null;
   initialBestiarySummary: { unlockedCount: number; totalCount: number };
@@ -103,7 +107,8 @@ type ActiveModal =
   | "settings"
   | "help"
   | "daycare_intro"
-  | "duel";
+  | "duel"
+  | "away";
 
 /** Datos que acompañan a algunas acciones. */
 interface ActionExtra {
@@ -116,6 +121,8 @@ interface ActionExtra {
 const PETTING_MS = 4000;
 /** Las amistades juegan a menudo, pero solo cuenta un rato cada minuto. */
 const PLAYDATE_MS = 60_000;
+/** Cada cuánto se apunta que el jugador la está viendo. */
+const SEEN_MS = 5 * 60_000;
 /** Cuánto se ofrece repetir la práctica. */
 const AGAIN_MS = 15_000;
 
@@ -142,6 +149,7 @@ async function requestJson(url: string, method: string, body: unknown) {
 export function TamagoApp({
   initialUser,
   initialPet,
+  initialAway,
   initialProgress,
   initialLatestMemorial,
   initialBestiarySummary,
@@ -149,6 +157,10 @@ export function TamagoApp({
 }: TamagoAppProps) {
   const [user, setUser] = useState<UserPublic>(initialUser);
   const [pet, setPet] = useState<PetDTO | null>(initialPet);
+  const [away, setAway] = useState<AwayDTO | null>(initialAway);
+  const lastSeen = useRef(0);
+  /** Ausencia ya leída: una respuesta que venía de camino no la vuelve a abrir. */
+  const readAway = useRef<string | null>(null);
   const [latestMemorial, setLatestMemorial] = useState<MemorialEntryDTO | null>(
     initialLatestMemorial
   );
@@ -269,6 +281,16 @@ export function TamagoApp({
     return () => window.clearInterval(id);
   }, [absorb, progressDay, user.timezone]);
 
+  const sendSeen = useCallback((ack = false) => {
+    lastSeen.current = Date.now();
+    void fetch("/api/pet/seen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ack }),
+      keepalive: true,
+    }).catch(() => { });
+  }, []);
+
   const refreshPet = useCallback(async () => {
     try {
       const res = await fetch("/api/pet", { cache: "no-store" });
@@ -284,6 +306,11 @@ export function TamagoApp({
       const data = await res.json();
       if (holdRef.current) return;
       setPet(data.pet ?? null);
+      const missed: AwayDTO | null = data.away ?? null;
+      if (document.visibilityState === "visible") {
+        if (missed && missed.since !== readAway.current) setAway(missed);
+        else if (!missed && data.pet && Date.now() - lastSeen.current > SEEN_MS) sendSeen();
+      }
       setLatestMemorial(data.latestMemorial ?? null);
       if (data.bestiarySummary) {
         setBestiarySummary(data.bestiarySummary);
@@ -321,6 +348,8 @@ export function TamagoApp({
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         void refreshPet();
+      } else {
+        sendSeen();
       }
     };
     const onOnline = () => void refreshPet();
@@ -334,7 +363,7 @@ export function TamagoApp({
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [refreshPet]);
+  }, [refreshPet, sendSeen]);
 
   // Sincronización más rápida durante etapa de huevo
   useEffect(() => {
@@ -878,17 +907,35 @@ export function TamagoApp({
   const islandName = (id: IslandId) => ISLANDS.find((i) => i.id === id)?.name ?? "";
   const close = () => setActiveModal("none");
 
+  // Al volver tras unas horas, lo primero es saber qué ha pasado.
+  const awayReady = Boolean(away && away.petId === alive?.id && canCare && !departed);
+  useEffect(() => {
+    if (!awayReady || activeModal !== "none" || onboardingStep || photo || evolving || graduating) return;
+    const id = window.setTimeout(() => {
+      // Desde el resumen se llega al diario: no hace falta abrirlo después.
+      shownPage.current = progress.diary?.day ?? shownPage.current;
+      setActiveModal("away");
+    }, 900);
+    return () => window.clearTimeout(id);
+  }, [activeModal, awayReady, evolving, graduating, onboardingStep, photo, progress.diary]);
+  const closeAway = () => {
+    readAway.current = away?.since ?? null;
+    setAway(null);
+    setActiveModal("none");
+    sendSeen(true);
+  };
+
   // La página que escribió anoche se lee al abrir el juego, una vez.
   const newPage = progress.diary && progress.diary.petId === alive?.id ? progress.diary.day : null;
   useEffect(() => {
-    if (!newPage || shownPage.current === newPage || activeModal !== "none" || onboardingStep || photo || evolving || graduating) return;
+    if (!newPage || shownPage.current === newPage || awayReady || activeModal !== "none" || onboardingStep || photo || evolving || graduating) return;
     // Un momento para verla en su isla antes de abrir el cuaderno.
     const id = window.setTimeout(() => {
       shownPage.current = newPage;
       setActiveModal("diary");
     }, 1600);
     return () => window.clearTimeout(id);
-  }, [activeModal, evolving, graduating, newPage, onboardingStep, photo]);
+  }, [activeModal, awayReady, evolving, graduating, newPage, onboardingStep, photo]);
 
   useEffect(() => rememberSoundOn(user.soundEnabled), [user.soundEnabled]);
   const silent = Boolean(departed || evolving || graduating);
@@ -1204,6 +1251,22 @@ export function TamagoApp({
       {activeModal === "more" && <MoreModal news={news} hasPet={Boolean(alive)} onOpen={openModal} onClose={close} />}
       {activeModal === "evolution" && alive && <EvolutionModal pet={alive} onClose={close} />}
       {activeModal === "friends" && <FriendsModal onSeen={() => setProgress((p) => ({ ...p, mail: 0 }))} onClose={close} />}
+      {activeModal === "away" && away && alive && (
+        <AwayModal
+          pet={alive}
+          away={away}
+          diary={Boolean(newPage)}
+          onCare={(id) => {
+            closeAway();
+            handleCare(id);
+          }}
+          onDiary={() => {
+            closeAway();
+            setActiveModal("diary");
+          }}
+          onClose={closeAway}
+        />
+      )}
       {activeModal === "diary" && <DiaryModal onRead={() => setProgress((p) => ({ ...p, diary: null }))} onClose={close} />}
       {activeModal === "sanctuary" && (
         <SanctuaryModal residents={residents} tricks={tricks} onSend={send} onTravel={canCare ? travel : undefined} onClose={close} />
@@ -1264,6 +1327,7 @@ export function TamagoApp({
       {activeModal === "settings" && (
         <SettingsModal
           user={user}
+          prizeMinutes={alive ? Math.max(0, EXTREME_PRIZE.minutes - alive.extremeMinutes) : null}
           batterySaver={batterySaver}
           onToggleBatterySaver={toggleBatterySaver}
           canInstall={pwa.canInstall}
