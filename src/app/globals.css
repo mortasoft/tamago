@@ -1690,8 +1690,55 @@ button.item-tile:disabled > :first-child {
   box-shadow: var(--lift);
   pointer-events: auto;
 }
+.push-prompt-card {
+  width: min(26rem, calc(100% - 1rem));
+  padding: 0.7rem 0.85rem;
+  border-radius: 1.25rem;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow: var(--lift);
+  pointer-events: auto;
+}
+/* En vertical, los avisos dejan libre la columna de los botones de cámara. */
+@media (max-width: 620px) and (max-aspect-ratio: 1/1) {
+  .onboarding-card,
+  .push-prompt-card {
+    width: calc(100% - 3.5rem);
+    align-self: flex-start;
+  }
+  .onboarding-card {
+    gap: 0.5rem;
+  }
+}
+/* En vertical, deseos y tiempo caben entre las dos columnas de accesos: si son largos, en varias líneas. */
+@media (max-width: 620px) and (max-aspect-ratio: 1/1) {
+  .hud .hud-weather-row {
+    max-width: calc(100% - 10.5rem);
+  }
+  .hud .weather-bonus-pill {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+    border-radius: 1rem;
+  }
+}
+/* Móvil muy bajo: la barra de cuidados no se sale nunca y el aviso se queda en lo justo. */
+@media (max-height: 640px) and (max-aspect-ratio: 1/1) {
+  .hud-top {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .hud-bottom {
+    flex-shrink: 0;
+  }
+  .onboarding-card p + p {
+    display: none;
+  }
+}
 .onboarding-pill {
   display: inline-block;
+  white-space: nowrap;
   padding: 0.12rem 0.45rem;
   border-radius: 99px;
   background: var(--cta);
@@ -1719,15 +1766,6 @@ button.item-tile:disabled > :first-child {
   --plate: #171a33;
   --lift: 0 0 0 1px #2c3156;
   color: var(--ink);
-}
-.push-prompt-card {
-  width: min(26rem, calc(100% - 1rem));
-  padding: 0.7rem 0.85rem;
-  border-radius: 1.25rem;
-  background: var(--plate);
-  color: var(--ink);
-  box-shadow: var(--lift);
-  pointer-events: auto;
 }
 .push-prompt-accept {
   min-height: 2.25rem;

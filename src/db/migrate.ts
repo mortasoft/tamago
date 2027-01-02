@@ -31,6 +31,23 @@ async function waitForConnection(databaseUrl: string): Promise<mysql.Connection>
   );
 }
 
+/**
+ * Las claves ajenas exigen la misma ordenación de texto en las dos tablas. Si la base de datos tiene otra
+ * por defecto (pasa al cambiar de versión o restaurar una copia), las tablas nuevas no podrían apuntar a las de siempre.
+ * Solo cambia el valor por defecto de las próximas tablas; las que existen no se tocan.
+ */
+async function matchCollation(connection: mysql.Connection) {
+  const [rows] = await connection.query<mysql.RowDataPacket[]>(
+    `SELECT t.table_collation AS ours, s.default_collation_name AS fallback, s.schema_name AS name
+     FROM information_schema.tables t JOIN information_schema.schemata s ON s.schema_name = t.table_schema
+     WHERE t.table_schema = DATABASE() AND t.table_name = 'users'`
+  );
+  const row = rows[0];
+  if (!row || row.ours === row.fallback || !/^\w+$/.test(row.ours)) return;
+  await connection.query(`ALTER DATABASE ${connection.escapeId(row.name)} COLLATE ${row.ours}`);
+  console.log(`[migrate] Ordenación por defecto ajustada a ${row.ours}, como las tablas existentes.`);
+}
+
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
@@ -42,6 +59,7 @@ async function main() {
 
   const connection = await waitForConnection(databaseUrl);
   try {
+    await matchCollation(connection);
     const db = drizzle(connection);
     await migrate(db, { migrationsFolder });
     console.log("[migrate] Migraciones aplicadas correctamente.");
