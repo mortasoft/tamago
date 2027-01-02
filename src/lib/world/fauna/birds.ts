@@ -7,14 +7,14 @@ import { bandana, coatOver, fuzz, mane, strap, tuft } from "./beast";
 /** Aves: lomo horizontal, cuello, alas plegadas por capas y una cola distinta para cada una. */
 
 /** Radio suave que pasa por cada valor, repartidos a lo largo del trazo. */
-const radii = (...r: number[]) => (t: number) => {
+export const radii = (...r: number[]) => (t: number) => {
   const x = Math.min(0.9999, Math.max(0, t)) * (r.length - 1);
   const i = Math.floor(x);
   return r[i] + (r[i + 1] - r[i]) * smooth(x - i, 0, 1);
 };
 
 /** Ala plegada sobre el costado: hombro y tres órdenes de plumas hacia la cola. */
-function foldedWing(s: Sculpt, [x, y, z]: V3, k: number, [covert, mid, tip]: [string, string, string], drop = 0.3) {
+export function foldedWing(s: Sculpt, [x, y, z]: V3, k: number, [covert, mid, tip]: [string, string, string], drop = 0.3) {
   both((side, tag) => {
     const joint = `arm${tag}` as const;
     s.pivot(joint, [side * x * 0.92, y + 0.08 * k, z + 0.1 * k]);
@@ -28,7 +28,7 @@ function foldedWing(s: Sculpt, [x, y, z]: V3, k: number, [covert, mid, tip]: [st
 }
 
 /** Pata de ave: muslo emplumado dentro del cuerpo, caña fina y dedos con uña. */
-function birdLeg(s: Sculpt, color: string, thigh: string, [x, hip, z]: V3, r: number, { web = false, claw = "#5c4630", spur }: { web?: boolean; claw?: string; spur?: string } = {}) {
+export function birdLeg(s: Sculpt, color: string, thigh: string, [x, hip, z]: V3, r: number, { web = false, claw = "#5c4630", spur }: { web?: boolean; claw?: string; spur?: string } = {}) {
   both((side, tag) => {
     const joint = `leg${tag}` as const;
     s.pivot(joint, [side * x, hip, z]);

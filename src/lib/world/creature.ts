@@ -10,10 +10,10 @@ import { tintTree } from "./palette";
 import { buildAnatomy, type Anatomy } from "./anatomy";
 import { UNIT } from "./figure";
 import { getLook } from "./looks";
-import type { FaceAnchor, JointName } from "./sculpt";
+import { GEL_OPACITY, type FaceAnchor, type JointName } from "./sculpt";
 
 const STAGE_SCALE: Record<Stage, number> = { egg: 0.8, baby: 1.06, child: 1.1, teen: 1.07, adult: 1.07 };
-const FLOATERS = new Set(["sombro", "nubea", "umbra", "draco_jade", "maestro_zen", "conejo_luna"]);
+const FLOATERS = new Set(["sombro", "nubea", "umbra", "axol", "nimbo", "draco_jade", "maestro_zen", "conejo_luna"]);
 /** Gestos con cara neutra: con ellos sí se le nota el asco. */
 const CALM_FACE = new Set<string>(["idle", "look", "sit", "wave", "peck", "shake"]);
 const INK = "#1c1230";
@@ -853,12 +853,13 @@ export class Creature {
     this.material.emissive.set(this.glow > 1.2 ? "#ffffff" : this.soul ? "#8fc4ff" : "#fff4d0");
     this.material.emissiveIntensity = this.glow;
     // Velos y luces acompañan a la piel cuando brilla o se desvanece.
-    const { veil, glow: lamp } = this.material.userData as { veil?: THREE.MeshPhysicalMaterial; glow?: THREE.MeshBasicMaterial };
+    const { veil, gel, glow: lamp } = this.material.userData as { veil?: THREE.MeshPhysicalMaterial; gel?: THREE.MeshPhysicalMaterial; glow?: THREE.MeshBasicMaterial };
     const show = this.material.transparent ? this.material.opacity : 1;
-    if (veil) {
-      veil.opacity = (this.glow > 1.2 ? 1 : 0.74) * show;
-      veil.emissive.copy(this.material.emissive);
-      veil.emissiveIntensity = Math.max(0.06, this.glow);
+    for (const [clear, opacity] of [[veil, 0.74], [gel, GEL_OPACITY]] as const) {
+      if (!clear) continue;
+      clear.opacity = (this.glow > 1.2 ? 1 : opacity) * show;
+      clear.emissive.copy(this.material.emissive);
+      clear.emissiveIntensity = Math.max(0.06, this.glow);
     }
     if (lamp) {
       lamp.transparent = show < 1;

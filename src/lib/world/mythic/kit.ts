@@ -39,6 +39,15 @@ export function star(s: Sculpt, joint: JointName, color: string, p: V3, size: nu
   s.solid(joint, color, new THREE.ExtrudeGeometry(shape, { depth: size * 0.2, bevelEnabled: true, bevelSize: size * 0.14, bevelThickness: size * 0.12, bevelSegments: 3 }), p, rot);
 }
 
+/** Hoja o pétalo: lente apuntada que nace en `p`, crece hacia `dir` y mira hacia `normal`. */
+export function leaf(s: Sculpt, joint: JointName, color: string, p: V3, dir: V3, normal: V3, len: number, wide: number, { thick = 0.02, bend = 0, point = 1.4, taper = 0 }: { thick?: number; bend?: number; point?: number; taper?: number } = {}) {
+  const y = new THREE.Vector3(...dir).normalize();
+  const z = new THREE.Vector3(...normal);
+  z.addScaledVector(y, -z.dot(y)).normalize();
+  const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+  s.blob(joint, color, [p[0] + (y.x * len) / 2, p[1] + (y.y * len) / 2, p[2] + (y.z * len) / 2], [wide, len / 2, thick], { rot: [e.x, e.y, e.z], square: point, taper, bend: [0, bend] });
+}
+
 export function gem(s: Sculpt, joint: JointName, color: string, p: V3, size: V3, rot: V3 = [0, 0, 0]) {
   const g = new THREE.OctahedronGeometry(1, 0);
   g.scale(...size);

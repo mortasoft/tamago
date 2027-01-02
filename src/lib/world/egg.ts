@@ -1,48 +1,39 @@
 import * as THREE from "three";
-import { getCreatureSprite } from "@/lib/game/sprites";
 import type { PaletteId } from "@/lib/game/personality";
-import { tint } from "./palette";
+import { EGG_HALF, eggLook, eggRadius, type Paint } from "./egg-looks";
+import { tint, tintTree } from "./palette";
+import { Sculpt } from "./sculpt";
 import { figureMaterial } from "./creature";
 
-/** Media altura del huevo. */
-export const EGG_HALF = 0.86;
-const EGG_WIDTH = 0.63;
+export { EGG_HALF, eggRadius };
 const CUT = Math.PI * 0.46;
 
 export const isEggSpecies = (id: string) => id === "egg" || id.startsWith("egg_");
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 
-/** Radio del huevo a la altura `y` (-1 abajo, 1 arriba): panza baja y ancha, punta más fina. */
-export const eggRadius = (y: number) => EGG_WIDTH * Math.sqrt(Math.max(0, 1 - y * y)) * (1 - 0.2 * y - 0.05 * y * y);
+/** Cáscara del linaje, con su color raro si lo tiene. */
+const eggPaint = (speciesId: string, rare: PaletteId = "normal"): Paint => {
+  const { paint } = eggLook(speciesId);
+  return (dir, out) => tint(out.copy(paint(dir)), rare);
+};
 
-type Paint = (dir: THREE.Vector3, out: THREE.Color) => void;
-
-/** Cáscara moteada con los colores de su linaje. */
-function eggPaint(speciesId: string, rare: PaletteId = "normal"): Paint {
-  const { palette } = getCreatureSprite(speciesId);
-  const base = new THREE.Color(palette.W);
-  const shade = new THREE.Color(palette.S);
-  const spots = [palette.P, palette.B, palette.Y].map((c) => new THREE.Color(c));
-  const dots = Array.from({ length: 17 }, (_, i) => {
-    const y = 1 - ((i + 0.5) / 17) * 2;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.399 + 0.5;
-    return { v: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), size: 0.19 + ((i * 7) % 5) * 0.035, color: spots[i % 3] };
-  });
-  return (dir, out) => {
-    out.copy(shade).lerp(base, clamp01(dir.y * 0.6 + 0.62));
-    for (const d of dots) {
-      const w = THREE.MathUtils.smoothstep(d.size - dir.distanceTo(d.v), -0.015, 0.02);
-      if (w > 0) out.lerp(d.color, w);
-    }
-    tint(out, rare);
-  };
+/** Adornos en relieve de cada mitad: salen volando con ella al nacer. */
+function ornaments(speciesId: string, material: THREE.Material, palette: PaletteId) {
+  const s = new Sculpt();
+  eggLook(speciesId).adorn(s);
+  const { joints } = s.build(material);
+  tintTree(joints.root, palette);
+  const base = new THREE.Group();
+  const top = joints.head;
+  joints.body.remove(top);
+  base.add(joints.root);
+  return { top, base };
 }
 
 /** Trozo de cáscara entre dos ángulos; el borde del corte va en zigzag sin salirse de la curva. */
 function shellGeometry(paint: Paint, from: number, to: number) {
-  const g = new THREE.SphereGeometry(1, 96, 64, 0, Math.PI * 2, from, to - from);
+  const g = new THREE.SphereGeometry(1, 168, from === 0 && to === Math.PI ? 112 : 56, 0, Math.PI * 2, from, to - from);
   const pos = g.getAttribute("position");
   const normal = g.getAttribute("normal");
   const colors = new Float32Array(pos.count * 3);
@@ -76,7 +67,10 @@ function shellGeometry(paint: Paint, from: number, to: number) {
 
 /** Huevo entero, centrado en el origen, para los retratos. */
 export function buildEgg(speciesId: string, palette: PaletteId = "normal") {
-  return new THREE.Mesh(shellGeometry(eggPaint(speciesId, palette), 0, Math.PI), figureMaterial());
+  const material = figureMaterial();
+  const egg = new THREE.Mesh(shellGeometry(eggPaint(speciesId, palette), 0, Math.PI), material);
+  egg.add(...Object.values(ornaments(speciesId, material, palette)));
+  return egg;
 }
 
 /** Huevo en dos mitades con borde de cáscara rota; tiembla más cuanto más calor tiene. */
@@ -108,6 +102,9 @@ export class EggModel {
     );
     this.glow.position.y = EGG_HALF * 0.9;
     this.glow.visible = false;
+    const { top, base } = ornaments(speciesId, material, palette);
+    this.upper.add(top);
+    this.lower.add(base);
     this.shell.add(this.upper, this.lower, this.glow);
     this.shell.position.y = 0.06;
 

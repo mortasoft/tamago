@@ -25,9 +25,11 @@ export type JointName =
   /** Lo que gira alrededor del cuerpo. */
   | "orbit";
 
-/** De qué está hecha una pieza: piel, velo translúcido o luz propia. */
-export type Layer = "skin" | "veil" | "glow";
+/** De qué está hecha una pieza: piel, velo translúcido, gelatina o luz propia. */
+export type Layer = "skin" | "veil" | "gel" | "glow";
 export type Paint = string | THREE.Color;
+
+const MAKE = { veil: () => veilMaterial(), gel: () => gelMaterial(), glow: () => glowMaterial() };
 
 const PARENT: Record<JointName, JointName | null> = {
   root: null,
@@ -51,6 +53,10 @@ const PARENT: Record<JointName, JointName | null> = {
 
 const veilMaterial = () =>
   new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.74, depthWrite: false, side: THREE.DoubleSide, roughness: 0.22, clearcoat: 0.8, iridescence: 0.55, iridescenceIOR: 1.35, emissive: "#ffffff", emissiveIntensity: 0.06 });
+/** Gelatina: deja ver lo que lleva dentro. */
+export const GEL_OPACITY = 0.5;
+const gelMaterial = () =>
+  new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: GEL_OPACITY, depthWrite: false, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, emissive: "#ffffff", emissiveIntensity: 0.03 });
 const glowMaterial = () => new THREE.MeshBasicMaterial({ vertexColors: true });
 
 interface BlobOptions {
@@ -116,7 +122,7 @@ export function onSurface(host: Host, az: number, el: number): FaceAnchor {
 
 /** Modela una figura por articulaciones. Todo se da en coordenadas de la figura en reposo. */
 export class Sculpt {
-  private readonly layers: Record<Layer, Map<JointName, THREE.BufferGeometry[]>> = { skin: new Map(), veil: new Map(), glow: new Map() };
+  private readonly layers: Record<Layer, Map<JointName, THREE.BufferGeometry[]>> = { skin: new Map(), veil: new Map(), gel: new Map(), glow: new Map() };
   private readonly parents = new Map<JointName, JointName>();
   private layer: Layer = "skin";
 
@@ -435,13 +441,13 @@ export class Sculpt {
         node.position.copy(pivot).sub(this.pivots.get(parent) ?? new THREE.Vector3());
         make(parent).add(node);
       }
-      for (const layer of ["skin", "glow", "veil"] as const) {
+      for (const layer of ["skin", "glow", "gel", "veil"] as const) {
         const parts = this.layers[layer].get(name);
         if (!parts) continue;
         const g = mergeGeometries(parts)!;
         parts.forEach((part) => part.dispose());
         g.translate(-pivot.x, -pivot.y, -pivot.z);
-        const mesh = new THREE.Mesh(g, layer === "skin" ? material : (material.userData[layer] ??= layer === "veil" ? veilMaterial() : glowMaterial()));
+        const mesh = new THREE.Mesh(g, layer === "skin" ? material : (material.userData[layer] ??= MAKE[layer]()));
         mesh.castShadow = layer !== "glow";
         mesh.receiveShadow = layer === "skin";
         node.add(mesh);

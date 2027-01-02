@@ -106,8 +106,8 @@ export class BestiaryScene {
       });
       pet.frozen = true;
       // Velos y luces también cuentan: sin ellos la silueta perdería las alas.
-      const { veil, glow } = pet.material.userData;
-      const body: unknown[] = [pet.material, veil, glow].filter(Boolean);
+      const { veil, gel, glow } = pet.material.userData;
+      const body: unknown[] = [pet.material, veil, gel, glow].filter(Boolean);
       pet.root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         if (body.includes(o.material)) {

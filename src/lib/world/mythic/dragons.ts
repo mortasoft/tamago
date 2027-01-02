@@ -22,7 +22,7 @@ interface Muzzle {
 }
 
 /** Cráneo bajo con hocico: la cara se lee de dragón, no de oso. Devuelve dónde va todo. */
-function dragonHead(s: Sculpt, m: Muzzle): { host: Host; mouth: V3; crown: V3 } {
+export function dragonHead(s: Sculpt, m: Muzzle): { host: Host; mouth: V3; crown: V3 } {
   const { at, k, main, light, dark } = m;
   const long = m.long ?? 1;
   const wide = m.wide ?? 1;
@@ -44,7 +44,7 @@ function dragonHead(s: Sculpt, m: Muzzle): { host: Host; mouth: V3; crown: V3 } 
 }
 
 /** Piel con panza clara de placas, que se pinta según hacia dónde mira cada punto. */
-const hide = (main: string, dark: string, light: string, plates = 9) => (t: number, n: THREE.Vector3) => {
+export const hide = (main: string, dark: string, light: string, plates = 9) => (t: number, n: THREE.Vector3) => {
   if (n.z > 0.5) return (t * plates) % 1 < 0.16 ? mix(light, dark, 0.35) : new THREE.Color(light);
   return mix(main, dark, smooth(-n.z, 0.1, 1) * 0.55);
 };

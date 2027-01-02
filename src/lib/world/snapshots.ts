@@ -56,8 +56,12 @@ function shoot(key: SnapshotKey): string {
     const egg = buildEgg(id, palette as PaletteId);
     egg.rotation.set(0.12, Number(yaw) || 0, -0.12);
     holder.add(egg);
-    camera.position.set(0, 0.5, 4.7);
-    camera.lookAt(0, 0, 0);
+    // Orejas, cuernos y alas también entran en el retrato.
+    const box = new THREE.Box3().setFromObject(egg);
+    const reach = Math.max(1.95, box.max.y - box.min.y, box.max.x - box.min.x);
+    const middle = (box.max.y + box.min.y) / 2;
+    camera.position.set(0, middle + 0.5, reach * 2.5);
+    camera.lookAt(0, middle, 0);
   } else if (kind === "creature") {
     const { anatomy } = buildCreature(id, getSpecies(id).stage, palette as PaletteId);
     if (hat) putHat(anatomy, hat);

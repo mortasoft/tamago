@@ -179,6 +179,14 @@ export function DevToolsPanel({
           >
             Aplicar mascota
           </button>
+          <a
+            href={`/dev/mascotas#${selectedSpeciesId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="grid w-full place-items-center rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-extrabold min-h-11"
+          >
+            Ver galería de mascotas
+          </a>
         </div>
       </div>
     </details>
