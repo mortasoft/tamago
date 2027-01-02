@@ -14,6 +14,7 @@ import {
   parsePhoto,
   track,
 } from "@/lib/progress-service";
+import { fulfillWishIfMatches } from "@/lib/retention-service";
 
 const photoSchema = z.object({ image: z.string().max(Math.ceil(MAX_PHOTO_BYTES * 1.4)) });
 
@@ -41,7 +42,11 @@ export async function POST(request: NextRequest) {
     await addMoment(pet, "foto", now, photo);
     await track(user, ["photo"], now);
     await remember(user, pet, [["photo"]], now);
-    return NextResponse.json({ message: "Foto guardada en el álbum.", progress: await getProgress(user, now) });
+    const { wishMessage } = await fulfillWishIfMatches(user, pet, { kind: "photo" }, now);
+    return NextResponse.json({
+      message: ["Foto guardada en el álbum.", wishMessage].filter(Boolean).join(" "),
+      progress: await getProgress(user, now),
+    });
   } catch (error) {
     if (!(error instanceof GameError)) throw error;
     return NextResponse.json({ error: error.message }, { status: 400 });

@@ -711,8 +711,12 @@ export function TamagoApp({
         }
         return null;
       })(),
+      treasuresRemaining:
+        island !== "casa" && island !== "guarderia" && progress.treasures
+          ? Math.max(0, progress.treasures.dailyCap - (progress.treasures.dailyFoundByIsland[island] ?? 0))
+          : 0,
     }),
-    [clock, decor, island, outside, progress.challenger, progress.weatherForage, progressDay, residents, tricks]
+    [clock, decor, island, outside, progress.challenger, progress.treasures, progress.weatherForage, progressDay, residents, tricks]
   );
   const world = useMemo<WorldState>(
     () => lostSpecies && lostStage ? {
@@ -844,6 +848,21 @@ export function TamagoApp({
   const handleForage = async (kind: ForageKind) => {
     try {
       const { ok, data } = await requestJson("/api/forage", "POST", { kind });
+      if (ok && data.ok) {
+        absorb(data);
+        if (data.message) showMessage(data.message);
+        playSound("coin");
+      } else if (data.error) {
+        showMessage(data.error);
+      }
+    } catch {
+      showMessage(NETWORK_ERROR);
+    }
+  };
+
+  const handleTreasureCollect = async () => {
+    try {
+      const { ok, data } = await requestJson("/api/treasures/collect", "POST", { island });
       if (ok && data.ok) {
         absorb(data);
         if (data.message) showMessage(data.message);
@@ -1015,6 +1034,7 @@ export function TamagoApp({
         onChallenger={() => challengerHere && !photo && setActiveModal("duel")}
         onPuddle={() => canCare && !photo && !actionBusy && void performAction("splash_puddle")}
         onForage={(kind) => canCare && !photo && void handleForage(kind)}
+        onTreasure={() => canCare && !photo && void handleTreasureCollect()}
         onNest={() => canCare && !photo && !actionBusy && void performAction("collect_egg")}
         onResident={(id) => {
           const friend = residents.find((r) => r.id === id);
@@ -1080,8 +1100,17 @@ export function TamagoApp({
         />
       </div>
 
-      {alive && !isPaused && !photo && activeModal === "none" && (weatherBonus.badgeLabel || challengerHere) && (
+      {alive && !isPaused && !photo && activeModal === "none" && (weatherBonus.badgeLabel || challengerHere || (canCare && !alive.isSleeping && progress.wish?.active)) && (
         <div className="hud-weather-row">
+          {canCare && !alive.isSleeping && progress.wish?.active && (
+            <span
+              className="weather-bonus-pill"
+              title={`Deseo ${Math.min(progress.wish.maxPerDay, progress.wish.completedToday + 1)}/${progress.wish.maxPerDay}${progress.wish.streak > 0 ? ` · Racha: ${progress.wish.streak}d` : ""}`}
+            >
+              💭 {progress.wish.active.label}
+              {progress.wish.streak > 0 ? ` · 🔥 ${progress.wish.streak}` : ""}
+            </span>
+          )}
           {weatherBonus.badgeLabel && (
             <span className="weather-bonus-pill" title={weatherBonus.badgeHint ?? undefined}>
               <Sparkles className="w-3.5 h-3.5" aria-hidden />
@@ -1274,7 +1303,7 @@ export function TamagoApp({
       {activeModal === "sanctuary" && (
         <SanctuaryModal residents={residents} tricks={tricks} onSend={send} onTravel={canCare ? travel : undefined} onClose={close} />
       )}
-      {activeModal === "album" && <AlbumModal onClose={close} />}
+      {activeModal === "album" && <AlbumModal treasures={progress.treasures} onClose={close} />}
 
       {photo && alive && !isEgg && (
         <PhotoMode

@@ -349,6 +349,14 @@ export function buildSmall(id: string) {
   return kit.build({ roughness: 0.42 });
 }
 
+/** La pelota, con el centro en su sitio para que pueda rodar. */
+export function buildBall(radius: number) {
+  const mesh = buildSmall("pelota");
+  mesh.geometry.translate(0, -0.45, 0);
+  mesh.scale.setScalar(radius / 0.45);
+  return mesh;
+}
+
 export function buildHat(id: string) {
   if (!HATS[id]) return null;
   const kit = new Kit();

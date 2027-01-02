@@ -10,7 +10,8 @@ import { isTrick, type TrickId } from "@/lib/game/tricks";
 import type { Felt, Heard } from "@/lib/senses";
 import { getSpecies } from "@/lib/game/species";
 import type { DecorDTO, ResidentDTO, Stage } from "@/lib/game/types";
-import { buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
+import { ROOM_SIZE } from "./house";
+import { buildBall, buildDecor, buildParty, buildSmall, type LiveModel } from "./items";
 import { Flies } from "./flies";
 import { type Activity, pickActivity, Playdate, type Playmate } from "./friends";
 import type { PlayOptions, SoundEffect, VoiceMood } from "../audio";
@@ -27,15 +28,13 @@ import { EggModel, isEggSpecies } from "./egg";
 import { buildDropping, buildIsland, disposeTree, type Island, type IslandId, type SkyColors } from "./islands";
 import {
   approachPoint,
-  createFetchBall,
   DECOR_BEHAVIORS,
   PET_HEART_INTERVAL,
   PET_VOICE_INTERVAL,
   pickDecorInteraction,
   RUB_START_PX,
-  stepFetchBall,
-  type FetchBallState,
 } from "./interactions";
+import { BALL_RADIUS, chasePoint, GROUNDS, PONDS, SCENERY, stepFetch, throwBallAt, type BallState, type BallWorld, type Collider } from "./ball";
 import { SHOWER_CALM_TOTAL, SHOWER_TOTAL, ShowerFx } from "./shower-fx";
 
 export interface WorldState {
@@ -82,6 +81,8 @@ export interface WorldState {
   challenger?: (DailyChallenger & { doneToday: boolean }) | null;
   /** Recolección diaria por clima (setas en lluvia, estrellas en clima raro). */
   forage?: { kind: ForageKind; remaining: number } | null;
+  /** Reliquias/tesoros pendientes de recoger hoy en esta isla. */
+  treasuresRemaining?: number;
 }
 
 export type WorldAction = "feed_meal" | "feed_snack" | "clean" | "heal" | "happy" | "warm" | "refuse" | "graduate" | "pose_wave" | "pose_cheer" | "pose_look" | `item:${string}` | `trick:${TrickId}:${number}` | `play:${string}` | "played";
@@ -119,6 +120,7 @@ export interface WorldHandlers {
   onChallenger?: () => void;
   onPuddle?: () => void;
   onForage?: (kind: ForageKind) => void;
+  onTreasure?: () => void;
 }
 
 const clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
@@ -137,7 +139,19 @@ const FORAGE_SPOTS: Array<[number, number]> = [
   [0.35, -1.65],
   [2.05, -0.85],
 ];
+const TREASURE_SPOTS: Array<[number, number]> = [
+  [-2.15, -0.55],
+  [1.65, -1.45],
+  [-0.45, 2.05],
+];
 const MAX_RESIDENTS = 3;
+/** Muebles finos por abajo y anchos por arriba: su caja entera engañaría a la pelota. */
+const THIN_DECOR: Record<string, { r: number; h: number; at?: number[] }> = {
+  farola: { r: 0.18, h: 1.5 },
+  molinillo: { r: 0.05, h: 1.2 },
+  globos: { r: 0.2, h: 0.25 },
+  columpio: { r: 0.08, h: 1.4, at: [-0.6, 0.6] },
+};
 /** x, z y giro; en la casa, además, altura y tamaño. */
 type Spot = [x: number, z: number, turn: number, y?: number, size?: number];
 /** Dónde caben los muebles en cada isla: izquierda, fondo y derecha. La casa sigue el orden de HOUSE_SLOTS. */
@@ -255,7 +269,7 @@ export class World {
   private party: LiveModel | null = null;
   private climate = "";
   private season = "";
-  private readonly decor = new Map<number, { itemId: string; live: LiveModel }>();
+  private readonly decor = new Map<number, { itemId: string; live: LiveModel; solids: Collider[] }>();
   private readonly residents = new Map<string, Creature>();
   private challengerPet: Creature | null = null;
   private challengerKey = "";
@@ -264,6 +278,8 @@ export class World {
   private puddleCooldown = 0;
   private forageNodes: Array<{ kind: ForageKind; mesh: THREE.Object3D }> = [];
   private forageKey = "";
+  private treasureNodes: THREE.Object3D[] = [];
+  private treasureKey = "";
   /** Rato de juego en marcha y su pelota. */
   private date: Playdate | null = null;
   private dateBall: THREE.Mesh | null = null;
@@ -318,7 +334,7 @@ export class World {
     heartCd: number;
     voiceCd: number;
   } | null = null;
-  private fetch: { state: FetchBallState; mesh: THREE.Mesh; chasingSent: boolean } | null = null;
+  private fetch: { state: BallState; mesh: THREE.Mesh; world: BallWorld; retarget: number; held: number; seen: Map<Creature, { x: number; z: number }> } | null = null;
   private lastGroundTap = -10;
   private decorTimer = 12;
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -394,6 +410,7 @@ export class World {
     this.syncChallenger(next);
     this.syncPuddles(next);
     this.syncForage(next);
+    this.syncTreasures(next);
     if (next.dying) {
       if (!this.death && !this.evo) this.die(next);
       return;
@@ -827,6 +844,7 @@ export class World {
     this.clearChallenger();
     this.clearPuddles();
     this.clearForage();
+    this.clearTreasures();
     // En casa el farolillo se arrima a la pared para dejar libre el rincón.
     if (id === "casa") this.lampStand.position.set(-1.05, 0, -1.95);
     else this.lampStand.position.set(-1.6, 0, -0.55);
@@ -889,11 +907,31 @@ export class World {
       live.root.position.set(x, y, z);
       live.root.rotation.y = turn;
       live.root.scale.setScalar(size);
+      const solids = y || slot < (this.islandId === "casa" ? 3 : 0) ? [] : this.solidsOf(itemId, live.root, spot);
       this.stage.add(live.root);
       // El papel y el suelo no brotan: ya están puestos.
       if (x || z) this.pop(live.root, size);
-      this.decor.set(slot, { itemId, live });
+      this.decor.set(slot, { itemId, live, solids });
     }
+  }
+
+  /** Con qué choca la pelota al dar en un mueble. */
+  private solidsOf(itemId: string, root: THREE.Object3D, [x, z, turn, , size = 0.85]: Spot): Collider[] {
+    const thin = THIN_DECOR[itemId];
+    if (thin)
+      return (thin.at ?? [0]).map((side) => ({
+        shape: "post", x: x + side * size * Math.cos(turn), z: z - side * size * Math.sin(turn), r: thin.r * size, h: thin.h * size,
+      }));
+    // Se mide sin girar: la caja gira después con él.
+    root.rotation.y = 0;
+    const box = new THREE.Box3().setFromObject(root);
+    root.rotation.y = turn;
+    if (box.isEmpty()) return [];
+    const [cx, cz] = [(box.min.x + box.max.x) / 2 - x, (box.min.z + box.max.z) / 2 - z];
+    return [{
+      shape: "box", turn, h: box.max.y, hw: (box.max.x - box.min.x) / 2, hd: (box.max.z - box.min.z) / 2,
+      x: x + cx * Math.cos(turn) + cz * Math.sin(turn), z: z - cx * Math.sin(turn) + cz * Math.cos(turn),
+    }];
   }
 
   private syncResidents(list: NonNullable<WorldState["residents"]>) {
@@ -1055,6 +1093,53 @@ export class World {
       }
       this.stage.add(mesh);
       this.forageNodes.push({ kind: s.forage.kind, mesh });
+    }
+  }
+
+  private clearTreasures() {
+    this.treasureNodes.forEach((m) => disposeTree(m));
+    this.treasureNodes = [];
+    this.treasureKey = "";
+  }
+
+  private syncTreasures(s: WorldState) {
+    const outdoor = s.island !== "casa" && s.island !== "guarderia";
+    const count = outdoor && !isEgg(s) && !s.paused ? Math.min(TREASURE_SPOTS.length, Math.max(0, s.treasuresRemaining ?? 0)) : 0;
+    const key = count > 0 ? `${s.island}:${count}` : "";
+    if (key === this.treasureKey) return;
+    this.clearTreasures();
+    if (!count) return;
+    this.treasureKey = key;
+    for (let i = 0; i < count; i++) {
+      const [x, z] = TREASURE_SPOTS[i];
+      const group = new THREE.Group();
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.19, 0),
+        new THREE.MeshStandardMaterial({
+          color: "#6ef3d6",
+          emissive: "#2dd4bf",
+          emissiveIntensity: 0.72,
+          roughness: 0.18,
+          metalness: 0.35,
+        })
+      );
+      gem.scale.set(0.9, 1.25, 0.9);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.25, 0.028, 10, 24),
+        new THREE.MeshStandardMaterial({
+          color: "#ffe082",
+          emissive: "#f59e0b",
+          emissiveIntensity: 0.55,
+          roughness: 0.28,
+          metalness: 0.5,
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      group.add(gem, ring);
+      group.position.set(x, 0.48, z);
+      this.stage.add(group);
+      this.pop(group, 1);
+      this.treasureNodes.push(group);
     }
   }
 
@@ -1281,8 +1366,7 @@ export class World {
           return;
         }
         if (!this.dateBall) {
-          this.dateBall = buildSmall("pelota");
-          this.dateBall.scale.setScalar(0.32);
+          this.dateBall = buildBall(0.15);
           this.stage.add(this.dateBall);
         }
         this.dateBall.position.set(at.x, at.y, at.z);
@@ -1673,6 +1757,104 @@ export class World {
     this.fetch = null;
   }
 
+  /** Todo lo que hay quieto ahora mismo en la isla. */
+  private ballWorld(): BallWorld {
+    const id = this.islandId!;
+    const solids = [...SCENERY[id]];
+    for (const item of this.decor.values()) solids.push(...item.solids);
+    for (const { mesh } of this.poops) solids.push({ shape: "orb", x: mesh.position.x, y: 0.08, z: mesh.position.z, r: 0.18, bounce: 0.15 });
+    for (const { kind, mesh } of this.forageNodes) if (kind === "mushroom") solids.push({ shape: "post", x: mesh.position.x, z: mesh.position.z, r: 0.16, h: 0.4 });
+    if (this.nest) solids.push({ shape: "post", x: NEST_AT.x, z: NEST_AT.z, r: 0.36, h: 0.75, bounce: 0.25 });
+    if (this.challengerChest) solids.push({ shape: "box", x: CHEST_AT.x, z: CHEST_AT.z, hw: 0.3, hd: 0.2, h: 0.42, turn: -0.45 });
+    return {
+      gravity: this.island?.gravity ?? 11,
+      ground: GROUNDS[id],
+      solids,
+      patches: [...(PONDS[id] ?? []), ...this.puddles.map((m) => ({ x: m.position.x, z: m.position.z, rx: 0.5, rz: 0.4, kind: "water" as const }))],
+      room: id === "casa" ? { x: ROOM_SIZE.x, back: ROOM_SIZE.back, front: ROOM_SIZE.front } : undefined,
+    };
+  }
+
+  /** Las demás mascotas de la isla: la pelota les rebota y la empujan al andar. */
+  private ballBodies(dt: number): Collider[] {
+    const { seen } = this.fetch!;
+    const others = [...this.residents.values()];
+    if (this.challengerPet) others.push(this.challengerPet);
+    return others.map((who) => {
+      const { x, z } = who.position;
+      const before = seen.get(who) ?? { x, z };
+      seen.set(who, { x, z });
+      const k = dt > 0 ? 1 / dt : 0;
+      return { shape: "post", kind: "pet", x, z, r: who.girth, h: who.height * 0.9, bounce: 0.45, vx: (x - before.x) * k, vz: (z - before.z) * k };
+    });
+  }
+
+  private playFetch(dt: number) {
+    const pet = this.pet!;
+    const play = this.fetch!;
+    const { state, mesh } = play;
+    const world = { ...play.world, solids: [...this.ballBodies(dt), ...play.world.solids] };
+    const body = { x: pet.position.x, z: pet.position.z, r: pet.girth, h: pet.height * 0.9 };
+    const result = stepFetch(state, dt, body, world);
+
+    // Un golpe por fotograma y superficie: varios seguidos sonarían a ametralladora.
+    for (const on of new Set(result.hits.map((h) => h.on))) {
+      const force = Math.min(1, Math.max(...result.hits.filter((h) => h.on === on).map((h) => h.force)) / 6);
+      const pan = this.panOf(mesh.position);
+      if (on === "water") {
+        this.sound("splash", undefined, { force: 0.3 + force * 0.5, pan });
+        this.sparkle(TMP.set(state.x, 0.15, state.z), 5, ["bubble"]);
+      } else if (on === "floor") {
+        this.sound("land", undefined, { force: 0.15 + force * 0.5, pan });
+        if (force > 0.3) this.dust(TMP.set(state.x, 0.05, state.z), Math.round(2 + force * 4));
+      } else this.sound("tap", undefined, { force: 0.3 + force * 0.7, rate: on === "solid" ? 0.75 : 1.3, pan });
+      if (on === "self" && result.started) {
+        pet.poke();
+        this.sparkle(TMP.set(state.x, state.y, state.z), 4, ["star"]);
+      }
+    }
+
+    if (result.kicked) {
+      this.sound("tap", pet, { rate: 1.15 });
+      this.sparkle(TMP.set(state.x, state.y, state.z), 3, ["star"]);
+      pet.jump(2.2);
+    }
+    if (state.phase === "chasing") {
+      // Corrige el rumbo mientras rueda, en vez de ir a donde botó.
+      play.retarget -= dt;
+      if (play.retarget <= 0) {
+        play.retarget = 0.3;
+        const to = chasePoint(state, world);
+        pet.walkTo(to.x, to.z);
+      }
+    }
+    if (result.pickedUp) {
+      this.sound("tap", pet);
+      pet.walkTo(0, 0.45);
+    }
+    if (state.phase === "thrown" || state.phase === "chasing") {
+      mesh.position.set(state.x, state.y, state.z);
+      const spin = Math.hypot(state.wx, state.wy, state.wz);
+      if (spin > 0.01) mesh.quaternion.premultiply(SPIN.setFromAxisAngle(TMP.set(state.wx, state.wy, state.wz).divideScalar(spin), spin * dt));
+    } else {
+      // La levanta hasta la boca en vez de aparecer en ella.
+      play.held = Math.min(1, play.held + dt * 4);
+      const facing = pet.root.rotation.y;
+      const reach = pet.girth + BALL_RADIUS * 1.6;
+      TMP.set(pet.position.x + Math.sin(facing) * reach, pet.position.y + pet.height * 0.42, pet.position.z + Math.cos(facing) * reach);
+      mesh.position.lerp(TMP, play.held);
+    }
+    if (result.delivered) {
+      this.fetch = null;
+      pet.cheer(2);
+      this.sparkle(pet.position.clone().setY(pet.height), 10, ["star", "heart"]);
+      this.say(pet, "happy");
+      this.handlers.onBallCatch?.();
+      const size = mesh.scale.x;
+      this.tween(0.35, (t) => mesh.scale.setScalar(Math.max(0.001, size * (1 - t))), () => disposeTree(mesh));
+    }
+  }
+
   throwBall(target?: { x: number; z: number }) {
     const pet = this.pet;
     if (!pet || pet.asleep || this.busy || this.evo || this.death || this.state?.paused || this.fetch) return;
@@ -1685,18 +1867,19 @@ export class World {
     } else {
       const baseAngle = pet.position.x >= 0 ? Math.PI : 0;
       const angle = baseAngle + (Math.random() - 0.5) * 1.4;
-      const r = 1.15 + Math.random() * 0.5;
+      // Con ganas: a menudo llega hasta los árboles o los muebles y rebota.
+      const r = 1.5 + Math.random() * 0.25;
       tx = Math.cos(angle) * r;
-      tz = Math.sin(angle) * r * 0.7;
+      tz = Math.sin(angle) * r * 0.7 - 0.5;
     }
     this.interrupt();
-    const mesh = buildSmall("pelota");
-    mesh.scale.setScalar(0.5);
+    const mesh = buildBall(BALL_RADIUS);
     mesh.castShadow = !this.batterySaver;
-    const state = createFetchBall({ x: pet.position.x * 0.4, y: 1.6, z: 2.2 }, { x: tx, z: tz }, this.island?.gravity ?? 11);
+    const world = this.ballWorld();
+    const state = throwBallAt({ x: pet.position.x * 0.4, y: 1.6, z: 2.05 }, { x: tx, z: tz }, world, target ? 1 : 1.5);
     mesh.position.set(state.x, state.y, state.z);
     this.stage.add(mesh);
-    this.fetch = { state, mesh, chasingSent: false };
+    this.fetch = { state, mesh, world, retarget: 0, held: 0, seen: new Map() };
     this.sound("jump", undefined, { rate: 1.25 });
   }
 
@@ -2046,6 +2229,14 @@ export class World {
         return;
       }
     }
+    for (const node of this.treasureNodes) {
+      if (hits(node.position.clone().setY(0.45), 0.54)) {
+        this.sparkle(node.position.clone().setY(0.55), 8, ["star"]);
+        this.sound("sparkle");
+        this.handlers.onTreasure?.();
+        return;
+      }
+    }
     for (const puddle of this.puddles) {
       if (hits(puddle.position.clone().setY(0.05), 0.62)) {
         if (this.pet && !this.pet.asleep && !this.busy && this.puddleCooldown <= 0) {
@@ -2194,43 +2385,7 @@ export class World {
           this.handlers.onPet?.();
         }
       }
-      if (this.fetch) {
-        const { state, mesh } = this.fetch;
-        const result = stepFetchBall(state, dt, { x: this.pet.position.x, z: this.pet.position.z }, this.island?.gravity ?? 11);
-        if (result.bounced) {
-          this.dust(TMP.set(state.x, 0.05, state.z), 4);
-          this.sound("land", undefined, { force: 0.4 });
-        }
-        if (state.phase === "chasing" && !this.fetch.chasingSent) {
-          this.fetch.chasingSent = true;
-          this.pet.walkTo(state.x, state.z);
-        }
-        if (result.pickedUp) {
-          this.sound("tap", this.pet);
-          this.pet.walkTo(0, 0.45);
-        }
-        if (state.phase === "returning") {
-          const facing = this.pet.root.rotation.y;
-          mesh.position.set(
-            this.pet.position.x + Math.sin(facing) * 0.42,
-            this.pet.position.y + this.pet.height * 0.45,
-            this.pet.position.z + Math.cos(facing) * 0.42
-          );
-        } else {
-          mesh.position.set(state.x, state.y, state.z);
-          mesh.rotation.x += dt * 4.5;
-          mesh.rotation.z += dt * 2.5;
-        }
-        if (result.delivered) {
-          const doneMesh = mesh;
-          this.fetch = null;
-          this.pet.cheer(2);
-          this.sparkle(this.pet.position.clone().setY(this.pet.height), 10, ["star", "heart"]);
-          this.say(this.pet, "happy");
-          this.handlers.onBallCatch?.();
-          this.tween(0.35, (t) => doneMesh.scale.setScalar(Math.max(0.001, 0.5 * (1 - t))), () => disposeTree(doneMesh));
-        }
-      }
+      if (this.fetch) this.playFetch(dt);
       if (!this.pet.asleep && !this.busy && !this.evo && !this.death && !this.fetch && !this.date && !state?.paused && this.decor.size > 0) {
         this.decorTimer -= dt;
         if (this.decorTimer <= 0) {
@@ -2308,6 +2463,12 @@ export class World {
         node.mesh.rotation.y = time * 2.2 + i;
         node.mesh.position.y = 0.42 + Math.sin(time * 3 + i) * 0.1;
       }
+    }
+    for (let i = 0; i < this.treasureNodes.length; i++) {
+      const node = this.treasureNodes[i];
+      node.visible = !away;
+      node.rotation.y = time * 1.9 + i * 1.4;
+      node.position.y = 0.48 + Math.sin(time * 2.6 + i * 1.2) * 0.09;
     }
     if (
       this.puddles.length > 0 &&
@@ -2459,6 +2620,7 @@ export class World {
     this.clearChallenger();
     this.clearPuddles();
     this.clearForage();
+    this.clearTreasures();
     disposeTree(this.scene);
     this.props.forEach((p) => {
       p.geometry.dispose();
@@ -2472,6 +2634,7 @@ export class World {
 
 const TMP = new THREE.Vector3();
 const TMP2 = new THREE.Vector3();
+const SPIN = new THREE.Quaternion();
 const ZERO = new THREE.Vector3();
 const WHITE = new THREE.Color("#ffffff");
 const A = new THREE.Color();

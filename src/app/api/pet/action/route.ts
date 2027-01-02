@@ -43,6 +43,7 @@ import {
   spendItem,
   track,
 } from "@/lib/progress-service";
+import { fulfillWishIfMatches, protectWishStreak } from "@/lib/retention-service";
 
 const actionSchema = z.object({
   action: z.enum([
@@ -107,6 +108,7 @@ export async function POST(request: NextRequest) {
   const memories: Memory[] = [];
   let result;
   let saved = false;
+  let wishEvent: { kind: "travel" | "trick" | "pet" | "friend"; target?: string | null } | null = null;
   try {
   switch (parsed.data.action) {
     case "warm_egg":
@@ -151,6 +153,9 @@ export async function POST(request: NextRequest) {
       break;
     case "toggle_pause":
       result = applyTogglePause(pet, now);
+      if (result.ok && result.pet.status === "paused") {
+        await protectWishStreak(user.id);
+      }
       break;
     case "evolve":
       result = applyConfirmEvolution(pet, now);
@@ -165,6 +170,7 @@ export async function POST(request: NextRequest) {
       if (result.ok) {
         deeds.push("pet");
         memories.push(["pet"]);
+        wishEvent = { kind: "pet" };
       }
       break;
     case "travel":
@@ -172,6 +178,7 @@ export async function POST(request: NextRequest) {
       if (result.ok && pet.stage !== "egg") {
         deeds.push("travel");
         memories.push(["travel", parsed.data.island!]);
+        wishEvent = { kind: "travel", target: parsed.data.island ?? null };
       }
       break;
     case "use_item": {
@@ -217,6 +224,7 @@ export async function POST(request: NextRequest) {
       result = practice;
       if (practice.ok) {
         deeds.push("trick");
+        wishEvent = { kind: "trick" };
         if (practice.learned) deeds.push("learn");
         memories.push([practice.learned ? "learn" : "trick", trick]);
         if (practice.gain) {
@@ -232,6 +240,7 @@ export async function POST(request: NextRequest) {
         memories.push(["friend", await savePlaydate(result.pet, parsed.data.friendId ?? "")]);
         saved = true;
         deeds.push("friend");
+        wishEvent = { kind: "friend" };
       }
       break;
     case "graduate":
@@ -252,6 +261,11 @@ export async function POST(request: NextRequest) {
 
   if (result.ok && !saved) {
     await persistPetState(result.pet);
+  }
+  if (result.ok && wishEvent) {
+    const { pet: afterWish, wishMessage } = await fulfillWishIfMatches(user, result.pet, wishEvent, now);
+    if (afterWish) result = { ...result, pet: afterWish };
+    if (wishMessage) result = { ...result, message: [result.message, wishMessage].filter(Boolean).join(" ") };
   }
   await track(user, deeds, now);
   await remember(user, result.pet, memories, now);

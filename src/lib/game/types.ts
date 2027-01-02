@@ -265,6 +265,41 @@ export interface DecorDTO {
   itemId: string;
 }
 
+export interface WishDTO {
+  active: {
+    kind: string;
+    target: string | null;
+    label: string;
+  } | null;
+  completedToday: number;
+  maxPerDay: number;
+  nextWishAt: string | null;
+  streak: number;
+  streakGoal: number;
+}
+
+export interface TreasureEntryDTO {
+  id: string;
+  island: IslandId;
+  name: string;
+  rarity: "comun" | "raro" | "legendario";
+  condition: "any" | "day" | "night" | "rain" | "rare";
+  icon: string;
+  color: string;
+  hint: string;
+  found: boolean;
+  count: number;
+  firstFoundAt: string | null;
+}
+
+export interface TreasureCollectionDTO {
+  entries: TreasureEntryDTO[];
+  foundCount: number;
+  totalCount: number;
+  dailyFoundByIsland: Record<string, number>;
+  dailyCap: number;
+}
+
 /** Todo lo que pertenece al jugador y no a una mascota concreta. */
 export interface ProgressDTO {
   coins: number;
@@ -290,6 +325,8 @@ export interface ProgressDTO {
     stars: number;
     starsMax: number;
   };
+  wish: WishDTO;
+  treasures: TreasureCollectionDTO;
 }
 
 export interface AlbumEntryDTO {

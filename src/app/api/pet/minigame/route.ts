@@ -13,6 +13,7 @@ import { getWeatherBonus } from "@/lib/game/weather-effects";
 import { HOME_ISLAND } from "@/lib/world/island-list";
 import { ISLAND_GAME_GOALS } from "@/lib/world/games/goals";
 import { getProgress, grantCoins, payForGame, track } from "@/lib/progress-service";
+import { collectTreasure, fulfillWishIfMatches } from "@/lib/retention-service";
 import { getSimulatedActivePet, persistPetState } from "@/lib/pet-service";
 
 const minigameSchema = z.object({
@@ -68,6 +69,8 @@ export async function POST(request: NextRequest) {
   );
 
   let coins = 0;
+  let finalPet = result.pet;
+  const extraNotes: string[] = [];
   if (result.ok) {
     await persistPetState(result.pet);
     const deeds: Deed[] = ["play"];
@@ -88,12 +91,23 @@ export async function POST(request: NextRequest) {
       await grantCoins(user.id, extraCoins);
       coins += extraCoins;
     }
+    const { pet: afterWish, wishMessage } = await fulfillWishIfMatches(user, result.pet, { kind: "minigame" }, now);
+    if (afterWish) finalPet = afterWish;
+    if (wishMessage) extraNotes.push(wishMessage);
+    if (goal !== undefined) {
+      const drop = await collectTreasure(user, currentIsland, "minigame", now);
+      if (drop) {
+        extraNotes.push(drop.message);
+        if (drop.milestoneMessage) extraNotes.push(drop.milestoneMessage);
+      }
+    }
   }
 
+  const baseMsg = coins ? `${result.message} · +${coins} monedas${prize > 1 ? " (premio de Extremo)" : ""}` : result.message;
   return NextResponse.json({
     ok: result.ok,
-    message: coins ? `${result.message} · +${coins} monedas${prize > 1 ? " (premio de Extremo)" : ""}` : result.message,
+    message: [baseMsg, ...extraNotes].filter(Boolean).join(" "),
     progress: await getProgress(user, now),
-    pet: petStateToDTO(result.pet, now),
+    pet: petStateToDTO(finalPet, now),
   });
 }

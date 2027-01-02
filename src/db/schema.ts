@@ -325,6 +325,30 @@ export const visitNotes = mysqlTable(
   (table) => [primaryKey({ columns: [table.userId, table.visitorId, table.day] })]
 );
 
+export const userTreasures = mysqlTable(
+  "user_treasures",
+  {
+    userId: ownerId(),
+    treasureId: varchar("treasure_id", { length: 40 }).notNull(),
+    count: int("count").notNull().default(1),
+    firstFoundAt: datetime("first_found_at", { mode: "date" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.treasureId] })]
+);
+
+export const userWishes = mysqlTable("user_wishes", {
+  userId: ownerId().primaryKey(),
+  day: varchar("day", { length: 10 }).notNull().default(""),
+  completedToday: tinyint("completed_today").notNull().default(0),
+  activeKind: varchar("active_kind", { length: 24 }),
+  activeTarget: varchar("active_target", { length: 40 }),
+  activeLabel: varchar("active_label", { length: 120 }),
+  nextWishAt: datetime("next_wish_at", { mode: "date" }),
+  streak: int("streak").notNull().default(0),
+  lastStreakDay: varchar("last_streak_day", { length: 10 }),
+  daycareProtected: boolean("daycare_protected").notNull().default(false),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type StoredEggRow = typeof storedEggs.$inferSelect;
 export type PetRow = typeof pets.$inferSelect;

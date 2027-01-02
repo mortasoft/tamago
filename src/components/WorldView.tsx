@@ -47,6 +47,7 @@ interface WorldViewProps {
   onChallenger?: () => void;
   onPuddle?: () => void;
   onForage?: (kind: ForageKind) => void;
+  onTreasure?: () => void;
   /** Acceso directo al mundo para la cámara de fotos. */
   worldRef?: RefObject<World | null>;
 }
@@ -77,16 +78,17 @@ export function WorldView({
   onChallenger,
   onPuddle,
   onForage,
+  onTreasure,
   worldRef: outerRef,
 }: WorldViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "flat">("loading");
   const [zoom, setZoom] = useState(1);
-  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, paused });
+  const latest = useRef({ state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, onTreasure, paused });
 
   useEffect(() => {
-    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, paused };
+    latest.current = { state, batterySaver, onPet, onPoop, onDark, onEvolve, onDeath, onBusy, onNest, onResident, onGraduated, onBallCatch, onDecorInteract, onPlaydate, onTemper, onChallenger, onPuddle, onForage, onTreasure, paused };
   });
 
   useEffect(() => {
@@ -113,6 +115,7 @@ export function WorldView({
           onChallenger: () => latest.current.onChallenger?.(),
           onPuddle: () => latest.current.onPuddle?.(),
           onForage: (kind) => latest.current.onForage?.(kind),
+          onTreasure: () => latest.current.onTreasure?.(),
           onSing: petSong,
           onSound: playSound,
           onVoice: petVoice,

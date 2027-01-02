@@ -426,6 +426,11 @@ export class Creature {
     return this.halfWidth * 2;
   }
 
+  /** Radio del cuerpo ya escalado, sin contar alas ni cola: con él choca la pelota. */
+  get girth() {
+    return this.halfWidth * this.root.scale.x * 0.85;
+  }
+
   private hat: THREE.Object3D | null = null;
   private hatId: string | null = null;
 

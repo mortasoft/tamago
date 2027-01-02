@@ -10,6 +10,7 @@ import { getEggSpeciesIdForLineage } from "./game/species";
 import type { LineageId } from "./game/types";
 import { getSimulatedActivePet } from "./pet-service";
 import { addItem, affected, bump, GameError, residence, track, traitOf } from "./progress-service";
+import { collectTreasure } from "./retention-service";
 
 export interface Haul {
   items: Array<{ id: string; qty: number }>;
@@ -92,7 +93,13 @@ export async function welcomeBack(user: UserRow, petId: string, now = new Date()
   await track(user, ["trip"], now);
   const active = await getSimulatedActivePet(user, now);
   if (active?.status === "alive") await remember(user, active, [["back", name]], now);
-  const extras = [haul.postcard && "Hay una postal en el álbum.", haul.egg && "¡Y ha encontrado un huevo!"].filter(Boolean);
+  const treasureDrop = await collectTreasure(user, island, "expedition", now);
+  const extras = [
+    haul.postcard && "Hay una postal en el álbum.",
+    haul.egg && "¡Y ha encontrado un huevo!",
+    treasureDrop?.message,
+    treasureDrop?.milestoneMessage,
+  ].filter(Boolean);
   return { message: [`¡${name} ha vuelto ${ofPlace(destination(island)!.label)}!`, ...extras].join(" "), haul };
 }
 

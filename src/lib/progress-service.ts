@@ -32,6 +32,7 @@ import { friendKey, readBooks, trickKey, type TrickId } from "./game/tricks";
 import type { AlbumEntryDTO, PetState, ProgressDTO, StoredEggDTO } from "./game/types";
 import { effectiveRareChance, type ForageKind, RAIN_MUSHROOMS_PER_DAY, RARE_STARS_PER_DAY } from "./game/weather-effects";
 import { createNewEgg, getSimulatedActivePet, persistPetState } from "./pet-service";
+import { getTreasureCollection, getWishState } from "./retention-service";
 
 type Db = ReturnType<typeof getDb>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -157,6 +158,19 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
   const known = unlocks[0]?.total ?? 0;
   const away = new Map(trips.map((t) => [t.petId, { island: t.island as IslandId, returnsAt: t.returnsAt.toISOString() }]));
   const dailyChallenger = getDailyChallenger(day);
+  const [activePetRow] = await db
+    .select({ island: pets.island, speciesId: pets.speciesId })
+    .from(pets)
+    .where(and(eq(pets.userId, user.id), inArray(pets.status, ["alive", "paused"])))
+    .orderBy(desc(pets.bornAt))
+    .limit(1);
+  const currentIsland: IslandId = activePetRow
+    ? (isIsland(activePetRow.island) ? activePetRow.island : HOME_ISLAND[getSpecies(activePetRow.speciesId).lineage])
+    : "pradera";
+  const [wish, treasures] = await Promise.all([
+    getWishState(user, now, { currentIsland, hasResidents: graduates.length > 0 }),
+    getTreasureCollection(user.id, day, counters),
+  ]);
 
   return {
     coins: account[0]?.coins ?? 0,
@@ -209,6 +223,8 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
       stars: counters[`${today}forage:star`] ?? 0,
       starsMax: RARE_STARS_PER_DAY,
     },
+    wish,
+    treasures,
   };
 }
 
