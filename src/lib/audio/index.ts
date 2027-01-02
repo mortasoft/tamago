@@ -85,6 +85,8 @@ class GameAudio {
     if (!this.enabled) return;
     this.lastTouch = performance.now();
     if (!this.ctx) {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession) nav.audioSession.type = "playback";
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
       try {
@@ -216,7 +218,7 @@ export function saveVolumes(volumes: Volumes) {
 /** Escucha los gestos que despiertan el audio y calla con la app oculta. */
 export function listenForGestures(): () => void {
   const visibility = () => (document.hidden ? audio.rest() : audio.wake());
-  const gestures = ["pointerdown", "pointerup", "keydown"] as const;
+  const gestures = ["pointerdown", "pointerup", "touchstart", "touchend", "click", "keydown"] as const;
   gestures.forEach((g) => window.addEventListener(g, audio.unlock, true));
   document.addEventListener("visibilitychange", visibility);
   return () => {
