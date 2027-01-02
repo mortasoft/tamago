@@ -1098,14 +1098,61 @@ button.item-tile:disabled > :first-child {
 @media (prefers-reduced-motion: reduce) {
   .listening svg { animation: none; }
 }
-.stored-eggs {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 5.25rem;
-  justify-content: start;
+.egg-tabs {
+  display: flex;
+  flex-shrink: 0;
   gap: 0.25rem;
-  min-width: 0;
-  overflow-x: auto;
+  padding: 0.25rem;
+  border-radius: 99px;
+  background: #e6ebf6;
+}
+.egg-tabs button {
+  flex: 1;
+  min-height: 2.75rem;
+  border-radius: 99px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  transition: background-color 200ms;
+}
+.egg-tabs button:hover {
+  background: #d7deee;
+}
+.egg-tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.egg-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.egg-grid.is-paged {
+  grid-template-rows: repeat(2, 1fr);
+}
+.egg-grid .egg-choice {
+  min-height: 5rem;
+  padding-block: 0.25rem;
+  font-size: 0.75rem;
+}
+.egg-page {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 99px;
+  background: #e6ebf6;
+}
+.egg-page:hover:not(:disabled) {
+  background: #d7deee;
+}
+.egg-page:disabled {
+  opacity: 0.4;
+}
+@media (max-height: 520px) {
+  .egg-grid .egg-choice {
+    min-height: 3.25rem;
+    padding-block: 0;
+  }
 }
 
 /* ── Cámara ── */

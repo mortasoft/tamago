@@ -1,6 +1,6 @@
 "use client";
 
-import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
+import { Backpack, Camera, ChevronLeft, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { getNeeds, LOW_STAT } from "@/lib/game/mood";
 import { getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, STAGE_LABELS } from "@/lib/game/species";
@@ -255,6 +255,28 @@ const EGGS: Array<{ id: EggLineageChoice; label: string; sprite: string }> = [
   ...LINEAGE_ORDER.map((id) => ({ id, label: LINEAGE_LABELS[id], sprite: `egg_${id}` })),
 ];
 
+/** Huevos por página: dos filas de cinco. */
+const EGG_PAGE = 10;
+const ORIGIN: Record<StoredEggDTO["origin"], string> = {
+  herencia: "Heredado",
+  tienda: "De la tienda",
+  expedicion: "Hallado en una expedición",
+};
+
+/** Qué es el huevo elegido y de dónde viene. */
+function describeEgg(egg: StoredEggDTO | undefined, lineage: EggLineageChoice) {
+  if (!egg) {
+    return lineage === "random"
+      ? { name: "Huevo sorpresa", detail: "Puede salir cualquier línea" }
+      : { name: getSpecies(`egg_${lineage}`).name, detail: `Línea ${LINEAGE_LABELS[lineage]}` };
+  }
+  const from = egg.parentName ? `Cría de ${egg.parentName}, generación ${egg.generation}` : ORIGIN[egg.origin];
+  return {
+    name: getSpecies(egg.speciesId).name,
+    detail: egg.palette === "normal" ? from : `${PALETTES[egg.palette].name}. ${from}`,
+  };
+}
+
 export function NewEggSheet({
   title,
   text,
@@ -279,6 +301,11 @@ export function NewEggSheet({
 }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [page, setPage] = useState(0);
+  const fromBag = eggId !== null;
+  const pages = Math.max(1, Math.ceil(eggs.length / EGG_PAGE));
+  const shown = Math.min(page, pages - 1);
+  const chosen = describeEgg(eggs.find((e) => e.id === eggId), lineage);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -300,38 +327,61 @@ export function NewEggSheet({
         {text && <p className="text-sm font-bold">{text}</p>}
       </div>
       {eggs.length > 0 && (
-        <fieldset className="stored-eggs">
-          <legend className="text-sm font-extrabold">De tu mochila</legend>
-          {eggs.map((egg) => (
-            <label key={egg.id} className="egg-choice">
-              <input type="radio" name="lineage" value={egg.id} checked={eggId === egg.id} onChange={() => onEgg(egg.id)} className="sr-only" />
-              <CreatureSprite speciesId={egg.speciesId} palette={egg.palette} size={44} className="h-10 w-10 short:h-8 short:w-8" />
-              <span className="max-w-full truncate">{egg.parentName ? `De ${egg.parentName}` : "Brillante"}</span>
-              {egg.palette !== "normal" && <span className="max-w-full truncate">{PALETTES[egg.palette].name}</span>}
-            </label>
-          ))}
-        </fieldset>
+        <div role="group" aria-label="De dónde sale el huevo" className="egg-tabs">
+          <button
+            type="button"
+            aria-pressed={fromBag}
+            onClick={() => {
+              if (fromBag) return;
+              setPage(0);
+              onEgg(eggs[0].id);
+            }}
+          >
+            De tu mochila <span className="tabular-nums">({eggs.length})</span>
+          </button>
+          <button type="button" aria-pressed={!fromBag} onClick={() => onEgg(null)}>
+            Nuevos
+          </button>
+        </div>
       )}
-      <fieldset className="grid grid-cols-5 gap-1">
-        <legend className={eggs.length ? "text-sm font-extrabold" : "sr-only"}>{eggs.length ? "Huevos nuevos" : "Tipo de huevo"}</legend>
-        {EGGS.map((egg) => (
-          <label key={egg.id} className="egg-choice" title={egg.label}>
-            <input
-              type="radio"
-              name="lineage"
-              value={egg.id}
-              checked={!eggId && lineage === egg.id}
-              onChange={() => {
-                onEgg(null);
-                onLineage(egg.id);
-              }}
-              className="sr-only"
-            />
-            <CreatureSprite speciesId={egg.sprite} size={44} className="h-10 w-10 short:h-8 short:w-8" />
-            <span>{egg.label}</span>
-          </label>
-        ))}
+      <fieldset className="min-w-0">
+        <legend className="sr-only">{fromBag ? "Huevos de tu mochila" : "Tipo de huevo"}</legend>
+        {/* Con varias páginas el alto no cambia aunque la última quede a medias. */}
+        <div className={`egg-grid ${fromBag && pages > 1 ? "is-paged" : ""}`}>
+          {fromBag
+            ? eggs.slice(shown * EGG_PAGE, (shown + 1) * EGG_PAGE).map((egg) => (
+                <label key={egg.id} className="egg-choice">
+                  <input type="radio" name="lineage" value={egg.id} checked={eggId === egg.id} onChange={() => onEgg(egg.id)} className="sr-only" />
+                  <CreatureSprite speciesId={egg.speciesId} palette={egg.palette} size={52} className="h-13 w-13 short:h-9 short:w-9" />
+                  <span className="max-w-full truncate">{egg.parentName ? `De ${egg.parentName}` : egg.palette === "normal" ? "Natural" : PALETTES[egg.palette].name.split(" ")[0]}</span>
+                </label>
+              ))
+            : EGGS.map((egg) => (
+                <label key={egg.id} className="egg-choice">
+                  <input type="radio" name="lineage" value={egg.id} checked={lineage === egg.id} onChange={() => onLineage(egg.id)} className="sr-only" />
+                  <CreatureSprite speciesId={egg.sprite} size={52} className="h-13 w-13 short:h-9 short:w-9" />
+                  <span>{egg.label}</span>
+                </label>
+              ))}
+        </div>
       </fieldset>
+      <div className="flex items-center gap-2">
+        <p aria-live="polite" className="min-w-0 flex-1 text-sm leading-snug">
+          <strong className="block font-extrabold">{chosen.name}</strong>
+          <span className="block font-semibold text-[#454c66]">{chosen.detail}</span>
+        </p>
+        {fromBag && pages > 1 && (
+          <div role="group" aria-label="Páginas de huevos" className="flex shrink-0 items-center gap-1 text-sm font-extrabold">
+            <button type="button" aria-label="Huevos anteriores" disabled={shown === 0} onClick={() => setPage(shown - 1)} className="egg-page">
+              <ChevronLeft className="w-5 h-5" strokeWidth={2.8} aria-hidden />
+            </button>
+            <span className="tabular-nums">{shown + 1} de {pages}</span>
+            <button type="button" aria-label="Más huevos" disabled={shown === pages - 1} onClick={() => setPage(shown + 1)} className="egg-page">
+              <ChevronRight className="w-5 h-5" strokeWidth={2.8} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
       <div className="flex flex-col gap-2 short:flex-row">
         <label className="flex-1">
           <span className="sr-only">Nombre de tu mascota</span>

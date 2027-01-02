@@ -1866,6 +1866,10 @@ export class World {
           ray.setFromCamera(this.pointer, this.camera);
           const center = TMP.copy(this.pet.position).setY(this.pet.position.y + this.pet.height * 0.5);
           onPet = ray.ray.distanceToPoint(center) < this.pet.height * 0.62;
+        } else if (this.egg && !this.busy && !this.evo && !this.state?.paused) {
+          const ray = new THREE.Raycaster();
+          ray.setFromCamera(this.pointer, this.camera);
+          onPet = ray.ray.distanceToPoint(TMP.set(0, 0.9, 0)) < 0.85;
         }
         this.drag = { x: e.clientX, y: e.clientY, moved: 0, onPet, petting: false, rub: 0, heartCd: 0, voiceCd: 0 };
       } else {
@@ -1901,6 +1905,21 @@ export class World {
           this.drag.petting = true;
           this.pet.petted(0.55);
           this.lastTouch = this.time;
+          return;
+        }
+      }
+      if (this.drag.onPet && this.egg && !this.pet && !this.busy && !this.state?.paused) {
+        // Acariciar el huevo: lo hace temblar y le da calor cada poco.
+        this.drag.rub += step;
+        if (this.drag.rub >= RUB_START_PX) {
+          this.drag.petting = true;
+          this.egg.shaking = 0.5;
+          this.lastTouch = this.time;
+          if (this.time - this.drag.heartCd > 0.8) {
+            this.drag.heartCd = this.time;
+            this.sound("knock", undefined, { rate: 1 + (this.state?.eggProgress ?? 0) / 250 });
+            this.handlers.onPet?.();
+          }
           return;
         }
       }

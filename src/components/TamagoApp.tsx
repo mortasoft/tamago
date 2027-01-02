@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, Sparkles, Swords } from "lucide-react";
+import { Info, Mic, Sparkles, Swords } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { playSound, rememberSoundOn } from "@/lib/audio";
 import { vibrate } from "@/lib/haptics";
@@ -762,6 +762,13 @@ export function TamagoApp({
   const handlePetting = () => {
     vibrate(12);
     const now = Date.now();
+    // Tocar o acariciar el huevo también le da calor.
+    if (isEgg && alive && !isPaused && !photo && !actionBusy) {
+      if (now - lastPetting.current < PETTING_MS * 2) return;
+      lastPetting.current = now;
+      if (alive.eggProgress < 100) void performAction("warm_egg");
+      return;
+    }
     if (!canCare || pet?.isSleeping || photo || now - lastPetting.current < PETTING_MS) return;
     lastPetting.current = now;
     if (onboarding.status === "active" && !onboarding.fed) updateOnboarding({ fed: true });
@@ -1118,7 +1125,18 @@ export function TamagoApp({
           />
         ) : isPaused ? (
           <div className="sheet">
-            <p className="text-sm font-bold text-center">El tiempo está detenido para {alive.name}.</p>
+            <p className="flex items-center justify-center gap-2 text-sm font-bold text-center">
+              El tiempo está detenido para {alive.name}.
+              <button
+                type="button"
+                aria-label="¿Qué es la Guardería?"
+                title="¿Qué es la Guardería?"
+                onClick={() => setActiveModal("daycare_intro")}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current/30 bg-white/60"
+              >
+                <Info size={16} aria-hidden="true" />
+              </button>
+            </p>
             <button type="button" disabled={isBusy} onClick={() => void performAction("toggle_pause")} className="cta">
               Recoger de la Guardería
             </button>
