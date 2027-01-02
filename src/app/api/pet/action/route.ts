@@ -123,14 +123,14 @@ export async function POST(request: NextRequest) {
       break;
     case "feed_meal":
       result = applyFeed(pet, "meal", now);
-      if (result.ok) {
+      if (result.ok && !result.overfed) {
         deeds.push("feed");
         memories.push(["feed"]);
       }
       break;
     case "feed_snack":
       result = applyFeed(pet, "snack", now);
-      if (result.ok) {
+      if (result.ok && !result.overfed) {
         deeds.push("feed");
         memories.push(["feed"]);
       }
@@ -179,11 +179,13 @@ export async function POST(request: NextRequest) {
       if (result.ok) {
         await spendItem(user, itemId!, result.pet);
         saved = true;
-        if (ITEMS_BY_ID[itemId!].kind === "food") {
-          deeds.push("feed", "special");
-          memories.push([result.favorite ? "favorite" : "special", itemId!]);
-        } else if (pet.isSick && !result.pet.isSick) memories.push(["heal"]);
-        if (result.favorite) deeds.push("favorite");
+        if (!result.overfed) {
+          if (ITEMS_BY_ID[itemId!].kind === "food") {
+            deeds.push("feed", "special");
+            memories.push([result.favorite ? "favorite" : "special", itemId!]);
+          } else if (pet.isSick && !result.pet.isSick) memories.push(["heal"]);
+          if (result.favorite) deeds.push("favorite");
+        }
       } else {
         await persistPetState(result.pet); // Recuerda lo que no le gusta.
         if (itemId === pet.dislikedFood && result.pet.discoveries.includes("dislike")) memories.push(["refuse", itemId]);
@@ -274,6 +276,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: result.ok,
     message: result.message,
+    overfed: result.overfed ?? null,
     pet: petStateToDTO(result.pet, now),
     unlockedSpecies,
     // Los mimos son muy frecuentes: no hace falta releerlo todo cada vez.

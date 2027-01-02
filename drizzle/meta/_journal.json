@@ -43,6 +43,13 @@
       "when": 1798855198768,
       "tag": "0005_ausencias",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798856500000,
+      "tag": "0006_sobrealimentacion",
+      "breakpoints": true
     }
   ]
 }

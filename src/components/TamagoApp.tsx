@@ -409,7 +409,10 @@ export function TamagoApp({
         if (data.message && !(data.ok && action === "evolve")) showMessage(data.message);
 
         if (data.ok) {
-          if (action === "feed_meal") {
+          if (data.overfed) {
+            playSound("cancel");
+            animate("refuse");
+          } else if (action === "feed_meal") {
             updateOnboarding({ fed: true });
             animate("feed_meal");
           } else if (action === "feed_snack") {

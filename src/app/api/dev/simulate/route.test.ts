@@ -85,6 +85,7 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
     mealsFed: 0,
     snacksFed: 0,
     snackStreak: 0,
+    overfeedCount: 0,
     gamesPlayed: 0,
     gamesWon: 0,
     poopsCleaned: 0,

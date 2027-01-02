@@ -13,7 +13,7 @@ const adult = (over: Partial<PetState> = {}): PetState => ({
   id: "p", userId: "u", name: "Kira", speciesId: "conejo_miel", stage: "adult", status: "alive",
   hunger: 90, happiness: 90, hygiene: 90, energy: 90, health: 100, poopCount: 0, isSick: false, sickSince: null,
   isSleeping: false, lightsOff: false, starvingSince: null, level: 9, xp: 0, eggProgress: 100, pendingEvolutionSpeciesId: null,
-  careMistakes: 0, mealsFed: 0, snacksFed: 0, snackStreak: 0, gamesPlayed: 0, gamesWon: 0, poopsCleaned: 0, medicinesGiven: 0,
+  careMistakes: 0, mealsFed: 0, snacksFed: 0, snackStreak: 0, overfeedCount: 0, gamesPlayed: 0, gamesWon: 0, poopsCleaned: 0, medicinesGiven: 0,
   careScoreSum: 90, careScoreTicks: 1, bornAt: NOW, hatchedAt: NOW, stageUpdatedAt: NOW, lastSimulatedAt: NOW, lastPoopAt: NOW,
   pausedAt: null, totalPausedSeconds: 0, diedAt: null, deathCause: null,
   stageActiveMinutes: GRADUATION.minutes, extremeMinutes: 0, bond: 80, bondToday: 0, bondDay: "",

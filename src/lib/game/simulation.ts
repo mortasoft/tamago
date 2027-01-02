@@ -33,6 +33,8 @@ const EXHAUSTED = 5;
 export const DANGER_HEALTH = 30;
 export const FULL_THRESHOLD = 98;
 export const MAX_SNACK_STREAK = 3;
+export const OVERFEED_RESET_HUNGER = 85;
+export const OVERFEED_PENALTY = { health: 25, happiness: 25, bond: 6 } as const;
 /** Por debajo de esta energía no quiere jugar. */
 export const MIN_PLAY_ENERGY = 10;
 
@@ -490,6 +492,9 @@ export function simulatePet(
   pet.health = roundStat(pet.health);
   pet.careScoreSum = roundStat(pet.careScoreSum);
   pet.bond = roundStat(pet.bond);
+  if (pet.hunger < OVERFEED_RESET_HUNGER) {
+    pet.overfeedCount = 0;
+  }
 
   if (pet.status !== "dead") {
     pet.lastSimulatedAt = new Date(tickTimeMs);
@@ -520,6 +525,39 @@ export interface ActionResult {
   message: string;
   ok: boolean;
   unlockedSpeciesId?: string;
+  overfed?: "warn" | "sick";
+}
+
+function applyOverfeed(pet: PetState, now: Date): ActionResult {
+  if (pet.isSick) {
+    return {
+      pet,
+      ok: false,
+      message: `${pet.name} está empachada y necesita medicina.`,
+    };
+  }
+  if (pet.overfeedCount === 0) {
+    pet.overfeedCount = 1;
+    return {
+      pet,
+      ok: true,
+      overfed: "warn",
+      message: `¡${pet.name} ya está muy llena! Si insistes se va a empachar.`,
+    };
+  }
+  pet.overfeedCount += 1;
+  pet.isSick = true;
+  pet.sickSince = new Date(now);
+  pet.careMistakes += 1;
+  pet.health = roundStat(clamp(pet.health - OVERFEED_PENALTY.health));
+  pet.happiness = roundStat(clamp(pet.happiness - OVERFEED_PENALTY.happiness));
+  pet.bond = roundStat(clamp(pet.bond - OVERFEED_PENALTY.bond));
+  return {
+    pet,
+    ok: true,
+    overfed: "sick",
+    message: `¡${pet.name} se empachó por comer de más y se enfermó! Necesita medicina.`,
+  };
 }
 
 export function applyWarmEgg(input: PetState, now: Date): ActionResult {
@@ -566,6 +604,7 @@ export function applyHatchEgg(input: PetState, now: Date): ActionResult {
   pet.hygiene = 100;
   pet.energy = 100;
   pet.health = 100;
+  pet.overfeedCount = 0;
   return {
     pet,
     ok: true,
@@ -586,6 +625,9 @@ export function applyFeed(
   if (pet.isSleeping) {
     return { pet, ok: false, message: "Shh... está durmiendo." };
   }
+  if (pet.hunger >= FULL_THRESHOLD) {
+    return applyOverfeed(pet, now);
+  }
 
   if (kind === "meal") {
     if (pet.happiness < TOO_SAD) {
@@ -593,13 +635,6 @@ export function applyFeed(
         pet,
         ok: false,
         message: `${pet.name} está demasiado triste para comer. Juega, hazle mimos o dale un snack.`,
-      };
-    }
-    if (pet.hunger >= FULL_THRESHOLD) {
-      return {
-        pet,
-        ok: false,
-        message: `¡${pet.name} ya está lleno!`,
       };
     }
     pet.hunger = roundStat(clamp(pet.hunger + 28));
@@ -615,13 +650,6 @@ export function applyFeed(
         pet,
         ok: false,
         message: "¡Demasiados dulces por ahora! Dale comida o juega.",
-      };
-    }
-    if (pet.hunger >= FULL_THRESHOLD && pet.happiness >= FULL_THRESHOLD) {
-      return {
-        pet,
-        ok: false,
-        message: `¡${pet.name} ya está lleno y feliz!`,
       };
     }
     pet.hunger = roundStat(clamp(pet.hunger + 10));
@@ -698,6 +726,7 @@ export function applyHeal(input: PetState, now: Date): ActionResult {
   }
   pet.isSick = false;
   pet.sickSince = null;
+  pet.overfeedCount = 0;
   pet.health = roundStat(clamp(pet.health + 38));
   pet.happiness = roundStat(clamp(pet.happiness + 6));
   pet.medicinesGiven += 1;
@@ -986,6 +1015,7 @@ export function applyItem(input: PetState, itemId: string, now: Date): ActionRes
     if (fx.health) {
       pet.isSick = false;
       pet.sickSince = null;
+      pet.overfeedCount = 0;
     }
   } else {
     if (itemId === pet.dislikedFood) {
@@ -995,7 +1025,7 @@ export function applyItem(input: PetState, itemId: string, now: Date): ActionRes
         message: `A ${pet.name} no le gusta: ${item.name}. Lo guardas otra vez.`,
       };
     }
-    if (pet.hunger >= FULL_THRESHOLD) return { pet, ok: false, message: `¡${pet.name} ya está lleno!` };
+    if (pet.hunger >= FULL_THRESHOLD) return applyOverfeed(pet, now);
   }
 
   const favorite = itemId === pet.favoriteFood;

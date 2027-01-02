@@ -5,6 +5,7 @@ import {
   applyFeed,
   applyHatchEgg,
   applyHeal,
+  applyItem,
   applyMinigameResult,
   applySplashPuddle,
   applyToggleLights,
@@ -60,6 +61,7 @@ function makePet(overrides: Partial<PetState> = {}): PetState {
     mealsFed: 0,
     snacksFed: 0,
     snackStreak: 0,
+    overfeedCount: 0,
     gamesPlayed: 0,
     gamesWon: 0,
     poopsCleaned: 0,
@@ -438,30 +440,62 @@ describe("simulation engine", () => {
     expect(computeNextEvolution({ ...pet, level: 6 }, 12)).toBe("chispa");
   });
 
-  it("refuses meals when full and snacks after 3 in a row or when full & happy", () => {
+  it("warns on first overfeed when full, causes sickness on second, and refuses while sick & full", () => {
     const now = new Date("2026-05-01T12:00:00Z");
 
-    // Full meal refused without XP
-    const fullPet = makePet({ stage: "baby", speciesId: "pipo", hunger: 98, xp: 10 });
-    const mealRefused = applyFeed(fullPet, "meal", now);
-    expect(mealRefused.ok).toBe(false);
-    expect(mealRefused.pet.mealsFed).toBe(0);
-    expect(mealRefused.pet.xp).toBe(10);
+    // 1st overfeed attempt (meal when full): warns without XP/bond
+    const fullPet = makePet({ stage: "baby", speciesId: "pipo", hunger: 98, happiness: 90, health: 100, bond: 20, xp: 10 });
+    const warnRes = applyFeed(fullPet, "meal", now);
+    expect(warnRes.ok).toBe(true);
+    expect(warnRes.overfed).toBe("warn");
+    expect(warnRes.pet.overfeedCount).toBe(1);
+    expect(warnRes.pet.isSick).toBe(false);
+    expect(warnRes.pet.mealsFed).toBe(0);
+    expect(warnRes.pet.xp).toBe(10);
+    expect(warnRes.pet.bond).toBe(20);
 
-    // Full & happy snack refused without XP
-    const happyFull = makePet({
-      stage: "baby",
-      speciesId: "pipo",
-      hunger: 99,
-      happiness: 100,
-      xp: 10,
-    });
-    const snackFullRefused = applyFeed(happyFull, "snack", now);
-    expect(snackFullRefused.ok).toBe(false);
-    expect(snackFullRefused.pet.snacksFed).toBe(0);
-    expect(snackFullRefused.pet.xp).toBe(10);
+    // 2nd overfeed attempt (snack when still full): sick with strong penalty
+    const sickRes = applyFeed(warnRes.pet, "snack", now);
+    expect(sickRes.ok).toBe(true);
+    expect(sickRes.overfed).toBe("sick");
+    expect(sickRes.pet.isSick).toBe(true);
+    expect(sickRes.pet.sickSince).not.toBeNull();
+    expect(sickRes.pet.overfeedCount).toBe(2);
+    expect(sickRes.pet.careMistakes).toBe(1);
+    expect(sickRes.pet.health).toBe(75);
+    expect(sickRes.pet.happiness).toBe(65);
+    expect(sickRes.pet.bond).toBe(14);
+    expect(sickRes.pet.snacksFed).toBe(0);
+    expect(sickRes.pet.xp).toBe(10);
 
-    // 3 snacks in a row allowed, 4th refused until meal/play/sleep
+    // 3rd attempt while sick & full: refused without consuming backpack item
+    const refusedMeal = applyFeed(sickRes.pet, "meal", now);
+    expect(refusedMeal.ok).toBe(false);
+    const refusedItem = applyItem(sickRes.pet, "sushi", now);
+    expect(refusedItem.ok).toBe(false);
+
+    // Healing clears sickness and resets overfeedCount
+    const healed = applyHeal(sickRes.pet, now);
+    expect(healed.ok).toBe(true);
+    expect(healed.pet.isSick).toBe(false);
+    expect(healed.pet.overfeedCount).toBe(0);
+
+    // Backpack food also triggers overfeed warning & consumes item (ok: true)
+    const itemWarn = applyItem(fullPet, "sushi", now);
+    expect(itemWarn.ok).toBe(true);
+    expect(itemWarn.overfed).toBe("warn");
+    expect(itemWarn.pet.overfeedCount).toBe(1);
+
+    // Warning resets once hunger drops below 85 during simulation
+    const later = simulatePet(
+      itemWarn.pet,
+      BASE_SETTINGS,
+      new Date(now.getTime() + 3 * 3_600_000)
+    );
+    expect(later.hunger).toBeLessThan(85);
+    expect(later.overfeedCount).toBe(0);
+
+    // 3 snacks in a row allowed when not full, 4th refused until meal/play/sleep
     let pet = makePet({ stage: "baby", speciesId: "pipo", hunger: 40, happiness: 20 });
     for (let i = 0; i < MAX_SNACK_STREAK; i += 1) {
       const res = applyFeed(pet, "snack", now);

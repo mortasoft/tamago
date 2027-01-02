@@ -76,6 +76,7 @@ export const pets = mysqlTable(
     mealsFed: int("meals_fed").notNull().default(0),
     snacksFed: int("snacks_fed").notNull().default(0),
     snackStreak: tinyint("snack_streak").notNull().default(0),
+    overfeedCount: tinyint("overfeed_count").notNull().default(0),
     gamesPlayed: int("games_played").notNull().default(0),
     gamesWon: int("games_won").notNull().default(0),
     poopsCleaned: int("poops_cleaned").notNull().default(0),
