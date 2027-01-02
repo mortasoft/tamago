@@ -73,6 +73,8 @@ export async function persistPetState(
       discoveries: pet.discoveries.join(","),
       palette: pet.palette,
       island: pet.island,
+      lastTravelAt: pet.lastTravelAt ?? null,
+      travelStreak: pet.travelStreak ?? 0,
       hat: pet.hat,
       eggsLaid: pet.eggsLaid,
       lastEggMinutes: pet.lastEggMinutes,

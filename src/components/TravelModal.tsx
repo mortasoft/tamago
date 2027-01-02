@@ -4,8 +4,9 @@ import { Cloud, CloudRain, GraduationCap, Heart, Moon, Snowflake, Sparkles, Sun,
 import { useState } from "react";
 import { getWeather, WEATHER_LABELS, type Weather } from "@/lib/game/calendar";
 import type { DailyChallenger } from "@/lib/game/challenger";
+import { previewTravel } from "@/lib/game/travel";
 import { getWeatherBonus } from "@/lib/game/weather-effects";
-import type { ResidentDTO } from "@/lib/game/types";
+import type { PetDTO, ResidentDTO } from "@/lib/game/types";
 import { ARCHIPELAGO_ROUTES, getMapNode } from "@/lib/world/archipelago";
 import { ISLAND_GAME_GOALS, ISLAND_GAMES } from "@/lib/world/games/goals";
 import { ISLANDS, type IslandId } from "@/lib/world/island-list";
@@ -25,6 +26,8 @@ export function TravelModal({
   current,
   day,
   favorite,
+  pet,
+  coins = 0,
   residents,
   challenger,
   onTravel,
@@ -34,6 +37,8 @@ export function TravelModal({
   day: string;
   /** Isla preferida, si ya se ha descubierto. */
   favorite: IslandId | null;
+  pet?: PetDTO | null;
+  coins?: number;
   residents: ResidentDTO[];
   challenger?: (DailyChallenger & { doneToday: boolean }) | null;
   onTravel: (id: IslandId) => void;
@@ -50,6 +55,8 @@ export function TravelModal({
   const selectedResidents = residents.filter((r) => r.island === selected.id);
   const isHere = selected.id === current;
   const rivalHere = Boolean(challenger && !challenger.doneToday && challenger.island === selected.id);
+  const travelPreview = pet ? previewTravel(pet, selected.id, selectedWeather, coins, new Date()) : null;
+  const canGoSelected = !isHere && (travelPreview ? travelPreview.canTravel : true);
 
   return (
     <GameDialog title="Archipiélago" subtitle="Elige una isla en el mapa · el clima cambia cada día" maxWidth={680} onClose={onClose}>
@@ -90,7 +97,9 @@ export function TravelModal({
               style={{ left: `${node.x}%`, top: `${node.y}%` }}
               onClick={() => setFocused(island.id)}
               onDoubleClick={() => {
-                if (!isCurrent) onTravel(island.id);
+                if (!isCurrent && (!pet || previewTravel(pet, island.id, weather, coins, new Date()).canTravel)) {
+                  onTravel(island.id);
+                }
               }}
               className={`archipelago-node ${isSelected ? "is-selected" : ""}`}
               data-island={island.id}
@@ -162,11 +171,42 @@ export function TravelModal({
               Viven aquí: {selectedResidents.map((r) => r.name).join(", ")}
             </p>
           )}
+          {!isHere && travelPreview && (
+            <div className="mt-2 space-y-1 text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="archipelago-chip">🪙 {travelPreview.coinsCost}</span>
+                <span className="archipelago-chip">⚡ -{travelPreview.energyCost}</span>
+                <span className="archipelago-chip">🍖 -{travelPreview.hungerCost}</span>
+                {travelPreview.hygieneLoss > 0 && (
+                  <span className="archipelago-chip">🌧️ -{travelPreview.hygieneLoss} higiene</span>
+                )}
+                {travelPreview.discounted && (
+                  <span className="archipelago-chip archipelago-chip-fav">½ costo ({travelPreview.isFavorite ? "Favorita" : "Hogar"})</span>
+                )}
+                {travelPreview.harsh && (
+                  <span className="archipelago-chip">❄️ Clima extremo</span>
+                )}
+              </div>
+              {travelPreview.fatigued && (
+                <p className="text-[#a30f34]">
+                  {travelPreview.willSickenFromFatigue
+                    ? `⚠️ 3.er viaje seguido: ¡enfermará por mareo! Descansa ${travelPreview.fatigueMinutesLeft} min.`
+                    : `⚠️ Mareo de viaje: doble cansancio y -10 ánimo (se pasa en ${travelPreview.fatigueMinutesLeft} min).`}
+                </p>
+              )}
+              {travelPreview.willSickenFromHarsh && !travelPreview.willSickenFromFatigue && (
+                <p className="text-[#a30f34]">⚠️ Salud baja: el clima extremo puede resfriarla al llegar.</p>
+              )}
+              {travelPreview.blockedReason && (
+                <p className="text-[#a30f34]">{travelPreview.blockedReason}</p>
+              )}
+            </div>
+          )}
         </div>
 
         <button
           type="button"
-          disabled={isHere}
+          disabled={!canGoSelected}
           onClick={() => onTravel(selected.id)}
           className="archipelago-go shrink-0"
         >

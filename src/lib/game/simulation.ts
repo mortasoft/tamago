@@ -1,8 +1,18 @@
+import { dayKey, getWeather, type Weather } from "./calendar";
 import { ITEMS_BY_ID } from "./items";
 import { DIFFICULTIES, paceOf, type Difficulty } from "./pace";
 import { addBond, canGraduate, canLayEgg } from "./lifecycle";
 import { TRAITS, type DiscoveryId } from "./personality";
+import {
+  getHomeIsland,
+  ISLAND_HARSH_DRAIN_MULT,
+  ISLAND_RAIN_HYGIENE_DRAIN,
+  isHarshIsland,
+  previewTravel,
+  TRAVEL_SICK_HEALTH,
+} from "./travel";
 import { practiceGain, talentFor, TRICK_ENERGY, TRICK_GOAL, TRICKS, type TrickId } from "./tricks";
+import { isRainyWeather } from "./weather-effects";
 import { isIsland } from "@/lib/world/island-list";
 import { getBabySpeciesForEgg, getSpecies } from "./species";
 import type {
@@ -84,6 +94,7 @@ export function clonePet(pet: PetState): PetState {
     starvingSince: pet.starvingSince ? new Date(pet.starvingSince) : null,
     pausedAt: pet.pausedAt ? new Date(pet.pausedAt) : null,
     diedAt: pet.diedAt ? new Date(pet.diedAt) : null,
+    lastTravelAt: pet.lastTravelAt ? new Date(pet.lastTravelAt) : null,
   };
 }
 
@@ -338,6 +349,11 @@ export function simulatePet(
   const { harm } = DIFFICULTIES[difficulty];
   const poopEveryMs = (POOP_INTERVAL_MINUTES * 60_000) / pace;
   const atHome = pet.island !== null && pet.island === pet.favoriteIsland ? 0.75 : 1;
+  const activeIsland = pet.island ?? getHomeIsland(pet.speciesId);
+  const isHomeOrFavIsland = activeIsland === getHomeIsland(pet.speciesId) || activeIsland === pet.favoriteIsland;
+  const harshMult = !isHomeOrFavIsland && isHarshIsland(activeIsland) ? ISLAND_HARSH_DRAIN_MULT : 1;
+  let cachedRainDay = "";
+  let cachedRaining = false;
   let tickTimeMs = pet.lastSimulatedAt.getTime();
   let lastPoopMs = pet.lastPoopAt.getTime();
 
@@ -386,10 +402,20 @@ export function simulatePet(
 
     // Despierto
     pet.isSleeping = false;
-    pet.hunger = clamp(pet.hunger - 6.5 * trait.hunger * pace * TICK_HOURS);
+    pet.hunger = clamp(pet.hunger - 6.5 * trait.hunger * pace * harshMult * TICK_HOURS);
     const extraUnhappy = pet.poopCount >= 2 || pet.isSick ? 3.5 : 0;
     pet.happiness = clamp(pet.happiness - (5.5 * trait.happiness * pace * atHome + extraUnhappy) * TICK_HOURS);
-    pet.energy = clamp(pet.energy - 5.5 * trait.energy * pace * TICK_HOURS);
+    pet.energy = clamp(pet.energy - 5.5 * trait.energy * pace * harshMult * TICK_HOURS);
+    if (!isHomeOrFavIsland) {
+      const tickDay = dayKey(tickDate, settings.timezone);
+      if (tickDay !== cachedRainDay) {
+        cachedRainDay = tickDay;
+        cachedRaining = isRainyWeather(getWeather(tickDay, activeIsland));
+      }
+      if (cachedRaining) {
+        pet.hygiene = clamp(pet.hygiene - ISLAND_RAIN_HYGIENE_DRAIN * TICK_HOURS);
+      }
+    }
     // Agotada se echa una siesta sin que nadie se lo diga. Enferma o con mucha hambre no consigue dormir.
     if (pet.energy <= EXHAUSTED && !pet.isSick && pet.hunger > 10) {
       pet.lightsOff = true;
@@ -978,22 +1004,68 @@ export function applyPlaydate(input: PetState, now: Date): ActionResult {
   return { pet, ok: true, message: "" };
 }
 
-export function applyTravel(input: PetState, island: string, now: Date): ActionResult {
+export function applyTravel(
+  input: PetState,
+  island: string,
+  now: Date,
+  options?: { weather?: Weather | null; coins?: number }
+): ActionResult & { coinsCost?: number } {
   let pet = clonePet(input);
-  if (pet.status !== "alive" || !isIsland(island)) {
-    return { pet, ok: false, message: "Ahora no puede viajar." };
+  const weather = options?.weather ?? null;
+  const coins = options?.coins ?? Number.POSITIVE_INFINITY;
+  const preview = previewTravel(pet, island, weather, coins, now);
+
+  if (!preview.canTravel || !isIsland(island)) {
+    return { pet, ok: false, message: preview.blockedReason ?? "Ahora no puede viajar." };
   }
-  if (pet.island === island) return { pet, ok: false, message: "Ya estáis en esta isla." };
+
   pet.island = island;
-  if (pet.stage === "egg") return { pet, ok: true, message: "" };
-  if (pet.trait === "curiosa") pet = addBond(pet, 1.5, now);
-  if (island !== pet.favoriteIsland) return { pet, ok: true, message: "" };
-  if (!pet.discoveries.includes("island")) {
-    pet.happiness = roundStat(clamp(pet.happiness + 15));
-    pet = discover(addBond(pet, 4, now), "island");
-    return { pet, ok: true, message: `¡Es la isla preferida de ${pet.name}! Aquí estará más feliz.` };
+  pet.lastTravelAt = new Date(now);
+  pet.travelStreak = preview.nextStreak;
+
+  pet.energy = roundStat(clamp(pet.energy - preview.energyCost));
+  pet.hunger = roundStat(clamp(pet.hunger - preview.hungerCost));
+  if (preview.hygieneLoss > 0) {
+    pet.hygiene = roundStat(clamp(pet.hygiene - preview.hygieneLoss));
   }
-  return { pet, ok: true, message: `A ${pet.name} le encanta volver aquí.` };
+  if (preview.happinessDelta !== 0) {
+    pet.happiness = roundStat(clamp(pet.happiness + preview.happinessDelta));
+  }
+
+  if (pet.trait === "curiosa") pet = addBond(pet, 1.5, now);
+
+  const notes: string[] = [];
+  if (preview.willSickenFromFatigue) {
+    pet.isSick = true;
+    pet.sickSince = new Date(now);
+    pet.health = roundStat(clamp(pet.health - TRAVEL_SICK_HEALTH));
+    pet.careMistakes += 1;
+    notes.push("¡Se mareó por viajar demasiado seguido y enfermó!");
+  } else if (preview.willSickenFromHarsh) {
+    pet.isSick = true;
+    pet.sickSince = new Date(now);
+    pet.health = roundStat(clamp(pet.health - 10));
+    notes.push("El clima extremo la resfrió al llegar.");
+  } else if (preview.fatigued) {
+    notes.push("Le dio mareo de viaje (doble cansancio y -10 ánimo).");
+  }
+
+  if (preview.rainy) notes.push(`La lluvia la mojó (-${preview.hygieneLoss} higiene).`);
+  if (preview.harsh) notes.push("El clima extremo la cansó más.");
+
+  if (island === pet.favoriteIsland) {
+    if (!pet.discoveries.includes("island")) {
+      pet.happiness = roundStat(clamp(pet.happiness + 15));
+      pet = discover(addBond(pet, 4, now), "island");
+      notes.unshift(`¡Es la isla preferida de ${pet.name}! Aquí estará más feliz.`);
+    } else {
+      notes.unshift(`A ${pet.name} le encanta volver aquí.`);
+    }
+  }
+
+  const costSummary = `Pasaje: -${preview.coinsCost} monedas, -${preview.energyCost} energía, -${preview.hungerCost} hambre.`;
+  const message = notes.length > 0 ? `${notes.join(" ")} (${costSummary})` : `¡Llegasteis! ${costSummary}`;
+  return { pet, ok: true, message, coinsCost: preview.coinsCost };
 }
 
 /** Usa algo de la mochila. Si `ok` es falso, no se gasta. */

@@ -107,6 +107,8 @@ export const pets = mysqlTable(
     discoveries: varchar("discoveries", { length: 80 }).notNull().default(""),
     palette: varchar("palette", { length: 20 }).notNull().default("normal"),
     island: varchar("island", { length: 20 }),
+    lastTravelAt: datetime("last_travel_at", { mode: "date" }),
+    travelStreak: tinyint("travel_streak").notNull().default(0),
     hat: varchar("hat", { length: 40 }),
     // Va antes que eggs_laid: al guardar se comparan los dos (ver persistPetState).
     nestEgg: boolean("nest_egg").notNull().default(false),

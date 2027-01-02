@@ -1241,6 +1241,8 @@ export function TamagoApp({
           current={island}
           day={progressDay}
           favorite={alive?.favoriteIsland ?? null}
+          pet={alive}
+          coins={progress.coins}
           residents={residents}
           challenger={progress.challenger}
           onTravel={travel}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { remember, type Memory } from "@/lib/diary-service";
+import { dayKey, getWeather } from "@/lib/game/calendar";
 import { petStateToDTO, rowToUserSettings } from "@/lib/game/mapper";
 import {
   applyCleanPoop,
@@ -30,6 +31,7 @@ import {
   persistPetState,
   unlockBestiarySpecies,
 } from "@/lib/pet-service";
+import { isIsland } from "@/lib/world/island-list";
 import {
   addMoment,
   collectNestEgg,
@@ -41,6 +43,7 @@ import {
   savePlaydate,
   savePractice,
   spendItem,
+  spendTravelCoins,
   track,
 } from "@/lib/progress-service";
 import { fulfillWishIfMatches, protectWishStreak } from "@/lib/retention-service";
@@ -173,14 +176,20 @@ export async function POST(request: NextRequest) {
         wishEvent = { kind: "pet" };
       }
       break;
-    case "travel":
-      result = applyTravel(pet, parsed.data.island ?? "", now);
-      if (result.ok && pet.stage !== "egg") {
+    case "travel": {
+      const dest = parsed.data.island ?? "";
+      const weather = isIsland(dest) ? getWeather(dayKey(now, user.timezone), dest) : null;
+      const travelResult = applyTravel(pet, dest, now, { weather, coins: user.coins });
+      result = travelResult;
+      if (travelResult.ok) {
+        await spendTravelCoins(user.id, travelResult.coinsCost ?? 0, travelResult.pet);
+        saved = true;
         deeds.push("travel");
-        memories.push(["travel", parsed.data.island!]);
-        wishEvent = { kind: "travel", target: parsed.data.island ?? null };
+        memories.push(["travel", dest]);
+        wishEvent = { kind: "travel", target: dest };
       }
       break;
+    }
     case "use_item": {
       result = applyItem(pet, itemId ?? "", now);
       if (result.ok) {

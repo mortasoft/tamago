@@ -228,6 +228,19 @@ export async function getProgress(user: Pick<UserRow, "id" | "timezone">, now = 
   };
 }
 
+export async function spendTravelCoins(userId: string, amount: number, pet: PetState): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    if (amount > 0) {
+      const paid = await tx
+        .update(users)
+        .set({ coins: sql`${users.coins} - ${amount}` })
+        .where(and(eq(users.id, userId), gte(users.coins, amount)));
+      if (!affected(paid)) throw new GameError(`Necesitas ${amount} monedas para el pasaje.`);
+    }
+    await persistPetState(pet, tx);
+  });
+}
+
 export async function buyItem(user: UserRow, itemId: string, now = new Date()): Promise<string> {
   const item = ITEMS_BY_ID[itemId];
   if (!item || !forSale(item)) throw new GameError("Eso no está en la tienda.");

@@ -139,6 +139,8 @@ export interface PetState {
   palette: PaletteId;
   /** Isla donde vive ahora; null si nunca ha viajado. */
   island: IslandId | null;
+  lastTravelAt?: Date | null;
+  travelStreak?: number;
   hat: string | null;
   eggsLaid: number;
   /** Minuto de la etapa en que puso el último huevo. */
@@ -203,6 +205,8 @@ export interface PetDTO {
   favoriteIsland: IslandId | null;
   palette: PaletteId;
   island: IslandId | null;
+  lastTravelAt: string | null;
+  travelStreak: number;
   hat: string | null;
   eggsLaid: number;
   nestEgg: boolean;
