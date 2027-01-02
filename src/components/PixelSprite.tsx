@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getCreatureSprite, ICON_SPRITES, type PixelMatrix } from "@/lib/game/sprites";
 import type { PaletteId } from "@/lib/game/personality";
 import type { SnapshotKey } from "@/lib/world/snapshots";
@@ -41,6 +42,7 @@ function Portrait({
   silhouette = false,
   className = "",
   label,
+  spare = null,
 }: {
   snapshot: SnapshotKey;
   fallback?: { matrix: PixelMatrix; palette: Record<string, string> };
@@ -48,6 +50,8 @@ function Portrait({
   silhouette?: boolean;
   className?: string;
   label?: string;
+  /** Otra reserva, si no hay dibujo plano. */
+  spare?: ReactNode;
 }) {
   const shot = useSnapshot(snapshot);
   return (
@@ -66,6 +70,8 @@ function Portrait({
         <img src={shot.url} alt="" draggable={false} className="w-full h-full object-contain" />
       ) : shot && fallback ? (
         <FlatSprite {...fallback} />
+      ) : shot ? (
+        spare
       ) : null}
     </span>
   );
@@ -118,6 +124,11 @@ export function IconSprite({
   const def = ICON_SPRITES[name];
   if (!def) return null;
   return <Portrait snapshot={`icon:${name}`} fallback={def} size={size} className={className} label={label} />;
+}
+
+/** Icono 3D de los menús. Sin 3D queda el de línea. */
+export function MenuSprite({ id, spare: Spare, size = 36, className = "" }: { id: string; spare: LucideIcon; size?: number; className?: string }) {
+  return <Portrait snapshot={`menu:${id}`} size={size} className={className} spare={<Spare className="w-full h-full p-[15%]" strokeWidth={2.2} />} />;
 }
 
 /** Objeto de la mochila o la tienda. Sin 3D se muestra solo su nombre, que siempre va al lado. */

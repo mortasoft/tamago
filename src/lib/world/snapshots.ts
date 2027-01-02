@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { getSpecies } from "@/lib/game/species";
 import { ICON_SPRITES } from "@/lib/game/sprites";
+import { buildMenuIcon } from "./menu-icons";
 import { buildFigure } from "./figure";
 import type { PaletteId } from "@/lib/game/personality";
 import { buildItem } from "./items";
@@ -9,7 +10,7 @@ import { buildCreature, figureMaterial, putHat } from "./creature";
 import { buildEgg, isEggSpecies } from "./egg";
 import { buildIsland, type IslandId } from "./islands";
 
-export type SnapshotKey = `creature:${string}:${number}:${string}:${string}` | `item:${string}` | `icon:${string}` | `island:${IslandId}`;
+export type SnapshotKey = `creature:${string}:${number}:${string}:${string}` | `item:${string}` | `icon:${string}` | `menu:${string}` | `island:${IslandId}`;
 
 const cache = new Map<string, Promise<string>>();
 let queue: Promise<unknown> = Promise.resolve();
@@ -84,6 +85,16 @@ function shoot(key: SnapshotKey): string {
     const reach = Math.max(extent.y, extent.x, extent.z * 0.8) * 1.12;
     camera.position.set(center.x, center.y + reach * 0.75, center.z + reach * 2.45);
     camera.lookAt(center);
+  } else if (kind === "menu") {
+    const icon = buildMenuIcon(id);
+    icon.rotation.y = -0.34;
+    holder.add(icon);
+    const box = new THREE.Box3().setFromObject(icon);
+    const center = box.getCenter(new THREE.Vector3());
+    const extent = box.getSize(new THREE.Vector3());
+    const reach = Math.max(extent.y, extent.x) * 1.08;
+    camera.position.set(center.x, center.y + reach * 0.55, reach * 2.5);
+    camera.lookAt(center.x, center.y, 0);
   } else {
     const def = ICON_SPRITES[id];
     const figure = buildFigure(def.matrix, def.palette, { detail: 3 });

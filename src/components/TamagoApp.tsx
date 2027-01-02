@@ -910,9 +910,18 @@ export function TamagoApp({
 
   const trips = residents.filter((r) => isBack(r, clock));
   const news = {
-    diary: progress.diary ? "Página nueva" : undefined,
+    diary: progress.diary ? "Sin leer" : undefined,
     friends: progress.mail ? `${progress.mail} ${progress.mail === 1 ? "mensaje" : "mensajes"}` : undefined,
     sanctuary: trips.length ? (trips.length === 1 ? `Ha vuelto ${trips[0].name}` : `Han vuelto ${trips.length}`) : undefined,
+  };
+  const info = {
+    evolution: alive?.stage === "adult" ? "Su camino" : "¿Qué será?",
+    diary: "Sus noches",
+    album: `${progress.treasures.foundCount}/${progress.treasures.totalCount} tesoros`,
+    friends: "Visita su isla",
+    sanctuary: residents.length ? `${residents.length} ${residents.length === 1 ? "graduada" : "graduadas"}` : "Aún vacío",
+    bestiary: `${bestiarySummary.unlockedCount} de ${bestiarySummary.totalCount}`,
+    memorial: "Las que no están",
   };
   const badges = {
     more: Number(Boolean(progress.diary)) + progress.mail + trips.length,
@@ -1282,7 +1291,7 @@ export function TamagoApp({
         />
       )}
 
-      {activeModal === "more" && <MoreModal news={news} hasPet={Boolean(alive)} onOpen={openModal} onClose={close} />}
+      {activeModal === "more" && <MoreModal news={news} info={info} petName={alive?.name ?? null} onOpen={openModal} onClose={close} />}
       {activeModal === "evolution" && alive && <EvolutionModal pet={alive} onClose={close} />}
       {activeModal === "friends" && <FriendsModal onSeen={() => setProgress((p) => ({ ...p, mail: 0 }))} onClose={close} />}
       {activeModal === "away" && away && alive && (

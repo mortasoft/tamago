@@ -1,13 +1,13 @@
 "use client";
 
-import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
+import { Backpack, Camera, ChevronRight, LayoutGrid, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { getNeeds, LOW_STAT } from "@/lib/game/mood";
 import { getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, STAGE_LABELS } from "@/lib/game/species";
 import { PALETTES } from "@/lib/game/personality";
 import type { EggLineageChoice, PetDTO, StoredEggDTO } from "@/lib/game/types";
 import { Coins, Pager, usePages } from "./game-ui";
-import { CreatureSprite, IconSprite } from "./PixelSprite";
+import { CreatureSprite, IconSprite, MenuSprite } from "./PixelSprite";
 
 // ── Ficha: quién es y cómo está ───────────────────────────
 
@@ -104,7 +104,7 @@ const RAIL: Array<{ id: RailId; label: string; icon: LucideIcon; side: "left" | 
   { id: "photo", label: "Foto", icon: Camera, side: "right" },
   { id: "tricks", label: "Trucos", icon: Sparkles, side: "right" },
   { id: "pause", label: "Guardería", icon: House, side: "right" },
-  { id: "more", label: "Más", icon: Ellipsis, side: "right" },
+  { id: "more", label: "Menú", icon: LayoutGrid, side: "right" },
 ];
 
 export function Rail({
@@ -121,9 +121,9 @@ export function Rail({
     <nav aria-label="Menú" className="rail">
       {(["left", "right"] as const).map((side) => (
         <div key={side}>
-          {RAIL.filter((r) => r.side === side && !hidden.includes(r.id)).map(({ id, label, icon: Icon }) => (
+          {RAIL.filter((r) => r.side === side && !hidden.includes(r.id)).map(({ id, label, icon }) => (
             <button key={id} type="button" onClick={() => onOpen(id)} className="rail-button">
-              <Icon className="w-5 h-5" strokeWidth={2.4} aria-hidden />
+              <MenuSprite id={id} spare={icon} className="rail-icon" />
               <span>{label}</span>
               {badges[id] ? (
                 <b className="rail-badge">
