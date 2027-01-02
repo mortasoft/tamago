@@ -1,12 +1,12 @@
 "use client";
 
-import { Backpack, Camera, ChevronLeft, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
+import { Backpack, Camera, ChevronRight, Ellipsis, Heart, House, ListChecks, Map, Sparkles, type LucideIcon } from "lucide-react";
 import { useState, type RefObject } from "react";
 import { getNeeds, LOW_STAT } from "@/lib/game/mood";
 import { getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, STAGE_LABELS } from "@/lib/game/species";
 import { PALETTES } from "@/lib/game/personality";
 import type { EggLineageChoice, PetDTO, StoredEggDTO } from "@/lib/game/types";
-import { Coins } from "./game-ui";
+import { Coins, Pager, usePages } from "./game-ui";
 import { CreatureSprite, IconSprite } from "./PixelSprite";
 
 // ── Ficha: quién es y cómo está ───────────────────────────
@@ -301,10 +301,8 @@ export function NewEggSheet({
 }) {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
-  const [page, setPage] = useState(0);
   const fromBag = eggId !== null;
-  const pages = Math.max(1, Math.ceil(eggs.length / EGG_PAGE));
-  const shown = Math.min(page, pages - 1);
+  const { items: shown, page, pages, setPage } = usePages(eggs, EGG_PAGE);
   const chosen = describeEgg(eggs.find((e) => e.id === eggId), lineage);
 
   async function submit(e: React.FormEvent) {
@@ -349,7 +347,7 @@ export function NewEggSheet({
         {/* Con varias páginas el alto no cambia aunque la última quede a medias. */}
         <div className={`egg-grid ${fromBag && pages > 1 ? "is-paged" : ""}`}>
           {fromBag
-            ? eggs.slice(shown * EGG_PAGE, (shown + 1) * EGG_PAGE).map((egg) => (
+            ? shown.map((egg) => (
                 <label key={egg.id} className="egg-choice">
                   <input type="radio" name="lineage" value={egg.id} checked={eggId === egg.id} onChange={() => onEgg(egg.id)} className="sr-only" />
                   <CreatureSprite speciesId={egg.speciesId} palette={egg.palette} size={52} className="h-13 w-13 short:h-9 short:w-9" />
@@ -370,17 +368,7 @@ export function NewEggSheet({
           <strong className="block font-extrabold">{chosen.name}</strong>
           <span className="block font-semibold text-[#454c66]">{chosen.detail}</span>
         </p>
-        {fromBag && pages > 1 && (
-          <div role="group" aria-label="Páginas de huevos" className="flex shrink-0 items-center gap-1 text-sm font-extrabold">
-            <button type="button" aria-label="Huevos anteriores" disabled={shown === 0} onClick={() => setPage(shown - 1)} className="egg-page">
-              <ChevronLeft className="w-5 h-5" strokeWidth={2.8} aria-hidden />
-            </button>
-            <span className="tabular-nums">{shown + 1} de {pages}</span>
-            <button type="button" aria-label="Más huevos" disabled={shown === pages - 1} onClick={() => setPage(shown + 1)} className="egg-page">
-              <ChevronRight className="w-5 h-5" strokeWidth={2.8} aria-hidden />
-            </button>
-          </div>
-        )}
+        {fromBag && <Pager page={page} pages={pages} onPage={setPage} label="Páginas de huevos" />}
       </div>
       <div className="flex flex-col gap-2 short:flex-row">
         <label className="flex-1">

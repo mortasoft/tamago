@@ -18,6 +18,9 @@ import { CreatureSprite } from "./PixelSprite";
 
 const DATE = new Intl.DateTimeFormat("es", { day: "numeric", month: "short", year: "numeric" });
 
+/** Graduadas que caben a la vez en la cinta. */
+const RIBBON = 4;
+
 interface SanctuaryModalProps {
   residents: ResidentDTO[];
   tricks: Record<string, TrickBook>;
@@ -51,6 +54,9 @@ export function SanctuaryModal({ residents, tricks, onSend, onTravel, onClose }:
     [islandFilter, residents]
   );
   const active = visible[selectedIdx] ?? null;
+  // La página de la cinta sigue siempre a la elegida, también si se toca en la plaza.
+  const ribbon = Math.floor(selectedIdx / RIBBON);
+  const ribbons = Math.ceil(visible.length / RIBBON);
   const awayIds = visible.filter((r) => isAway(r, now)).map((r) => r.id).join();
   const away = active !== null && isAway(active, now);
   const back = active !== null && isBack(active, now);
@@ -300,37 +306,33 @@ export function SanctuaryModal({ residents, tricks, onSend, onTravel, onClose }:
 
             {visible.length > 1 && (
               <div className="sanctuary-ribbon">
-                <button
-                  type="button"
-                  aria-label="Graduada anterior"
-                  className="sanctuary-nav-btn"
-                  onClick={() => setSelectedIdx((i) => (i - 1 + visible.length) % visible.length)}
-                >
-                  <ChevronLeft className="w-4 h-4" aria-hidden />
-                </button>
-                <div className="sanctuary-thumbs" role="tablist" aria-label="Elegir graduada">
-                  {visible.map((r, idx) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={idx === selectedIdx}
-                      onClick={() => setSelectedIdx(idx)}
-                      className={`sanctuary-thumb ${idx === selectedIdx ? "is-active" : ""}`}
-                    >
-                      <CreatureSprite speciesId={r.speciesId} palette={r.palette} hat="birrete" size={28} className="shrink-0" />
-                      <span className="truncate max-w-[5.5rem]">{r.name}</span>
-                    </button>
-                  ))}
+                {ribbons > 1 && (
+                  <button type="button" aria-label="Graduadas anteriores" disabled={ribbon === 0} className="sanctuary-nav-btn" onClick={() => setSelectedIdx((ribbon - 1) * RIBBON)}>
+                    <ChevronLeft className="w-4 h-4" aria-hidden />
+                  </button>
+                )}
+                <div className="sanctuary-thumbs" role="group" aria-label={`Elegir graduada, página ${ribbon + 1} de ${ribbons}`}>
+                  {visible.slice(ribbon * RIBBON, (ribbon + 1) * RIBBON).map((r, i) => {
+                    const idx = ribbon * RIBBON + i;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        aria-pressed={idx === selectedIdx}
+                        onClick={() => setSelectedIdx(idx)}
+                        className={`sanctuary-thumb ${idx === selectedIdx ? "is-active" : ""}`}
+                      >
+                        <CreatureSprite speciesId={r.speciesId} palette={r.palette} hat="birrete" size={36} />
+                        <span className="truncate max-w-full">{r.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  aria-label="Siguiente graduada"
-                  className="sanctuary-nav-btn"
-                  onClick={() => setSelectedIdx((i) => (i + 1) % visible.length)}
-                >
-                  <ChevronRight className="w-4 h-4" aria-hidden />
-                </button>
+                {ribbons > 1 && (
+                  <button type="button" aria-label="Más graduadas" disabled={ribbon === ribbons - 1} className="sanctuary-nav-btn" onClick={() => setSelectedIdx((ribbon + 1) * RIBBON)}>
+                    <ChevronRight className="w-4 h-4" aria-hidden />
+                  </button>
+                )}
               </div>
             )}
           </div>

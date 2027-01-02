@@ -169,6 +169,9 @@ export class BestiaryScene {
     this.renderer.setPixelRatio(this.batterySaver ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // En un visor estrecho se aleja para que no se corten las alas.
+    this.camera.position.set(0, 1.35, 3.8 * Math.max(1, 1 / this.camera.aspect));
+    this.camera.lookAt(0, 0.55, 0);
     this.camera.updateProjectionMatrix();
   }
 

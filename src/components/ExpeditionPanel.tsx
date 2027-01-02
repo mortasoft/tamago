@@ -25,7 +25,7 @@ export function TripPicker({ who, busy, onGo, onBack }: { who: ResidentDTO; busy
         {DESTINATIONS.map((d) => (
           <li key={d.island}>
             <button type="button" aria-pressed={d.island === island} onClick={() => setIsland(d.island)} className="island-choice trip-choice" data-island={d.island}>
-              <IslandPortrait id={d.island} className="w-full aspect-square -my-2" />
+              <IslandPortrait id={d.island} className="w-20 h-16" />
               <span className="font-display text-sm">{d.label.replace(/^(la|el) /, "")}</span>
               <span className="text-xs font-bold">{formatWait(tripMinutes(d.island, who.trait) * 60_000)}</span>
             </button>

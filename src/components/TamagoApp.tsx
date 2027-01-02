@@ -1125,18 +1125,15 @@ export function TamagoApp({
           />
         ) : isPaused ? (
           <div className="sheet">
-            <p className="flex items-center justify-center gap-2 text-sm font-bold text-center">
-              El tiempo está detenido para {alive.name}.
-              <button
-                type="button"
-                aria-label="¿Qué es la Guardería?"
-                title="¿Qué es la Guardería?"
-                onClick={() => setActiveModal("daycare_intro")}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current/30 bg-white/60"
-              >
-                <Info size={16} aria-hidden="true" />
-              </button>
-            </p>
+            <p className="text-sm font-bold text-center">El tiempo está detenido para {alive.name}.</p>
+            <button
+              type="button"
+              onClick={() => setActiveModal("daycare_intro")}
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-[#4f5fd0] bg-[#eaeeff] px-4 text-sm font-bold text-[#27307a] shadow-sm"
+            >
+              <Info size={20} aria-hidden="true" />
+              ¿Qué es la Guardería?
+            </button>
             <button type="button" disabled={isBusy} onClick={() => void performAction("toggle_pause")} className="cta">
               Recoger de la Guardería
             </button>

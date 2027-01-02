@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ITEMS_BY_ID } from "@/lib/game/items";
 import type { MissionDTO, ProgressDTO } from "@/lib/game/types";
 import { GameDialog } from "./GameDialog";
-import { Coins, Notice, type Send } from "./game-ui";
+import { Coins, Notice, Pager, Tabs, usePages, type Send } from "./game-ui";
 import { ItemSprite } from "./PixelSprite";
 
 type Kind = "mission" | "bonus" | "achievement" | "event";
@@ -56,10 +56,33 @@ export function MissionsModal({ progress, onSend, onClose }: { progress: Progres
   // Primero lo que se puede cobrar, luego lo que falta y al final lo cobrado.
   const rank = (a: MissionDTO) => (a.claimed ? 2 : a.progress >= a.goal ? 0 : 1);
   const achievements = [...progress.achievements].sort((a, b) => rank(a) - rank(b));
+  const due = (list: MissionDTO[]) => list.filter((m) => rank(m) === 0).length;
+  const today = due(progress.missions) + (bonus.ready && !bonus.claimed ? 1 : 0) + (event && !event.claimed ? 1 : 0);
+  const [tab, setTab] = useState<"today" | "goals">(() => (!today && due(achievements) ? "goals" : "today"));
+  const goals = usePages(achievements, 6);
 
   return (
     <GameDialog title="Misiones" subtitle={<Coins amount={progress.coins} label="Tienes" />} onClose={onClose}>
+      <Tabs
+        label="Sección"
+        value={tab}
+        onChange={(id) => {
+          setTab(id);
+          setNotice(null);
+        }}
+        tabs={[
+          { id: "today", label: "Hoy", badge: today },
+          { id: "goals", label: "Logros", badge: due(achievements) },
+        ]}
+      />
       <Notice value={notice} />
+      {tab === "goals" ? (
+        <>
+          <ul className="row-list mt-2">{goals.items.map((m) => row(m, "achievement"))}</ul>
+          <Pager {...goals} onPage={goals.setPage} label="Páginas de logros" className="mt-2" />
+        </>
+      ) : (
+        <>
       {event && (
         <div className="event-strip">
           <ItemSprite id={event.gift} size={60} className="shrink-0" />
@@ -77,8 +100,7 @@ export function MissionsModal({ progress, onSend, onClose }: { progress: Progres
         </div>
       )}
 
-      <h3 className="section-title">Hoy</h3>
-      <ul className="row-list">{progress.missions.map((m) => row(m, "mission"))}</ul>
+      <ul className="row-list mt-2">{progress.missions.map((m) => row(m, "mission"))}</ul>
       <div className="flex items-center gap-3 pt-3">
         <p className="flex-1 text-sm font-bold">Extra por cobrar las tres. Mañana habrá misiones nuevas.</p>
         {bonus.claimed ? (
@@ -89,9 +111,8 @@ export function MissionsModal({ progress, onSend, onClose }: { progress: Progres
           </button>
         )}
       </div>
-
-      <h3 className="section-title">Logros</h3>
-      <ul className="row-list">{achievements.map((m) => row(m, "achievement"))}</ul>
+        </>
+      )}
     </GameDialog>
   );
 }
