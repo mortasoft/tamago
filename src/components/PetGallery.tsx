@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Moon, Pause, Play, RotateCw, Sun, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowDown, ArrowLeft, ChevronLeft, ChevronRight, Moon, Network, Pause, Play, RotateCw, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { evolutionPath } from "@/lib/game/evolution-paths";
 import { ITEMS } from "@/lib/game/items";
 import { PALETTES, type PaletteId } from "@/lib/game/personality";
 import { EGG_SPECIES_BY_ID, getSpecies, LINEAGE_LABELS, LINEAGE_ORDER, SPECIES_CATALOG, STAGE_LABELS } from "@/lib/game/species";
@@ -57,6 +58,8 @@ export function PetGallery() {
   const [night, setNight] = useState(false);
   const [info, setInfo] = useState<GalleryInfo | null>(null);
   const [failed, setFailed] = useState(false);
+  const [panel, setPanel] = useState<"catalog" | "evolution">("catalog");
+  const side = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<GalleryScene | null>(null);
 
@@ -66,6 +69,8 @@ export function PetGallery() {
     const q = plain(query.trim());
     return ALL.filter((s) => (lineage === "all" || s.lineage === lineage) && (stage === "all" || s.stage === stage) && (!q || plain(`${s.name} ${s.id} ${s.title}`).includes(q)));
   }, [lineage, stage, query]);
+
+  const path = useMemo(() => evolutionPath(species.lineage), [species.lineage]);
 
   // La mascota elegida va en la dirección: se puede recargar o compartir.
   const choose = (id: string) => {
@@ -112,9 +117,11 @@ export function PetGallery() {
   }, [turning, paused]);
 
   const step = (by: number) => {
-    if (!list.length) return;
-    const at = list.findIndex((s) => s.id === selected);
-    choose(list[at < 0 ? 0 : (at + by + list.length) % list.length].id);
+    // Con la línea evolutiva abierta, las flechas la recorren de huevo a adulto.
+    const ids = panel === "evolution" ? path.flatMap((s) => s.options.map((o) => o.id)) : list.map((s) => s.id);
+    if (!ids.length) return;
+    const at = ids.indexOf(selected);
+    choose(ids[at < 0 ? 0 : (at + by + ids.length) % ids.length]);
   };
   const stepRef = useRef(step);
   useEffect(() => {
@@ -148,9 +155,21 @@ export function PetGallery() {
                 {info && ` · ${Math.round(info.triangles).toLocaleString("es")} triángulos · ${info.width.toFixed(1)} × ${info.height.toFixed(1)}`}
               </p>
             </div>
-            <Link href="/" className={`pointer-events-auto flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-white px-3 text-sm font-bold shadow-(--lift) ${FOCUS}`}>
-              <ArrowLeft size={18} aria-hidden /> Volver al juego
-            </Link>
+            <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
+              <Link href="/" className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-white px-3 text-sm font-bold shadow-(--lift) ${FOCUS}`}>
+                <ArrowLeft size={18} aria-hidden /> Volver al juego
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setPanel("evolution");
+                  side.current?.scrollIntoView({ block: "start" });
+                }}
+                className={`flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 text-sm font-bold shadow-(--lift) ${FOCUS}`}
+              >
+                <Network size={18} aria-hidden /> Línea evolutiva
+              </button>
+            </div>
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between">
             <div className="pointer-events-auto flex gap-1.5">
@@ -207,36 +226,74 @@ export function PetGallery() {
         </div>
       </section>
 
-      <section aria-label="Catálogo" className="flex flex-col border-[#cdd6ea] lg:min-h-0 lg:border-l">
-        <div className="grid grid-cols-2 gap-2 p-4 pb-3">
-          <input type="search" aria-label="Buscar mascota" placeholder="Buscar por nombre" value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} col-span-2 placeholder:text-[#5b6380]`} />
-          <select aria-label="Línea" value={lineage} onChange={(e) => setLineage(e.target.value as "all" | LineageId)} className={FIELD}>
-            <option value="all">Todas las líneas</option>
-            {LINEAGE_ORDER.map((l) => <option key={l} value={l}>{LINEAGE_LABELS[l]}</option>)}
-          </select>
-          <select aria-label="Etapa" value={stage} onChange={(e) => setStage(e.target.value as "all" | Stage)} className={FIELD}>
-            <option value="all">Todas las etapas</option>
-            {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
-          </select>
+      <section ref={side} aria-label="Mascotas" className="flex flex-col border-[#cdd6ea] lg:min-h-0 lg:border-l">
+        <div role="group" aria-label="Qué mostrar" className="flex gap-1.5 px-4 pt-4">
+          <Chip on={panel === "catalog"} onClick={() => setPanel("catalog")}>Catálogo</Chip>
+          <Chip on={panel === "evolution"} onClick={() => setPanel("evolution")}>Línea evolutiva</Chip>
         </div>
-        <div className="space-y-5 px-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          {!list.length && <p className="py-10 text-center font-bold">Ninguna mascota coincide. Prueba con otro nombre o quita los filtros.</p>}
-          {LINEAGE_ORDER.filter((l) => list.some((s) => s.lineage === l)).map((l) => (
-            <div key={l}>
-              <h2 className="mb-1.5 font-display">{LINEAGE_LABELS[l]}</h2>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
-                {list.filter((s) => s.lineage === l).map((s) => (
-                  <li key={s.id}>
-                    <button type="button" aria-pressed={selected === s.id} onClick={() => choose(s.id)} className={`flex h-full w-full flex-col items-center rounded-2xl p-1.5 pb-2 transition-colors ${FOCUS} ${selected === s.id ? "bg-[#ffd23f]" : "hover:bg-[#dbe5f8]"}`}>
-                      <CreatureSprite speciesId={s.id} turn={-VIEWS[view].yaw} palette={palette} hat={s.stage === "egg" ? null : hat || null} size={88} />
-                      <span className="text-center text-sm leading-tight font-bold">{s.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+        {panel === "evolution" ? (
+          <div className="p-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <select aria-label="Línea evolutiva" value={species.lineage} onChange={(e) => choose(evolutionPath(e.target.value as LineageId)[0].options[0].id)} className={FIELD}>
+              {LINEAGE_ORDER.map((l) => <option key={l} value={l}>{LINEAGE_LABELS[l]}</option>)}
+            </select>
+            <p className="mt-3 text-sm font-semibold text-[#454c66]">Cada cambio depende de cómo se la cuida, no de la forma anterior: cualquier niño puede llegar a cualquier adolescente de su línea.</p>
+            <ol className="mt-4">
+              {path.map((s) => (
+                <li key={s.stage}>
+                  {s.needs && (
+                    <p className="my-2 flex items-center justify-center gap-2 text-sm font-bold text-[#454c66]">
+                      <ArrowDown size={20} aria-hidden /> {s.needs}
+                    </p>
+                  )}
+                  <h2 className="mb-1.5 text-center font-display">{STAGE_LABELS[s.stage]}</h2>
+                  <ul className="flex flex-wrap justify-center gap-1.5">
+                    {s.options.map((o) => (
+                      <li key={o.id} className="w-[calc(50%-0.1875rem)] max-w-44 sm:w-36">
+                        <button type="button" aria-pressed={selected === o.id} onClick={() => choose(o.id)} className={`flex h-full w-full flex-col items-center rounded-2xl p-2 pb-2.5 text-center transition-colors ${FOCUS} ${selected === o.id ? "bg-[#ffd23f]" : "bg-white hover:bg-[#dbe5f8]"}`}>
+                          <CreatureSprite speciesId={o.id} turn={-VIEWS[view].yaw} palette={palette} hat={s.stage === "egg" ? null : hat || null} size={104} />
+                          <span className="text-sm leading-tight font-extrabold">{getSpecies(o.id).name}</span>
+                          {o.when.map((w) => <span key={w} className="mt-1 text-xs leading-snug font-semibold text-[#3a415c]">{w}</span>)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2 p-4 pb-3">
+              <input type="search" aria-label="Buscar mascota" placeholder="Buscar por nombre" value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} col-span-2 placeholder:text-[#5b6380]`} />
+              <select aria-label="Línea" value={lineage} onChange={(e) => setLineage(e.target.value as "all" | LineageId)} className={FIELD}>
+                <option value="all">Todas las líneas</option>
+                {LINEAGE_ORDER.map((l) => <option key={l} value={l}>{LINEAGE_LABELS[l]}</option>)}
+              </select>
+              <select aria-label="Etapa" value={stage} onChange={(e) => setStage(e.target.value as "all" | Stage)} className={FIELD}>
+                <option value="all">Todas las etapas</option>
+                {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
+              </select>
             </div>
-          ))}
-        </div>
+            <div className="space-y-5 px-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+              {!list.length && <p className="py-10 text-center font-bold">Ninguna mascota coincide. Prueba con otro nombre o quita los filtros.</p>}
+              {LINEAGE_ORDER.filter((l) => list.some((s) => s.lineage === l)).map((l) => (
+                <div key={l}>
+                  <h2 className="mb-1.5 font-display">{LINEAGE_LABELS[l]}</h2>
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
+                    {list.filter((s) => s.lineage === l).map((s) => (
+                      <li key={s.id}>
+                        <button type="button" aria-pressed={selected === s.id} onClick={() => choose(s.id)} className={`flex h-full w-full flex-col items-center rounded-2xl p-1.5 pb-2 transition-colors ${FOCUS} ${selected === s.id ? "bg-[#ffd23f]" : "hover:bg-[#dbe5f8]"}`}>
+                          <CreatureSprite speciesId={s.id} turn={-VIEWS[view].yaw} palette={palette} hat={s.stage === "egg" ? null : hat || null} size={88} />
+                          <span className="text-center text-sm leading-tight font-bold">{s.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </section>
     </main>
   );

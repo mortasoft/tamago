@@ -7,6 +7,7 @@ import { getBabySpeciesForEgg, getSpecies } from "./species";
 import type {
   AlertType,
   IslandGameType,
+  LineageId,
   MiniGameType,
   PetState,
   Stage,
@@ -110,7 +111,10 @@ export function getCareAverage(pet: PetState): number {
   return clamp(pet.careScoreSum / pet.careScoreTicks);
 }
 
-export function getPetStyle(pet: PetState): "playful" | "glutton" | "balanced" {
+export type PetStyle = "playful" | "glutton" | "balanced";
+export type CareTier = "excellent" | "normal" | "poor";
+
+export function getPetStyle(pet: PetState): PetStyle {
   const playScore = pet.gamesPlayed * 1.6 + pet.gamesWon * 0.4;
   const gluttonScore = pet.snacksFed * 1.8;
   const balanceScore = Math.max(2, pet.mealsFed + pet.poopsCleaned * 0.5);
@@ -124,7 +128,7 @@ export function getPetStyle(pet: PetState): "playful" | "glutton" | "balanced" {
   return "balanced";
 }
 
-export function getCareTier(pet: PetState): "excellent" | "normal" | "poor" {
+export function getCareTier(pet: PetState): CareTier {
   const avg = getCareAverage(pet);
   if (pet.careMistakes <= 1 && avg >= 76) return "excellent";
   if (pet.careMistakes >= 4 || avg < 52) return "poor";
@@ -143,21 +147,34 @@ export function computeNextEvolution(
     return null;
   }
 
-  const care = getCareTier(pet);
-  const style = getPetStyle(pet);
-  const lineage = getSpecies(pet.speciesId).lineage;
+  return nextSpeciesFor(
+    getSpecies(pet.speciesId).lineage,
+    pet.stage,
+    getCareTier(pet),
+    getPetStyle(pet),
+    pet.poopsCleaned >= pet.mealsFed
+  );
+}
 
+/** En qué se convierte según cómo se la cuida. `tidy`: se ha limpiado tanto como alimentado. */
+export function nextSpeciesFor(
+  lineage: LineageId,
+  stage: "baby" | "child" | "teen",
+  care: CareTier,
+  style: PetStyle,
+  tidy: boolean
+): string {
   if (lineage === "aves") {
-    if (pet.stage === "baby") return care === "poor" ? "polluelo" : "pato";
-    if (pet.stage === "child") return style === "playful" ? "halcon" : "gallina";
+    if (stage === "baby") return care === "poor" ? "polluelo" : "pato";
+    if (stage === "child") return style === "playful" ? "halcon" : "gallina";
     if (care === "excellent" && style === "playful") return "gallo_rey";
     if (care === "excellent") return "pavo_real";
     return "pinguino";
   }
 
   if (lineage === "conejos") {
-    if (pet.stage === "baby") return care === "poor" ? "conejo_lop" : "conejo_miel";
-    if (pet.stage === "child") return style === "playful" ? "liebre" : "conejo_nieve";
+    if (stage === "baby") return care === "poor" ? "conejo_lop" : "conejo_miel";
+    if (stage === "child") return style === "playful" ? "liebre" : "conejo_nieve";
     if (care === "excellent") return "conejo_luna";
     if (style === "glutton" || (care === "normal" && style === "balanced")) {
       return "conejo_zanahoria";
@@ -166,8 +183,8 @@ export function computeNextEvolution(
   }
 
   if (lineage === "roedores") {
-    if (pet.stage === "baby") return care === "poor" ? "raton_pillo" : "hamster";
-    if (pet.stage === "child") return style === "playful" ? "ardilla" : "erizo";
+    if (stage === "baby") return care === "poor" ? "raton_pillo" : "hamster";
+    if (stage === "child") return style === "playful" ? "ardilla" : "erizo";
     if (care === "excellent") return "capibara";
     if (style === "glutton" || (care === "normal" && style === "balanced")) {
       return "raton_queso";
@@ -176,24 +193,24 @@ export function computeNextEvolution(
   }
 
   if (lineage === "cachorros") {
-    if (pet.stage === "baby") return care === "poor" ? "gatito_michi" : "perrito_shiba";
-    if (pet.stage === "child") return style === "playful" ? "corgi" : "gatito_calico";
+    if (stage === "baby") return care === "poor" ? "gatito_michi" : "perrito_shiba";
+    if (stage === "child") return style === "playful" ? "corgi" : "gatito_calico";
     if (care === "excellent" && style === "playful") return "lobo_nieve";
     if (care === "excellent" || style === "glutton") return "panda_oso";
     return "tigre_mini";
   }
 
   if (lineage === "dragones") {
-    if (pet.stage === "baby") return care === "poor" ? "draco_escama" : "draco_brasa";
-    if (pet.stage === "child") return style === "playful" ? "wyvern" : "draco_jade";
+    if (stage === "baby") return care === "poor" ? "draco_escama" : "draco_brasa";
+    if (stage === "child") return style === "playful" ? "wyvern" : "draco_jade";
     if (care === "excellent" && style === "playful") return "dragon_rubi";
     if (care === "excellent") return "dragon_celeste";
     return "dragon_obsidiana";
   }
 
   if (lineage === "hadas") {
-    if (pet.stage === "baby") return care === "poor" ? "duendecillo" : "petalo";
-    if (pet.stage === "child") return style === "playful" ? "silfide" : "hada_rocio";
+    if (stage === "baby") return care === "poor" ? "duendecillo" : "petalo";
+    if (stage === "child") return style === "playful" ? "silfide" : "hada_rocio";
     if (care === "excellent") return "reina_hada";
     if (style === "glutton" || (care === "normal" && style === "balanced")) {
       return "hada_aurora";
@@ -202,16 +219,16 @@ export function computeNextEvolution(
   }
 
   if (lineage === "pelea") {
-    if (pet.stage === "baby") return care === "poor" ? "boxin" : "karatekin";
-    if (pet.stage === "child") return style === "playful" ? "ninjato" : "sumoko";
+    if (stage === "baby") return care === "poor" ? "boxin" : "karatekin";
+    if (stage === "child") return style === "playful" ? "ninjato" : "sumoko";
     if (care === "excellent" && style === "playful") return "maestro_zen";
     if (care === "excellent" || style === "glutton") return "campeon_ring";
     return "luchador_tigre";
   }
 
   if (lineage === "fantasma") {
-    if (pet.stage === "baby") return care === "poor" ? "espectrin" : "linternin";
-    if (pet.stage === "child") return style === "playful" ? "polter" : "velita";
+    if (stage === "baby") return care === "poor" ? "espectrin" : "linternin";
+    if (stage === "child") return style === "playful" ? "polter" : "velita";
     if (care === "excellent") return "rey_espectro";
     if (style === "glutton" || (care === "normal" && style === "balanced")) {
       return "dama_niebla";
@@ -220,13 +237,13 @@ export function computeNextEvolution(
   }
 
   // Línea clásica / fantasía (16 especies)
-  if (pet.stage === "baby") {
+  if (stage === "baby") {
     if (care === "excellent") return "lumi";
     if (care === "poor") return "grum";
     return "moko";
   }
 
-  if (pet.stage === "child") {
+  if (stage === "child") {
     if (care === "poor") return "umbra";
     if (style === "playful") return "chispa";
     if (style === "glutton") return "bubu";
@@ -238,7 +255,7 @@ export function computeNextEvolution(
     if (style === "playful") return "drako";
     if (style === "glutton") return "slime_rey";
     // balanced excelente: alterna entre axol y nimbo según si es de nivel alto/higiene o meals
-    return pet.poopsCleaned >= pet.mealsFed ? "axol" : "nimbo";
+    return tidy ? "axol" : "nimbo";
   }
 
   if (care === "normal") {
