@@ -43,6 +43,10 @@ const ALERT_COPY: Record<AlertType, (name: string) => { title: string; body: str
     title: `¡${name} se enfermó!`,
     body: "Necesita medicina urgente para recuperar su salud.",
   }),
+  danger: (name) => ({
+    title: `¡${name} está en peligro!`,
+    body: "Le queda muy poca salud y puede morir. Entra a curarla y a darle de comer.",
+  }),
   egg_ready: (name) => ({
     title: `¡El huevo ${name} está listo!`,
     body: "Ya se está agrietando. Entra a Tamago para eclosionarlo.",

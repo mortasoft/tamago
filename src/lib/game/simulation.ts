@@ -1,4 +1,5 @@
 import { ITEMS_BY_ID } from "./items";
+import { DIFFICULTIES, paceOf, type Difficulty } from "./pace";
 import { addBond, canGraduate, canLayEgg } from "./lifecycle";
 import { TRAITS, type DiscoveryId } from "./personality";
 import { practiceGain, talentFor, TRICK_ENERGY, TRICK_GOAL, TRICKS, type TrickId } from "./tricks";
@@ -19,7 +20,17 @@ const TICK_SECONDS = TICK_MINUTES * 60;
 const TICK_HOURS = TICK_MINUTES / 60;
 const MAX_TICKS_PER_SIMULATION = 4032; // 14 días en ticks de 5 min
 const EGG_PASSIVE_SECONDS = 90; // ~1.5 min para eclosionar sin tocar
-const POOP_INTERVAL_MINUTES = 210; // cada 3.5 h despierto
+const POOP_INTERVAL_MINUTES = 210; // cada 3.5 h despierta, a ritmo normal
+/** Con tantas cacas enferma. Es también el máximo que se acumula. */
+export const SICK_POOPS = 4;
+const SICK_HYGIENE = 12;
+const SICK_STARVING_HOURS = 3;
+/** Por debajo está demasiado triste para comer. */
+export const TOO_SAD = 10;
+/** Por debajo cae dormida ella sola. */
+const EXHAUSTED = 5;
+/** Por debajo su vida corre peligro. */
+export const DANGER_HEALTH = 30;
 export const FULL_THRESHOLD = 98;
 export const MAX_SNACK_STREAK = 3;
 /** Por debajo de esta energía no quiere jugar. */
@@ -280,7 +291,7 @@ export function discover(pet: PetState, what: DiscoveryId): PetState {
 
 export function simulatePet(
   input: PetState,
-  settings: Pick<UserSettings, "timezone" | "sleepStartHour" | "sleepEndHour">,
+  settings: Pick<UserSettings, "timezone" | "sleepStartHour" | "sleepEndHour"> & { difficulty?: Difficulty },
   now: Date
 ): PetState {
   const pet = clonePet(input);
@@ -320,6 +331,10 @@ export function simulatePet(
   }
 
   const trait = TRAITS[pet.trait];
+  const difficulty = settings.difficulty ?? "normal";
+  const pace = paceOf(pet.stage, difficulty);
+  const { harm } = DIFFICULTIES[difficulty];
+  const poopEveryMs = (POOP_INTERVAL_MINUTES * 60_000) / pace;
   const atHome = pet.island !== null && pet.island === pet.favoriteIsland ? 0.75 : 1;
   let tickTimeMs = pet.lastSimulatedAt.getTime();
   let lastPoopMs = pet.lastPoopAt.getTime();
@@ -368,25 +383,30 @@ export function simulatePet(
 
     // Despierto
     pet.isSleeping = false;
-    pet.hunger = clamp(pet.hunger - 6.5 * trait.hunger * TICK_HOURS);
+    pet.hunger = clamp(pet.hunger - 6.5 * trait.hunger * pace * TICK_HOURS);
     const extraUnhappy = pet.poopCount >= 2 || pet.isSick ? 3.5 : 0;
-    pet.happiness = clamp(pet.happiness - (5.5 * trait.happiness * atHome + extraUnhappy) * TICK_HOURS);
-    pet.energy = clamp(pet.energy - 4.5 * trait.energy * TICK_HOURS);
+    pet.happiness = clamp(pet.happiness - (5.5 * trait.happiness * pace * atHome + extraUnhappy) * TICK_HOURS);
+    pet.energy = clamp(pet.energy - 5.5 * trait.energy * pace * TICK_HOURS);
+    // Agotada se echa una siesta sin que nadie se lo diga. Enferma o con mucha hambre no consigue dormir.
+    if (pet.energy <= EXHAUSTED && !pet.isSick && pet.hunger > 10) {
+      pet.lightsOff = true;
+      pet.isSleeping = true;
+    }
     // Una mascota triste o hambrienta se aleja poco a poco.
     if (pet.happiness < 20 || pet.hunger <= 10) pet.bond = clamp(pet.bond - TICK_HOURS);
 
-    // Generación de caca cada 210 minutos despierto
-    if (tickTimeMs - lastPoopMs >= POOP_INTERVAL_MINUTES * 60_000) {
+    // Cacas mientras está despierta
+    if (tickTimeMs - lastPoopMs >= poopEveryMs) {
       lastPoopMs = tickTimeMs;
-      if (pet.poopCount < 4) {
+      if (pet.poopCount < SICK_POOPS) {
         pet.poopCount += 1;
-        pet.hygiene = clamp(pet.hygiene - 20);
+        pet.hygiene = clamp(pet.hygiene - 12);
       }
     }
 
     // Deterioro gradual de higiene según cacas presentes
     if (pet.poopCount > 0) {
-      pet.hygiene = clamp(pet.hygiene - 3 * pet.poopCount * TICK_HOURS);
+      pet.hygiene = clamp(pet.hygiene - 1.5 * pet.poopCount * TICK_HOURS);
     }
 
     // Seguimiento de hambre extrema
@@ -398,14 +418,14 @@ export function simulatePet(
       pet.starvingSince = null;
     }
 
-    // Enfermedad por higiene muy baja, ≥3 cacas o hambre extrema ≥2h
+    // Enferma si está muy sucia, rodeada de cacas o lleva horas sin comer
     const starvingHours = pet.starvingSince
       ? (tickDate.getTime() - pet.starvingSince.getTime()) / 3_600_000
       : 0;
 
     if (
       !pet.isSick &&
-      (pet.hygiene <= 20 || pet.poopCount >= 3 || starvingHours >= 2)
+      (pet.hygiene <= SICK_HYGIENE || pet.poopCount >= SICK_POOPS || starvingHours >= SICK_STARVING_HOURS)
     ) {
       pet.isSick = true;
       pet.sickSince = new Date(tickDate);
@@ -420,18 +440,19 @@ export function simulatePet(
       pet.hygiene > 50 &&
       pet.energy > 20
     ) {
-      pet.health = clamp(pet.health + 3 * TICK_HOURS);
+      // Triste se recupera peor.
+      pet.health = clamp(pet.health + (pet.happiness < 20 ? 1 : 3) * TICK_HOURS);
     } else {
       let healthDrain = 0;
       if (pet.isSick) {
-        healthDrain += pet.hunger <= 10 || pet.poopCount >= 3 ? 12 : 7;
+        healthDrain += pet.hunger <= 10 || pet.poopCount >= SICK_POOPS ? 7 : 5;
       } else if (pet.hunger === 0) {
         healthDrain += 8;
       } else if (pet.hygiene <= 10) {
         healthDrain += 2.5;
       }
       if (healthDrain > 0) {
-        pet.health = clamp(pet.health - healthDrain * TICK_HOURS);
+        pet.health = clamp(pet.health - healthDrain * harm * TICK_HOURS);
       }
     }
 
@@ -566,6 +587,13 @@ export function applyFeed(
   }
 
   if (kind === "meal") {
+    if (pet.happiness < TOO_SAD) {
+      return {
+        pet,
+        ok: false,
+        message: `${pet.name} está demasiado triste para comer. Juega, hazle mimos o dale un snack.`,
+      };
+    }
     if (pet.hunger >= FULL_THRESHOLD) {
       return {
         pet,
@@ -1025,7 +1053,9 @@ export function evaluatePushAlerts(pet: PetState): AlertType[] {
   } else if (canGraduate(pet)) {
     alerts.push("graduation_ready");
   }
-  if (pet.isSick) {
+  if (pet.health < DANGER_HEALTH) {
+    alerts.push("danger");
+  } else if (pet.isSick) {
     alerts.push("sick");
   }
   if (pet.poopCount >= 2) {

@@ -29,6 +29,13 @@
       "when": 1798762307978,
       "tag": "0003_diario_expediciones",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798854746523,
+      "tag": "0004_dificultad",
+      "breakpoints": true
     }
   ]
 }

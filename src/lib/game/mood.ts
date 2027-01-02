@@ -1,3 +1,4 @@
+import { DANGER_HEALTH, TOO_SAD } from "./simulation";
 import type { PetDTO } from "./types";
 
 export type Mood =
@@ -51,11 +52,16 @@ export function getNeeds(pet: NeedInput): PetNeed[] {
   if (pet.status !== "alive" || pet.stage === "egg") return [];
   const needs: PetNeed[] = [];
   if (pet.isSick) {
-    needs.push({ id: "sick", icon: "medicine", action: "heal", text: "Está enfermo. Pulsa Curar." });
+    needs.push({ id: "sick", icon: "medicine", action: "heal", text: pet.health < DANGER_HEALTH ? "Está muy grave. Pulsa Curar ya." : "Está enfermo. Pulsa Curar." });
   } else if (pet.health < LOW_STAT) {
     needs.push({ id: "weak", icon: "medicine", action: "heal", text: "Está muy débil. Pulsa Curar." });
   }
   // Dormido no puede comer ni jugar: no pidas algo que está bloqueado.
+  const tooSad = !pet.isSleeping && pet.happiness < TOO_SAD;
+  // Rechaza la comida: lo primero es animarla.
+  if (tooSad) {
+    needs.push({ id: "sad", icon: "ball", action: "play", text: "Está tan triste que no quiere comer. Juega o dale un Snack." });
+  }
   if (!pet.isSleeping && pet.hunger < LOW_STAT) {
     needs.push({ id: "hungry", icon: "meal", action: "meal", text: "Tiene hambre. Dale Comida." });
   }
@@ -65,7 +71,7 @@ export function getNeeds(pet: NeedInput): PetNeed[] {
   if (!pet.isSleeping && pet.energy < LOW_STAT) {
     needs.push({ id: "tired", icon: "moon", action: "lights", text: "Está agotado. Déjale una Siesta." });
   }
-  if (!pet.isSleeping && pet.happiness < LOW_STAT) {
+  if (!tooSad && !pet.isSleeping && pet.happiness < LOW_STAT) {
     needs.push({ id: "sad", icon: "ball", action: "play", text: "Está triste. Pulsa Jugar." });
   }
   return needs;

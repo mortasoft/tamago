@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `difficulty` varchar(16) DEFAULT 'normal' NOT NULL;

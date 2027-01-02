@@ -4,11 +4,11 @@ import { GameDialog } from "./GameDialog";
 import { IconSprite } from "./PixelSprite";
 
 const CARE = [
-  { icon: "meal", title: "Comida y Snack", text: "La Comida llena más. El Snack alegra, pero cuenta como capricho." },
-  { icon: "soap", title: "Limpiar", text: "Recoge las cacas y sube la higiene. Si se acumulan tres, enferma." },
-  { icon: "ball", title: "Jugar", text: "Los minijuegos dan felicidad y experiencia." },
-  { icon: "moon", title: "Siesta", text: "Recupera energía. De noche duerme sola, según tu horario en Ajustes." },
-  { icon: "medicine", title: "Curar", text: "Úsalo en cuanto enferme: enferma pierde salud." },
+  { icon: "meal", title: "Comida y Snack", text: "La Comida llena más. El Snack alegra, pero cuenta como capricho. Muy triste rechaza la Comida: anímala antes." },
+  { icon: "soap", title: "Limpiar", text: "Recoge las cacas y sube la higiene. Si se acumulan cuatro, enferma." },
+  { icon: "ball", title: "Jugar", text: "Los minijuegos dan felicidad y experiencia. Alegre, también se recupera antes." },
+  { icon: "moon", title: "Siesta", text: "Recupera energía. De noche duerme sola, según tu horario en Ajustes. Si se agota, se duerme donde esté." },
+  { icon: "medicine", title: "Curar", text: "Úsalo en cuanto enferme: enferma pierde salud. Cuánto aguanta depende de su edad y de la dificultad que elijas en Ajustes." },
 ] as const;
 
 export function HelpModal({ onClose }: { onClose: () => void }) {

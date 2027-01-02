@@ -5,6 +5,8 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { rowToUserPublic, VALID_SHELL_THEMES } from "@/lib/game/mapper";
+import { DIFFICULTIES, type Difficulty } from "@/lib/game/pace";
+import { getSimulatedActivePet } from "@/lib/pet-service";
 
 function isValidTimezone(value: string): boolean {
   try {
@@ -23,6 +25,7 @@ const settingsSchema = z.object({
     .enum(VALID_SHELL_THEMES as [string, ...string[]])
     .optional(),
   soundEnabled: z.boolean().optional(),
+  difficulty: z.enum(Object.keys(DIFFICULTIES) as [Difficulty, ...Difficulty[]]).optional(),
 });
 
 export async function PATCH(request: NextRequest) {
@@ -54,6 +57,12 @@ export async function PATCH(request: NextRequest) {
   }
   if (parsed.data.soundEnabled !== undefined) {
     patch.soundEnabled = parsed.data.soundEnabled;
+  }
+
+  if (parsed.data.difficulty !== undefined && parsed.data.difficulty !== user.difficulty) {
+    // Lo vivido hasta ahora se cuenta con la dificultad que había.
+    await getSimulatedActivePet(user);
+    patch.difficulty = parsed.data.difficulty;
   }
 
   if (Object.keys(patch).length > 0) {

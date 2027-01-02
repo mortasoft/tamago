@@ -25,6 +25,7 @@ export const users = mysqlTable("users", {
   sleepEndHour: tinyint("sleep_end_hour").notNull().default(7),
   shellTheme: varchar("shell_theme", { length: 32 }).notNull().default("sakura"),
   soundEnabled: boolean("sound_enabled").notNull().default(true),
+  difficulty: varchar("difficulty", { length: 16 }).notNull().default("normal"),
   coins: int("coins").notNull().default(40),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),

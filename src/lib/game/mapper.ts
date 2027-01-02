@@ -1,5 +1,6 @@
 import type { PetRow, UserRow } from "@/db/schema";
 import { isIsland } from "@/lib/world/island-list";
+import { isDifficulty } from "./pace";
 import { graduationRequirements, nestRequirements } from "./lifecycle";
 import { isPalette, isTrait, makePersonality, type DiscoveryId } from "./personality";
 import {
@@ -173,6 +174,7 @@ export function rowToUserSettings(row: UserRow): UserSettings {
     sleepEndHour: row.sleepEndHour,
     shellTheme: theme,
     soundEnabled: row.soundEnabled,
+    difficulty: isDifficulty(row.difficulty) ? row.difficulty : "normal",
   };
 }
 

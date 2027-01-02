@@ -29,7 +29,7 @@ const BASE_SETTINGS: UserSettings = {
   sleepStartHour: 22,
   sleepEndHour: 7,
   shellTheme: "sakura",
-  soundEnabled: true,
+  soundEnabled: true, difficulty: "normal",
 };
 
 function makePet(overrides: Partial<PetState> = {}): PetState {

@@ -4,6 +4,7 @@ import { Bell, BellOff, Download, LogOut, Volume2, VolumeX, Zap } from "lucide-r
 import { useEffect, useMemo, useState } from "react";
 import { playSound, readVolumes, saveVolumes, type Bus } from "@/lib/audio";
 import { fetchVapidConfig, subscribeToPush, unsubscribeFromPush } from "@/lib/push-client";
+import { DIFFICULTIES, type Difficulty } from "@/lib/game/pace";
 import { SHELL_THEME_LIST } from "@/lib/themes";
 import type { ShellTheme, UserPublic } from "@/lib/game/types";
 import { GameDialog } from "./GameDialog";
@@ -61,6 +62,7 @@ export function SettingsModal({
   const [pushMsg, setPushMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [prefMsg, setPrefMsg] = useState<string | null>(null);
+  const [difficultyMsg, setDifficultyMsg] = useState<string | null>(null);
   const [scheduleMsg, setScheduleMsg] = useState<string | null>(null);
   const [logoutMsg, setLogoutMsg] = useState<string | null>(null);
 
@@ -224,6 +226,31 @@ export function SettingsModal({
               ))}
             </div>
           )}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-extrabold mb-2">Dificultad</h3>
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(DIFFICULTIES) as Difficulty[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={user.difficulty === id}
+                onClick={async () => {
+                  if (user.difficulty === id) return;
+                  const ok = await onUpdateUser({ difficulty: id });
+                  setDifficultyMsg(ok ? null : "No se guardó la dificultad. Revisa tu conexión e inténtalo de nuevo.");
+                }}
+                className={`min-h-11 rounded-xl px-1 border-2 text-sm font-extrabold transition-colors ${
+                  user.difficulty === id ? "border-[#1f2438] bg-[#ffd23f]" : "border-transparent bg-white hover:border-[#1f2438]/30"
+                }`}
+              >
+                {DIFFICULTIES[id].name}
+              </button>
+            ))}
+          </div>
+          <p aria-live="polite" className="mt-2 text-sm font-semibold">{DIFFICULTIES[user.difficulty].text}</p>
+          <Notice text={difficultyMsg} />
         </section>
 
         <section className="space-y-3">

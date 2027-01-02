@@ -1,3 +1,4 @@
+import type { Difficulty } from "./pace";
 import type { IslandId } from "@/lib/world/island-list";
 import type { EventId } from "./calendar";
 import type { DailyChallenger } from "./challenger";
@@ -33,6 +34,8 @@ export type AlertType =
   | "hunger"
   | "poop"
   | "sick"
+  /** Le queda poca salud: puede morir. */
+  | "danger"
   | "egg_ready"
   | "evolution_ready"
   | "nest_egg"
@@ -67,6 +70,7 @@ export interface UserSettings {
   sleepEndHour: number;
   shellTheme: ShellTheme;
   soundEnabled: boolean;
+  difficulty: Difficulty;
 }
 
 export interface UserPublic extends UserSettings {

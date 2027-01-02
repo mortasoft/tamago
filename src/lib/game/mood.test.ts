@@ -27,7 +27,7 @@ describe("needs and mood", () => {
     const needs = getNeeds({
       ...healthy, isSick: true, hunger: 5, poopCount: 2, energy: 5, happiness: 5,
     });
-    expect(needs.map((n) => n.id)).toEqual(["sick", "hungry", "dirty", "tired", "sad"]);
+    expect(needs.map((n) => n.id)).toEqual(["sick", "sad", "hungry", "dirty", "tired"]);
     for (const n of needs) expect(ICON_SPRITES[n.icon]).toBeDefined();
   });
 

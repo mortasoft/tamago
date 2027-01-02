@@ -8,7 +8,7 @@ import { applyGraduate, applyItem, applyPetting, applyTravel, simulatePet } from
 import type { PetState, UserSettings } from "./types";
 
 const NOW = new Date("2026-05-10T18:00:00Z");
-const settings: UserSettings = { timezone: "UTC", sleepStartHour: 22, sleepEndHour: 7, shellTheme: "sakura", soundEnabled: false };
+const settings: UserSettings = { timezone: "UTC", sleepStartHour: 22, sleepEndHour: 7, shellTheme: "sakura", soundEnabled: false, difficulty: "normal" };
 const adult = (over: Partial<PetState> = {}): PetState => ({
   id: "p", userId: "u", name: "Kira", speciesId: "conejo_miel", stage: "adult", status: "alive",
   hunger: 90, happiness: 90, hygiene: 90, energy: 90, health: 100, poopCount: 0, isSick: false, sickSince: null,
