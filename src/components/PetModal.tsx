@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Circle } from "lucide-react";
+import { Check, Circle, Network } from "lucide-react";
 import { useState } from "react";
 import { ITEMS_BY_ID } from "@/lib/game/items";
 import { NEST } from "@/lib/game/lifecycle";
@@ -33,7 +33,7 @@ function Checklist({ list }: { list: Requirement[] }) {
   );
 }
 
-export function PetModal({ pet, onGraduate, onClose }: { pet: PetDTO; onGraduate: () => void; onClose: () => void }) {
+export function PetModal({ pet, onEvolution, onGraduate, onClose }: { pet: PetDTO; onEvolution: () => void; onGraduate: () => void; onClose: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const trait = pet.trait ? TRAITS[pet.trait] : null;
   const island = ISLANDS.find((i) => i.id === pet.favoriteIsland)?.name;
@@ -61,6 +61,10 @@ export function PetModal({ pet, onGraduate, onClose }: { pet: PetDTO; onGraduate
           <p className="font-semibold">Sube con mimos, juegos y misiones, un poco cada día.</p>
         </div>
       </div>
+
+      <button type="button" onClick={onEvolution} className="quiet-button mt-4 shrink-0 flex items-center justify-center gap-2">
+        <Network className="w-5 h-5" strokeWidth={2.2} aria-hidden /> Ver su línea evolutiva
+      </button>
 
       <h3 className="section-title">Carácter</h3>
       <p className="text-sm font-semibold">

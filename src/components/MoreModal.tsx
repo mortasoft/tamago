@@ -1,11 +1,12 @@
 "use client";
 
-import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, NotebookPen, Settings, Users, type LucideIcon } from "lucide-react";
+import { BookOpen, CircleHelp, Flower2, GraduationCap, Images, Network, NotebookPen, Settings, Users, type LucideIcon } from "lucide-react";
 import { GameDialog } from "./GameDialog";
 
-export type MoreId = "diary" | "friends" | "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
+export type MoreId = "evolution" | "diary" | "friends" | "sanctuary" | "album" | "bestiary" | "memorial" | "settings" | "help";
 
 const LINKS: Array<{ id: MoreId; label: string; text: string; icon: LucideIcon }> = [
+  { id: "evolution", label: "Evolución", text: "Qué puede llegar a ser", icon: Network },
   { id: "diary", label: "Diario", text: "Lo que escribe cada noche", icon: NotebookPen },
   { id: "friends", label: "Amigos", text: "Comparte o visita una isla", icon: Users },
   { id: "sanctuary", label: "Santuario", text: "Mascotas graduadas", icon: GraduationCap },
@@ -18,18 +19,21 @@ const LINKS: Array<{ id: MoreId; label: string; text: string; icon: LucideIcon }
 
 export function MoreModal({
   news,
+  hasPet,
   onOpen,
   onClose,
 }: {
   /** Novedades en cada sitio, en pocas palabras. */
   news: Partial<Record<MoreId, string>>;
+  /** Sin mascota no hay línea evolutiva que enseñar. */
+  hasPet: boolean;
   onOpen: (id: MoreId) => void;
   onClose: () => void;
 }) {
   return (
     <GameDialog title="Más" maxWidth={440} onClose={onClose}>
       <ul className="row-list">
-        {LINKS.map(({ id, label, text, icon: Icon }) => (
+        {LINKS.filter((l) => hasPet || l.id !== "evolution").map(({ id, label, text, icon: Icon }) => (
           <li key={id}>
             <button type="button" onClick={() => onOpen(id)} className="row-button row-button-icon">
               <Icon className="w-6 h-6" strokeWidth={2.2} aria-hidden />

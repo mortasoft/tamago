@@ -61,6 +61,7 @@ import { MemorialModal } from "./MemorialModal";
 import { MiniGameModal } from "./minigames/MiniGameModal";
 import type { Send } from "./game-ui";
 import { MissionsModal } from "./MissionsModal";
+import { EvolutionModal } from "./EvolutionModal";
 import { MoreModal } from "./MoreModal";
 import { OnboardingGuide } from "./OnboardingGuide";
 import { PetModal } from "./PetModal";
@@ -91,6 +92,7 @@ type ActiveModal =
   | "bag"
   | "tricks"
   | "pet"
+  | "evolution"
   | "more"
   | "friends"
   | "diary"
@@ -1155,6 +1157,7 @@ export function TamagoApp({
       {activeModal === "pet" && alive && !isEgg && (
         <PetModal
           pet={alive}
+          onEvolution={() => openModal("evolution")}
           onGraduate={() => {
             close();
             void performAction("graduate");
@@ -1183,7 +1186,8 @@ export function TamagoApp({
         />
       )}
 
-      {activeModal === "more" && <MoreModal news={news} onOpen={openModal} onClose={close} />}
+      {activeModal === "more" && <MoreModal news={news} hasPet={Boolean(alive)} onOpen={openModal} onClose={close} />}
+      {activeModal === "evolution" && alive && <EvolutionModal pet={alive} onClose={close} />}
       {activeModal === "friends" && <FriendsModal onSeen={() => setProgress((p) => ({ ...p, mail: 0 }))} onClose={close} />}
       {activeModal === "diary" && <DiaryModal onRead={() => setProgress((p) => ({ ...p, diary: null }))} onClose={close} />}
       {activeModal === "sanctuary" && (
